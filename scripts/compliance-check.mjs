@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * Compliance gate (see docs/COMPLIANCE.md):
- *  1. The reference product's trademark and its owner's name may appear ONLY in README.md
+ *  1. The reference product's trademark and its owner's name may appear ONLY in README.md and its Spanish
+ *     translation README.es.md
  *     (descriptive reference + non-affiliation notice): checked in the working tree, in file and
  *     folder names, and in the whole git history (contents and commit messages).
  *  2. No obvious secrets (API keys, tokens, private keys, passwords) and no .env files.
@@ -20,7 +21,7 @@ const git = (...args) => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8'
 const BRAND = ['tinker', 'cad'].join('');
 const OWNER = ['auto', 'desk'].join('');
 const BRAND_RE = new RegExp(`${BRAND}|${OWNER}`, 'i');
-const README_ONLY = new Set(['README.md']);
+const README_ONLY = new Set(['README.md', 'README.es.md']);
 
 const SECRET_PATTERNS = [
   ['AWS access key', /AKIA[0-9A-Z]{16}/],
@@ -61,7 +62,7 @@ for (const f of files) {
   } catch { continue; }
   if (!README_ONLY.has(f) && BRAND_RE.test(text)) {
     const line = text.split('\n').findIndex((l) => BRAND_RE.test(l)) + 1;
-    findings.push(`forbidden brand word outside README.md: ${f}:${line}`);
+    findings.push(`forbidden brand word outside ${[...README_ONLY].join(' / ')}: ${f}:${line}`);
   }
   for (const [label, re] of SECRET_PATTERNS) {
     if (re.test(text)) findings.push(`possible secret (${label}) in ${f}`);
@@ -73,11 +74,11 @@ for (const f of files) {
   }
 }
 
-// Git history: contents (all revisions except README.md), commit messages and authors.
+// Git history: contents (all revisions except the READMEs), commit messages and authors.
 const revs = git('rev-list', '--all').split('\n').filter(Boolean);
 if (revs.length) {
   try {
-    const out = execFileSync('git', ['grep', '-I', '-i', '-l', '-E', `${BRAND}|${OWNER}`, ...revs, '--', '.', ':(exclude)README.md'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+    const out = execFileSync('git', ['grep', '-I', '-i', '-l', '-E', `${BRAND}|${OWNER}`, ...revs, '--', '.', ...[...README_ONLY].map((f) => `:(exclude)${f}`)], { cwd: ROOT, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
     for (const l of new Set(out.split('\n').filter(Boolean))) findings.push(`forbidden brand word in git history: ${l}`);
   } catch (e) {
     if (e.status !== 1) throw e; // 1 = no matches
@@ -95,4 +96,4 @@ if (findings.length) {
   console.error(`\nCompliance check FAILED: ${findings.length} finding(s).`);
   process.exit(1);
 }
-console.log(`Compliance check OK: ${files.length} files and ${revs.length} commits scanned (brand words only in README.md, no secrets, no personal data).`);
+console.log(`Compliance check OK: ${files.length} files and ${revs.length} commits scanned (brand words only in ${[...README_ONLY].join(' and ')}, no secrets, no personal data).`);

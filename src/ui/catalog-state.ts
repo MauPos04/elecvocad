@@ -1,5 +1,6 @@
 /** Catalogue state (design v2, P1): tabs, favourites and usage counts, persisted locally. */
 import type { PrimitiveParams, PrimitiveType } from '../core/types';
+import { t } from './i18n';
 
 export const CATALOG_KEY = 'elecvocad:catalog';
 
@@ -22,7 +23,8 @@ const BASIC: PrimitiveType[] = ['box', 'cylinder', 'text'];
 
 export const CATALOG_ITEMS: CatalogItem[] = [
   ...BASIC.map((type) => ({ id: type, type, tab: 'basicas' as const })),
-  { id: 'text-hola', type: 'text', tab: 'texto', params: { text: 'Hola' }, name: 'Hola' },
+  // The greeting preset follows the UI language ("Hola" / "Hello"); its id stays stable for favourites and usage counts.
+  { id: 'text-hola', type: 'text', tab: 'texto', get params() { return { text: t('helloText') }; }, get name() { return t('helloText'); } },
   { id: 'text-abc', type: 'text', tab: 'texto', params: { text: 'ABC' }, name: 'ABC' },
   { id: 'text-123', type: 'text', tab: 'texto', params: { text: '123' }, name: '123' },
 ];

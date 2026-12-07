@@ -1,3 +1,4 @@
+import { tr } from './lang';
 import { BufferGeometry, Mesh, MeshBasicMaterial } from 'three';
 import { OBJExporter } from 'three/examples/jsm/exporters/OBJExporter.js';
 import { STLExporter } from 'three/examples/jsm/exporters/STLExporter.js';
@@ -27,13 +28,13 @@ export function parseSTL(data: ArrayBuffer | string): Float32Array {
   try {
     geo = new STLLoader().parse(data as ArrayBuffer);
   } catch {
-    throw new Error('No se pudo leer el archivo STL.');
+    throw new Error(tr('No se pudo leer el archivo STL.', 'Could not read the STL file.'));
   }
   const g = normalizeGeometry(geo);
   const pos = g.getAttribute('position');
-  if (!pos || pos.count < 3) throw new Error('El archivo STL no contiene triángulos.');
+  if (!pos || pos.count < 3) throw new Error(tr('El archivo STL no contiene triángulos.', 'The STL file has no triangles.'));
   const arr = Float32Array.from(pos.array as ArrayLike<number>);
-  assertValidPositions(arr, 'El archivo STL');
+  assertValidPositions(arr, 'stl');
   return arr;
 }
 
@@ -48,7 +49,7 @@ const CHUNK = 32_768;
 /** Parse a binary STL in chunks, yielding to the event loop so the UI can stay responsive. */
 async function parseSTLBinaryAsync(buf: ArrayBuffer, onProgress?: (done: number, total: number) => void): Promise<Float32Array> {
   const n = new DataView(buf).getUint32(80, true);
-  if (n === 0) throw new Error('El archivo STL no contiene triángulos.');
+  if (n === 0) throw new Error(tr('El archivo STL no contiene triángulos.', 'The STL file has no triangles.'));
   const src = new DataView(buf);
   const out = new Float32Array(n * 9);
   let o = 0;
@@ -60,7 +61,7 @@ async function parseSTLBinaryAsync(buf: ArrayBuffer, onProgress?: (done: number,
       if (i + 1 < n) await new Promise<void>((r) => setTimeout(r, 0));
     }
   }
-  assertValidPositions(out, 'El archivo STL');
+  assertValidPositions(out, 'stl');
   return out;
 }
 

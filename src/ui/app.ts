@@ -16,7 +16,7 @@ import { parseOBJ, scalePositions, svgToPositions } from '../core/importers';
 import { EditorStore } from '../core/store';
 import type { DocumentState, PrimitiveParams, PrimitiveType, SceneObject, Transform, Vec3 } from '../core/types';
 import { download, h, sanitizeFileName } from './dom';
-import { getLang, setLang, shapeName, t, type Lang } from './i18n';
+import { getLang, LANG_LABEL, LANG_OPTIONS, setLang, shapeName, t, themeName, type Lang } from './i18n';
 import { icon } from './icons';
 import { applyPanelLayout, loadPanels, mountPanel, savePanels, type PanelsState } from './panels';
 import { Viewport, type GizmoMode } from './viewport';
@@ -146,8 +146,8 @@ export class App {
       h('summary', { class: 'tb', title: `${t('mirror')} (M)`, 'aria-label': t('mirror') }, icon('mirror'), h('span', { class: 'tb-label' }, t('mirror'))),
       h('div', { class: 'menu-pop' }, ...(['X', 'Y', 'Z'] as const).map((ax, i) => h('button', { 'data-testid': `mirror-${ax.toLowerCase()}`, onclick: () => this.mirror(i as 0 | 1 | 2) }, `${t('mirror')} ${ax}`))));
 
-    const langSel = h('select', { 'data-testid': 'lang-select', 'aria-label': t('language'), class: 'lang' },
-      h('option', { value: 'es', selected: getLang() === 'es' }, 'ES'), h('option', { value: 'en', selected: getLang() === 'en' }, 'EN'));
+    const langSel = h('select', { 'data-testid': 'lang-select', 'aria-label': LANG_LABEL, class: 'lang' },
+      ...LANG_OPTIONS.map(([v, name]) => h('option', { value: v, selected: getLang() === v }, name)));
     langSel.addEventListener('change', () => { setLang(langSel.value as Lang); safeSet(LANG_KEY, langSel.value); this.rerender(); });
 
     const header = h('header', { class: 'topbar' },
@@ -166,7 +166,7 @@ export class App {
       (this.els.redo = btn('btn-redo', 'redo', `${t('redo')} (Ctrl+Y)`, () => this.redo())),
       h('div', { class: 'sep' }),
       (this.els.dup = btn('btn-duplicate', 'copy', `${t('duplicate')} (Ctrl+D)`, () => this.duplicate())),
-      (this.els.del = btn('btn-delete', 'trash', `${t('delete')} (Supr)`, () => this.remove())),
+      (this.els.del = btn('btn-delete', 'trash', `${t('delete')} (${t('delKey')})`, () => this.remove())),
       h('div', { class: 'sep' }),
       (this.els.group = btn('btn-group', 'group', `${t('group')} (Ctrl+G)`, () => this.group('union'))),
       (this.els.bundle = btn('btn-bundle', 'layers', `${t('bundle')} (Ctrl+B)`, () => this.group('bundle'))),
@@ -178,7 +178,7 @@ export class App {
       btn('btn-ruler', 'ruler', `${t('ruler')} (R)`, () => this.toggleRuler()),
       (this.els.basePlane = btn('btn-base-plane', 'home', t('basePlane'), () => this.viewport.setWorkplane(null), { hidden: '' })),
       h('div', { class: 'grow' }),
-      langSel,
+      h('label', { class: 'lang-wrap', title: LANG_LABEL, 'data-testid': 'lang-picker' }, icon('globe', 16), langSel),
       btn('btn-help', 'help', t('help'), () => (this.els.help as HTMLDialogElement).showModal()),
     );
     this.els.alignMenu = alignMenu;
@@ -252,7 +252,7 @@ export class App {
       if (!Number.isFinite(v) || v < 10 || v > 1000) { this.toast(t('planeRange')); planeInput.value = String(this.store.doc.settings.planeSize); return; }
       this.store.run('Plano', (d) => ops.setSettings(d, { planeSize: v }));
     });
-    const orthoBtn = h('button', { class: 'link', 'data-testid': 'btn-ortho', onclick: () => { const o = this.viewport.toggleOrtho(); orthoBtn.textContent = o ? 'Ortográfica' : 'Perspectiva'; } }, 'Perspectiva');
+    const orthoBtn = h('button', { class: 'link', 'data-testid': 'btn-ortho', onclick: () => { const o = this.viewport.toggleOrtho(); orthoBtn.textContent = o ? t('orthographic') : t('perspective'); } }, t('perspective'));
     orthoBtn.title = t('ortho');
     this.els.counts = h('span', { class: 'v2-chip mono', 'data-testid': 'counts' });
     this.els.selChip = h('span', { class: 'v2-chip', 'data-testid': 'status-selection' });
@@ -260,7 +260,7 @@ export class App {
     tooltip(this.els.shadowChip, t('shadowsOffWhy').replace('{n}', String(SHADOW_MAX_SHAPES)));
     // Theme picker only for development (?dev=1); Taller de cobre is the product theme.
     const themeSel = h('select', { 'data-testid': 'theme-select', 'aria-label': t('theme') },
-      ...listThemes().map((th) => h('option', { value: th.id, selected: th.id === currentTheme().id ? '' : undefined }, th.name))) as HTMLSelectElement;
+      ...listThemes().map((th) => h('option', { value: th.id, selected: th.id === currentTheme().id ? '' : undefined }, themeName(th.id, th.name)))) as HTMLSelectElement;
     themeSel.value = currentTheme().id;
     themeSel.addEventListener('change', () => setTheme(themeSel.value, true));
     const themeLabel = h('label', { class: 'theme-dev', 'data-testid': 'theme-label' }, `${t('theme')}: `, themeSel);
@@ -748,7 +748,8 @@ export class App {
     let id = '';
     this.catalog?.noteUse(opts.usageId ?? type);
     this.store.run(`Añadir ${shapeName(type)}`, (d) => {
-      const r = ops.addPrimitive(d, type, { position: pos, params: opts.params, hole: opts.hole });
+      const params = type === 'text' && !opts.params?.text ? { ...opts.params, text: t('helloText') } : opts.params;
+      const r = ops.addPrimitive(d, type, { position: pos, params, hole: opts.hole, name: shapeName(type) });
       id = r.id;
       return rotation.some((v) => v !== 0) ? ops.setTransform(r.doc, id, { rotation }) : r.doc;
     });

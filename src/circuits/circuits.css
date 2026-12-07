@@ -9,7 +9,8 @@ body.mode-circuit #app { visibility: hidden; }
   background: var(--cx-surface2); border-bottom: 1px solid var(--cx-border);
   font-family: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; font-size: 13px; color: var(--cx-text);
 }
-.cx-modebar select { position: absolute; right: 10px; background: var(--cx-surface); color: var(--cx-text); border: 1px solid var(--cx-border); border-radius: 6px; padding: 2px 6px; }
+.cx-modebar .cx-lang { position: absolute; right: 10px; display: inline-flex; align-items: center; gap: 5px; color: var(--cx-text); cursor: pointer; }
+.cx-modebar select { background: var(--cx-surface); color: var(--cx-text); border: 1px solid var(--cx-border); border-radius: 6px; padding: 2px 6px; }
 .cx-seg { display: inline-flex; border: 1px solid var(--cx-border-strong); border-radius: 8px; overflow: hidden; }
 .cx-seg button { border: 0; background: var(--cx-surface); color: var(--cx-text); padding: 4px 16px; cursor: pointer; font-weight: 600; }
 .cx-seg button.on { background: var(--cx-primary); color: var(--cx-on-primary); }
@@ -152,7 +153,7 @@ body.mode-circuit #app { visibility: hidden; }
 .cx-seg button { background: none; color: var(--muted); padding: 4px 18px; }
 .cx-seg button:hover { color: var(--text); background: var(--hover-bg); }
 .cx-seg button.on, .cx-seg button.on:hover { background: var(--cx-primary); color: var(--cx-on-primary); box-shadow: var(--shadow-sm); }
-.cx-modebar .cx-scheme { position: absolute; right: 108px; }
+.cx-modebar .cx-scheme { position: absolute; right: 128px; }
 .cx-modebar select { border-radius: var(--radius-md); }
 .cx-toolbar { background-color: var(--cx-surface); box-shadow: var(--shadow-sm), var(--shadow-inset); position: relative; z-index: 2; }
 .cx-btn { border-radius: var(--radius-md); }

@@ -12,7 +12,7 @@ import {
   type CatalogItem, type CatalogPrefs, type CatalogTab,
 } from './catalog-state';
 import { h } from './dom';
-import { shapeName, t } from './i18n';
+import { quote, shapeName, t } from './i18n';
 import { icon } from './icons';
 import { catalogObject, thumbs } from './thumbs';
 import { tooltip } from './tooltip';
@@ -71,7 +71,7 @@ export class Catalog {
     if (thumbs.failed) { holder.replaceChildren(fallback); return; }
     holder.classList.add('loading');
     holder.replaceChildren(fallback);
-    thumbs.request(`item:${item.id}`, () => [catalogObject(item.type, item.params)], (url) => {
+    thumbs.request(`item:${item.id}:${item.params?.text ?? ''}`, () => [catalogObject(item.type, item.params)], (url) => {
       holder.classList.remove('loading');
       if (url) holder.replaceChildren(h('img', { src: url, alt: '', width: 64, height: 64, draggable: 'false' }));
       else if (thumbs.failed) this.host.thumbsUnavailable();
@@ -213,7 +213,7 @@ export class Catalog {
 
   private showEmpty(on: boolean, q: string) {
     this.empty.hidden = !on;
-    (this.empty.querySelector('.msg') as HTMLElement).textContent = `${t('noResultsFor')} «${q.trim()}»`;
+    (this.empty.querySelector('.msg') as HTMLElement).textContent = `${t('noResultsFor')} ${quote(q.trim())}`;
   }
 
   private saveCard(): HTMLElement {
@@ -261,7 +261,7 @@ export class Catalog {
     tooltip(b, `${p.name} · ${dims} mm`);
     b.addEventListener('click', () => this.host.insertPiece(p.id));
     const del = h('span', { class: 'piece-del', role: 'button', tabindex: 0, 'data-testid': 'piece-delete', 'aria-label': `${t('deletePiece')}: ${p.name}` }, '×');
-    const doDel = (e: Event) => { e.stopPropagation(); e.preventDefault(); if (window.confirm(`${t('confirmDeletePiece')} «${p.name}»?`)) this.host.deletePiece(p.id); };
+    const doDel = (e: Event) => { e.stopPropagation(); e.preventDefault(); if (window.confirm(`${t('confirmDeletePiece')} ${quote(p.name)}?`)) this.host.deletePiece(p.id); };
     del.addEventListener('click', doDel);
     del.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') doDel(e); });
     b.append(del);
@@ -355,7 +355,7 @@ export class Catalog {
     }
     if (total === 0 && q.trim()) {
       const clear = h('button', { class: 'link', onclick: () => { if (this.drawerSearch) { this.drawerSearch.value = ''; this.fillDrawer(); this.drawerSearch.focus(); } } }, t('clearSearch'));
-      scroll.append(h('div', { class: 'v2-noresults', 'data-testid': 'drawer-empty' }, h('span', {}, `${t('noResultsFor')} «${q.trim()}»`), clear));
+      scroll.append(h('div', { class: 'v2-noresults', 'data-testid': 'drawer-empty' }, h('span', {}, `${t('noResultsFor')} ${quote(q.trim())}`), clear));
     }
   }
 

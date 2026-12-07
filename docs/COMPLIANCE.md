@@ -33,11 +33,11 @@ Documento de cumplimiento del proyecto. Todo lo que aquí se afirma se puede com
 - Texto de no afiliación (README y documentación, nunca en la UI): «Arduino es una marca registrada de Arduino SA. Elecvocad no está afiliado, asociado, autorizado ni respaldado por Arduino SA. La placa EV-1 es un diseño propio de Elecvocad, compatible a nivel de pines y de sketches con Arduino Uno (ATmega328P).»
 - Ejemplos, textos, dibujos de componentes y sonidos de circuitos: todos propios. Ningún código de simuladores GPL; solo se observa comportamiento documentado.
 
-- El nombre del producto de referencia y el de su empresa **solo aparecen en `README.md`**, como referencia descriptiva y con aviso explícito de no afiliación y de marca registrada.
+- El nombre del producto de referencia y el de su empresa **solo aparecen en `README.md` y en su traducción al español `README.es.md`**, como referencia descriptiva y con aviso explícito de no afiliación y de marca registrada (los dos README llevan los avisos en español y en inglés).
 - No aparecen en el código, identificadores, comentarios, nombres de archivos o carpetas del repositorio, la UI, los mensajes de commit ni el historial.
 - Cero código, recursos, iconos, fuentes, colores distintivos ni textos del producto de referencia; nada de ingeniería inversa de su servicio. El comportamiento se diseñó a partir de una especificación propia basada en documentación pública.
 - Recursos propios: logo y favicon propios en `public/brand/` (variante B «Muesca»: wordmark en trazos e icono, de diseño propio); fuente de texto 3D de píxeles 5×7 original (`src/core/font.ts`); iconos de **lucide** (ISC); paleta propia **«Taller de cobre»** por defecto (papel cálido `#f6f3ee`, tinta `#1f1b16`, cobre de acción `#a4502a`, selección azul tinta; esquema noche `#17130f` / `#e08a5c`), definida solo en `src/theme/` (`npm run check:theme`), sin el rojo/azul saturado del original; los temas opcionales (Clásico, Plano, Bloques) también son propios; todos los textos de la interfaz son propios.
-- Nombre del producto en una sola constante (`src/config.ts`), más `package.json`, `index.html` y `README.md`.
+- Nombre del producto en una sola constante (`src/config.ts`), más `package.json`, `index.html`, `README.md` y `README.es.md`.
 
 ## 4. Datos personales y secretos
 - Autor y committer de todos los commits: `Factory Dev <dev@example.invalid>` (configurado en `.git/config` local del repo).
@@ -48,11 +48,11 @@ Documento de cumplimiento del proyecto. Todo lo que aquí se afirma se puede com
 
 ## 5. Chequeo automático (`npm run check:compliance`)
 `scripts/compliance-check.mjs` falla (exit 1) si encuentra:
-1. Las palabras de marca (búsqueda sin distinguir mayúsculas; construidas por partes dentro del script para no contenerlas) fuera de `README.md`: en el contenido de los archivos versionados y sin versionar (no ignorados), en sus rutas, y en **todo el historial git** (`git grep` sobre todas las revisiones + mensajes de commit).
+1. Las palabras de marca (búsqueda sin distinguir mayúsculas; construidas por partes dentro del script para no contenerlas) fuera de `README.md` y `README.es.md`: en el contenido de los archivos versionados y sin versionar (no ignorados), en sus rutas, y en **todo el historial git** (`git grep` sobre todas las revisiones + mensajes de commit).
 2. Patrones de secretos (claves AWS/Google/OpenAI, tokens de GitHub/Slack, bloques de clave privada, contraseñas en código) y archivos `.env*`.
 3. Correos fuera de los dominios de ejemplo (exentos: `THIRD_PARTY_LICENSES`, `vendor/`, `package-lock.json`, que contienen avisos de terceros) y commits con autor o committer distinto de la identidad genérica.
 
-El chequeo cubre el árbol de trabajo y todo el historial git; una palabra de marca en un archivo de código (fuera de README.md) hace fallar la prueba.
+El chequeo cubre el árbol de trabajo y todo el historial git; una palabra de marca en cualquier otro archivo (fuera de `README.md` y `README.es.md`) hace fallar la prueba. La excepción es solo por nombre exacto de archivo: no cubre otras traducciones ni carpetas.
 
 ## 6. Cómo revisarlo
 ```bash

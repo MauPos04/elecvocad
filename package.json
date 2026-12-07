@@ -1,6 +1,6 @@
 {
   "name": "elecvocad",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "private": true,
   "description": "Elecvocad — circuit simulator with the EV-1 board and a 3D view, in the browser (simulador de circuitos con placa EV-1 y vista 3D). Breadboard, blocks and code, multimeter, and 3D enclosures with STL export; 100% in the browser.",
   "license": "Apache-2.0",

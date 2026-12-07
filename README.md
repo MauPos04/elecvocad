@@ -1,132 +1,143 @@
 # Elecvocad
 
+**English** · [Español](README.es.md)
+
 ![Elecvocad](public/brand/logo.svg)
 
-**Simulador de circuitos con placa EV-1 y vista 3D.** · *Circuit simulator with the EV-1 board and a 3D view.*
+**Circuit simulator with the EV-1 board and a 3D view.** · *Simulador de circuitos con placa EV-1 y vista 3D.*
 
-Simulador open source que funciona 100 % en el navegador, pensado para principiantes, aulas y makers: monta circuitos en una protoboard, programa la placa EV-1 con bloques o código, mide con el multímetro y comprueba el resultado en tiempo real. La app abre directamente en **Circuitos**, con un ejemplo listo (Blink en la EV-1). El 3D está al servicio de los circuitos: una vista 3D del circuito y cajas a medida (caja y huecos cilíndricos, exportables a STL). Sin cuenta, sin servidor y sin enviar datos a ningún sitio: todo se guarda en tu navegador.
+An open-source simulator that runs entirely in the browser, made for beginners, classrooms and makers: build circuits on a breadboard, program the EV-1 board with blocks or code, measure with the multimeter and see the result in real time. The app opens straight in **Circuit** mode with a ready-to-run example (Blink on the EV-1). 3D serves the circuits: a 3D view of the circuit itself, a printable case for the EV-1 and custom enclosures (box, cylinder holes and text, exported as STL). No account, no server and no data sent anywhere: everything is stored in your browser.
 
-> **Aviso de no afiliación (ES).** Elecvocad es un proyecto independiente inspirado en la forma de trabajar de editores educativos de 3D y electrónica como Tinkercad. No está afiliado, patrocinado ni respaldado por Autodesk, Inc. Tinkercad y Autodesk son marcas comerciales de Autodesk, Inc. Elecvocad no usa código, recursos, iconos, fuentes, textos ni servicios de ese producto.
->
 > **Non-affiliation notice (EN).** Elecvocad is an independent project inspired by the way educational 3D and electronics editors such as Tinkercad work. It is not affiliated with, sponsored by, or endorsed by Autodesk, Inc. Tinkercad and Autodesk are trademarks of Autodesk, Inc. Elecvocad does not use any code, assets, icons, fonts, text, or services from that product.
 >
-> **Nota de marca (ES).** Arduino es una marca registrada de Arduino SA. Elecvocad no está afiliado, asociado, autorizado ni respaldado por Arduino SA. La placa EV-1 es un diseño propio de Elecvocad, compatible a nivel de pines y de sketches con Arduino Uno (ATmega328P).
+> **Aviso de no afiliación (ES).** Elecvocad es un proyecto independiente inspirado en la forma de trabajar de editores educativos de 3D y electrónica como Tinkercad. No está afiliado, patrocinado ni respaldado por Autodesk, Inc. Tinkercad y Autodesk son marcas comerciales de Autodesk, Inc. Elecvocad no usa código, recursos, iconos, fuentes, textos ni servicios de ese producto.
 >
 > **Trademark note (EN).** Arduino is a trademark of Arduino SA. Elecvocad is not affiliated with, associated with, authorized by, or endorsed by Arduino SA. The EV-1 board is an original Elecvocad design that is pin- and sketch-compatible with Arduino Uno (ATmega328P).
+>
+> **Nota de marca (ES).** Arduino es una marca registrada de Arduino SA. Elecvocad no está afiliado, asociado, autorizado ni respaldado por Arduino SA. La placa EV-1 es un diseño propio de Elecvocad, compatible a nivel de pines y de sketches con Arduino Uno (ATmega328P).
 
-![Blink en la placa EV-1: el LED parpadea mientras corre la simulación](docs/img/circuits.png)
+![Blink on the EV-1 board: the LED blinks while the simulation runs](docs/img/circuits.png)
 
-![Multímetro midiendo un circuito en serie](docs/img/multimeter.png)
+![Multimeter measuring a series circuit](docs/img/multimeter.png)
 
-![Editor de bloques de la EV-1](docs/img/blocks.png)
+![EV-1 block editor](docs/img/blocks.png)
 
-![Vista 3D: caja a medida con huecos](docs/img/editor.png)
+![3D view: custom enclosure with holes](docs/img/editor.png)
 
-Capturas con el tema por defecto «Taller de cobre» y el logo «Muesca»: primero el circuito (Blink en la EV-1), luego el multímetro, el editor de bloques y la vista 3D de caja (selector [Diseño 3D | Circuito] en la barra superior).
+Screenshots use the default "Taller de cobre" (copper workshop) theme and the "Muesca" logo, with the interface in Spanish (its default language): first the circuit (Blink on the EV-1), then the multimeter, the block editor and the 3D enclosure view ([3D design | Circuit] switch in the top bar).
 
-**English.** Elecvocad is an open-source **circuit simulator with the EV-1 board and a 3D view** that runs entirely in the browser, for beginners, classrooms and makers: build circuits on a breadboard, program the EV-1 (blocks or code), measure with the multimeter, and get an STL enclosure from the 3D view. It opens in Circuit mode with a ready-to-run Blink example. Next up (phase B): a 3D view of the circuit itself (procedural models, a 2D/3D toggle) and a "Generate case" button for the EV-1. No account, no server, no data sent anywhere. The UI is in Spanish by default with a complete English option (header selector). Agents and contributors: start with [AGENTS.md](AGENTS.md) and [STATUS.md](STATUS.md).
+**Language.** The interface is in Spanish by default and fully available in English. Pick the language with the globe selector at the top right (*Idioma / Language*, in both Circuit and 3D design modes); the choice is remembered in the browser. Agents and contributors: start with [AGENTS.md](AGENTS.md) and [STATUS.md](STATUS.md).
 
-## Circuitos (el centro de la app)
-La app abre en **Circuito**, con el ejemplo Blink funcionando en la EV-1. Cambia a **Diseño 3D** con el selector [Diseño 3D | Circuito] de arriba. El circuito se guarda en el mismo proyecto que el diseño 3D.
+## Circuits (the heart of the app)
 
-- Protoboards de 830 y 400 puntos con tiras y rieles que conectan como en una real; resaltado de la tira al pasar el ratón.
-- Piezas: resistencia (valor editable y bandas de color), LED de colores y RGB, diodo, pilas de 9 V, AA ×1–4 y de botón, pulsador, interruptor deslizante, potenciómetro, fotorresistencia, sensor de temperatura, zumbador, servo, motor DC, multímetro (V, A, Ω) y la **placa EV-1** (ATmega328P).
-- Cables por clic o arrastre, 10 colores (teclas 0–9), codos, mover, rotar (R), duplicar (Ctrl+D), borrar (Supr), deshacer/rehacer.
-- Simulación DC en tiempo real (Ctrl+Enter): LED que se enciende, avisa (> 20 mA) o se daña (≥ 100 mA), cortocircuitos, patas sin conectar, polaridad, sobrecorriente de pines (> 40 mA). Panel «Comprobación» antes de simular.
-- Programación de la EV-1: **Texto** (subconjunto de C/C++ para sketches `.ino`, errores en español con línea), **Bloques** y **Bloques + Texto** (Blockly), o **Cargar firmware (.hex)** compilado fuera y ejecutado con avr8js. Monitor serie con envío. Exportar `.ino` y lista de componentes (CSV).
-- 8 ejemplos propios: LED con pila, serie y paralelo, parpadeo, semáforo, pulsador, potenciómetro → LED, servo y melodía.
+The app opens in **Circuit** mode, with the Blink example running on the EV-1. Switch to **3D design** with the [3D design | Circuit] switch at the top. The circuit is saved in the same project as the 3D design.
 
-Detalles: [docs/PHASE2-CIRCUITS.md](docs/PHASE2-CIRCUITS.md) (qué hay implementado), [docs/FIRMWARE-COMPILE.md](docs/FIRMWARE-COMPILE.md), [docs/PHASE2-MILESTONES.md](docs/PHASE2-MILESTONES.md), [docs/ACCEPTANCE-PHASE2.md](docs/ACCEPTANCE-PHASE2.md). Lo que queda para 1.1 está en [ROADMAP.md](ROADMAP.md).
+- 830- and 400-point breadboards whose strips and rails connect like real ones; the strip is highlighted on hover.
+- Parts: resistor (editable value and color bands), colored and RGB LEDs, diode, 9 V, AA ×1–4 and coin-cell batteries, push button, slide switch, potentiometer, photoresistor, temperature sensor, buzzer, servo, DC motor, multimeter (V, A, Ω) and the **EV-1 board** (ATmega328P).
+- Wires by click or drag, 10 colors (keys 0–9), bends, move, rotate (R), duplicate (Ctrl+D), delete (Del), undo/redo.
+- Real-time DC simulation (Ctrl+Enter): an LED that lights up, warns (> 20 mA) or burns out (≥ 100 mA), short circuits, unconnected legs, polarity, pin overcurrent (> 40 mA). A "Check" panel before simulating.
+- **3D view of the circuit** (2D/3D toggle or the V key): generated from the same circuit, with procedural models of the EV-1, breadboard, LED (it glows in 3D while lit in the simulation), resistor with color bands, push button, potentiometer, servo, batteries, diode, RGB LED and wires; other parts appear as simple blocks. Top, isometric and front cameras. Editing stays in 2D.
+- **Generate case** for the EV-1 (parts panel, "Cases / accessories"): a printable enclosure with posts for M3 screws, openings for USB-C and power and an optional lid; adjustable wall and clearance, live 3D preview and STL export (base and lid). It prints without supports.
+- Programming the EV-1: **Text** (a C/C++ subset for `.ino` sketches, errors with the line number), **Blocks** and **Blocks + Text** (Blockly), or **Load firmware (.hex)** compiled elsewhere and run with avr8js. Serial monitor with input. Export `.ino` and the parts list (CSV).
+- 8 original examples: LED and battery, series and parallel, blink, traffic light, push button, potentiometer → LED, servo and melody. With English selected, the example sketches come with English comments and names.
 
-La placa EV-1 es compatible a nivel de pines y de sketches con Arduino Uno (ATmega328P); ver la nota de marca al principio de este README.
+Details: [docs/PHASE2-CIRCUITS.md](docs/PHASE2-CIRCUITS.md) (what is implemented), [docs/FIRMWARE-COMPILE.md](docs/FIRMWARE-COMPILE.md), [docs/PHASE2-MILESTONES.md](docs/PHASE2-MILESTONES.md), [docs/ACCEPTANCE-PHASE2.md](docs/ACCEPTANCE-PHASE2.md). What remains for 1.1 is in [ROADMAP.md](ROADMAP.md). Most project documentation is written in Spanish; `AGENTS.md`, `STATUS.md` and `ROADMAP.md` are in English.
 
-## Diseño 3D (cajas para tus circuitos)
+The EV-1 board is pin- and sketch-compatible with Arduino Uno (ATmega328P); see the trademark note at the top of this README.
 
-El catálogo ofrece lo útil para una caja: **caja** (con bisel), **cilindro** (también como hueco, para agujeros de LED, cables o tornillos) y **texto** (fuente 5×7 hecha para el proyecto, siguiendo la convención habitual de mapas de bits 5×7). Los proyectos antiguos que contienen otras formas (esfera, cono, toroide, etc.) se siguen abriendo sin cambios; solo dejaron de ofrecerse en el catálogo.
+## 3D design (enclosures for your circuits)
 
-- **Plano de trabajo** con rejilla configurable (libre, 0,1–10 mm), tamaño de plano 10–1000 mm, unidades mm o pulgadas; **plano de trabajo alternativo** sobre cualquier cara (W) y botón para volver al plano base.
-- **Regla** (R) con desfases X/Y/Z editables y modo simétrico.
-- **Selección** por clic, Shift+clic, recuadro y Ctrl+A.
-- **Mover, rotar y escalar** con manijas (ajuste a la rejilla, 15°/45°), arrastrando el cuerpo de la forma sobre el plano (con ajuste a la rejilla; Alt copia), flechas y valores exactos en el inspector.
-- **Sólido / hueco**, **agrupar** (unión con recorte de huecos, haz sin fusión, intersección) y **desagrupar**, con CSG robusto (manifold-3d).
-- **Alinear**, **reflejar**, **duplicar y repetir** (patrones lineales y circulares), copiar/cortar/pegar, Alt+arrastrar para copiar, bajar al plano, bloquear, ocultar, transparencia, color y **notas** (N) ancladas a un punto.
-- **Deshacer/rehacer** (200 pasos).
-- **Proyectos locales**: guardado automático, lista de proyectos (crear, abrir, renombrar, duplicar, borrar) en IndexedDB, y guardar/abrir archivo `.elecvocad.json`.
-- **Importar** STL (binario/ASCII), OBJ y SVG (extruido), con elección de unidades. **Exportar** STL binario/ASCII, OBJ, glTF (.glb) y SVG (vista superior). Los huecos y las formas ocultas no se exportan; los sólidos se funden en una malla estanca.
-- Interfaz en **español** (por defecto) e **inglés**. Tema visual por defecto **Taller de cobre** en claro (papel y cobre), con variante oscura; se puede cambiar a Clásico, Plano de ingeniería o Caja de bloques (`?theme=`, `?scheme=` o los selectores de la barra de estado). La apariencia sigue `prefers-color-scheme` salvo elección manual. Fuentes Inter e IBM Plex Mono autoalojadas (OFL-1.1), sin peticiones externas. Logo y favicon (variante «Muesca») en `public/brand/` (ver [docs/BRANDING.md](docs/BRANDING.md)).
+The catalogue offers what an enclosure needs: **box** (with bevel), **cylinder** (also as a hole, for LED, cable or screw holes) and **text** (a 5×7 font made for the project, following the usual 5×7 bitmap convention). Old projects that contain other shapes (sphere, cone, torus, etc.) still open unchanged; those shapes are just no longer offered in the catalogue.
 
-Estado detallado de cada criterio de aceptación: [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md).
+- **Workplane** with a configurable grid (free, 0.1–10 mm), plane size 10–1000 mm, millimetres or inches; an **alternative workplane** on any face (W) and a button to go back to the base plane.
+- **Ruler** (R) with editable X/Y/Z offsets and a symmetric mode.
+- **Selection** by click, Shift+click, box and Ctrl+A.
+- **Move, rotate and scale** with handles (grid snapping, 15°/45°), by dragging the shape body on the plane (with grid snapping; Alt copies), arrow keys and exact values in the inspector.
+- **Solid / hole**, **group** (union with hole cutting, bundle without merging, intersection) and **ungroup**, with robust CSG (manifold-3d).
+- **Align**, **mirror**, **duplicate and repeat** (linear and circular patterns), copy/cut/paste, Alt+drag to copy, drop to plane, lock, hide, see-through, color and **notes** (N) anchored to a point.
+- **Undo/redo** (200 steps).
+- **Local projects**: autosave, a project list (create, open, rename, duplicate, delete) in IndexedDB, and save/open `.elecvocad.json` files.
+- **Import** STL (binary/ASCII), OBJ and SVG (extruded), choosing the units. **Export** binary/ASCII STL, OBJ, glTF (.glb) and SVG (top view). Holes and hidden shapes are not exported; solids are merged into a watertight mesh.
+- Interface in **Spanish** (default) and **English**. Default visual theme **Taller de cobre** (copper workshop) in light (paper and copper), with a night variant; it can be switched to Classic, Engineering blueprint or Block box (`?theme=`, `?scheme=` or the status-bar selectors). Appearance follows `prefers-color-scheme` unless chosen manually. Self-hosted Inter and IBM Plex Mono fonts (OFL-1.1), no external requests. Logo and favicon ("Muesca" variant) in `public/brand/` (see [docs/BRANDING.md](docs/BRANDING.md)).
 
-## Cómo correrlo
+Detailed status of each acceptance criterion: [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md).
 
-Requisitos: Node.js 20+ y npm.
+## How to run it
+
+Requirements: Node.js 20+ and npm.
 
 ```bash
 npm install
-npm run dev          # http://localhost:5173
 ```
 
-| Comando | Qué hace |
+```bash
+npm run dev
+```
+
+The dev server runs at http://localhost:5173.
+
+| Command | What it does |
 |---|---|
-| `npm test` | Pruebas unitarias (Vitest) |
-| `npx playwright install chromium` y luego `npm run test:e2e` | Pruebas de extremo a extremo en Chromium (Playwright) |
-| `npm run build` | Comprobación de tipos y build de producción en `dist/` (sitio estático) |
-| `npm run preview` | Sirve el build |
-| `npm run licenses` | Regenera `THIRD_PARTY_LICENSES` y falla ante licencias no permitidas |
-| `npm run check:compliance` | Busca marcas ajenas fuera de este README, secretos y datos personales (archivos e historial git) |
-| `npm run check:brand` | Falla si el nombre de una marca de placas de terceros aparece en las fuentes de la UI o en el bundle (`scripts/check-brand-ui.mjs`) |
-| `npm run check:theme` | Falla si hay colores hex/rgb/hsl fuera de `src/theme/` (UI 3D y de circuitos) |
-| `npm run check` | Tipos + unitarias + licencias + cumplimiento + marca + tema |
-| `npm run perf:csg` | Prueba rápida de rendimiento del CSG (placa con 36 huecos, umbral generoso) |
+| `npm test` | Unit tests (Vitest) |
+| `npx playwright install chromium`, then `npm run test:e2e` | End-to-end tests in Chromium (Playwright) |
+| `npm run build` | Type check and production build in `dist/` (static site) |
+| `npm run preview` | Serves the build |
+| `npm run licenses` | Regenerates `THIRD_PARTY_LICENSES` and fails on disallowed licenses |
+| `npm run check:compliance` | Looks for third-party trademarks outside the READMEs (`README.md`, `README.es.md`), secrets and personal data (files and git history) |
+| `npm run check:brand` | Fails if a third-party board brand name appears in the UI sources or in the bundle (`scripts/check-brand-ui.mjs`) |
+| `npm run check:theme` | Fails on hex/rgb/hsl colors outside `src/theme/` (3D and circuits UI) |
+| `npm run check` | Types + unit tests + licenses + compliance + brand + theme |
+| `npm run perf:csg` | Quick CSG performance test (a plate with 36 holes, generous threshold) |
 
-El build es un sitio estático: se puede servir desde cualquier hosting de archivos. Por defecto usa rutas relativas; para servirlo bajo una subruta fija (por ejemplo GitHub Pages en `https://<usuario>.github.io/elecvocad/`) usa `BASE_PATH=/elecvocad/ npm run build`. `scripts/smoke-preview.mjs` comprueba un build de producción servido con `vite preview` (WASM, fuentes, medios de Blockly, simulador, CSP).
+The build is a static site: it can be served from any file host. It uses relative paths by default; to serve it under a fixed sub-path (for example GitHub Pages at `https://<user>.github.io/elecvocad/`) use `BASE_PATH=/elecvocad/ npm run build`. `scripts/smoke-preview.mjs` checks a production build served with `vite preview` (WASM, fonts, Blockly media, simulator, CSP).
 
-**Integración continua.** `.github/workflows/ci.yml` ejecuta `npm run check`, la prueba de rendimiento del CSG, el build y las e2e de Playwright (Chromium) en cada push a `main` y en cada pull request. `.github/workflows/pages.yml` publica la demo en GitHub Pages desde `main`.
+**Continuous integration.** `.github/workflows/ci.yml` runs `npm run check`, the CSG performance test, the build and the Playwright e2e suite (Chromium) on every push to `main`, on every pull request and on manual dispatch. `.github/workflows/pages.yml` publishes the demo to GitHub Pages from `main` once Pages is enabled for the repository (source: GitHub Actions).
 
-## Atajos de teclado
+## Keyboard shortcuts
 
-Ctrl = Cmd en Mac. Los atajos no se activan mientras escribes en un campo. También están en la ayuda (botón ?).
+Ctrl = Cmd on Mac. Shortcuts do not fire while you type in a field. They are also listed in the help (? button).
 
-| Acción | Atajo |
+| Action | Shortcut |
 |---|---|
-| Deshacer / Rehacer | Ctrl+Z / Ctrl+Y (o Ctrl+Shift+Z) |
-| Copiar / Cortar / Pegar | Ctrl+C / Ctrl+X / Ctrl+V |
-| Duplicar y repetir | Ctrl+D |
-| Borrar | Supr / Retroceso |
-| Seleccionar todo / nada | Ctrl+A / Esc |
-| Añadir o quitar de la selección | Shift+clic o recuadro |
-| Unir / Haz / Separar | Ctrl+G / Ctrl+B / Ctrl+Shift+G |
-| Hueco / Sólido / Transparente | H / S / T |
-| Bloquear / Ocultar / Mostrar todo | Ctrl+L / Ctrl+H / Ctrl+Shift+H |
-| Alinear / Reflejar | L / M |
-| Bajar al plano | D |
-| Plano de trabajo / sobre la selección | W (Shift al hacer clic lo invierte) / Shift+W |
-| Regla | R |
-| Nota | N |
-| Encuadrar / Vista inicial | F / Inicio |
-| Manijas mover / rotar / escalar | 1 / 2 / 3 |
-| Mover 1 paso / 10 pasos / en Z | Flechas / Shift+flechas / Ctrl+↑↓ |
-| Rotar de 45° en 45° | Shift al rotar |
-| Copiar al arrastrar | Alt+arrastrar |
-| Guardar archivo / Abrir archivo | Ctrl+S / Ctrl+O |
-| Orbitar / Desplazar / Zoom | Arrastre con botón derecho / central (o Shift+derecho) / rueda o + − |
-| Iniciar o detener la simulación (circuitos) | Ctrl+Enter |
-| Color del cable seleccionado (circuitos) | 0–9 |
+| Undo / Redo | Ctrl+Z / Ctrl+Y (or Ctrl+Shift+Z) |
+| Copy / Cut / Paste | Ctrl+C / Ctrl+X / Ctrl+V |
+| Duplicate and repeat | Ctrl+D |
+| Delete | Del / Backspace |
+| Select all / none | Ctrl+A / Esc |
+| Add to or remove from the selection | Shift+click or box |
+| Merge / Bundle / Split | Ctrl+G / Ctrl+B / Ctrl+Shift+G |
+| Hole / Solid / See-through | H / S / T |
+| Lock / Hide / Show all | Ctrl+L / Ctrl+H / Ctrl+Shift+H |
+| Align / Mirror | L / M |
+| Drop to plane | D |
+| Workplane / on the selection | W (Shift on click flips it) / Shift+W |
+| Ruler | R |
+| Note | N |
+| Fit / Home view | F / Home |
+| Move / rotate / scale handles | 1 / 2 / 3 |
+| Move 1 step / 10 steps / in Z | Arrows / Shift+arrows / Ctrl+↑↓ |
+| Rotate in 45° steps | Shift while rotating |
+| Copy while dragging | Alt+drag |
+| Save file / Open file | Ctrl+S / Ctrl+O |
+| Orbit / Pan / Zoom | Right drag / middle drag (or Shift+right) / wheel or + − |
+| Start or stop the simulation (circuits) | Ctrl+Enter |
+| 2D / 3D view of the circuit (circuits) | V |
+| Color of the selected wire (circuits) | 0–9 |
 
-## Documentación
+## Documentation
 
-- [STATUS.md](STATUS.md): estado actual y problemas conocidos · [ROADMAP.md](ROADMAP.md): lo que viene · [AGENTS.md](AGENTS.md): reglas para contribuir (personas y agentes) · [specs/](specs/README.md): especificaciones vivas · [docs/decisions/](docs/decisions/README.md): decisiones de arquitectura (ADR).
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): arquitectura implementada (3D y circuitos).
-- [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md): criterios de aceptación de la fase 1 y su estado.
-- [docs/COMPLIANCE.md](docs/COMPLIANCE.md): licencias, marcas y chequeos automáticos.
-- [docs/PHASE2-CIRCUITS.md](docs/PHASE2-CIRCUITS.md): qué hace de verdad el editor de circuitos en la 1.0.
-- [docs/PHASE2-MILESTONES.md](docs/PHASE2-MILESTONES.md): hitos y estado de la fase 2.
-- [docs/ACCEPTANCE-PHASE2.md](docs/ACCEPTANCE-PHASE2.md): los 104 criterios de circuitos y sus pruebas.
-- [docs/FIRMWARE-COMPILE.md](docs/FIRMWARE-COMPILE.md): compilador de la EV-1 y subconjunto soportado.
-- [docs/THEMING.md](docs/THEMING.md): cómo registrar y aplicar un tema de color · [docs/BRANDING.md](docs/BRANDING.md): logo y archivos de marca.
-- [ROADMAP.md](ROADMAP.md): lo diferido a 1.1 (osciloscopio, trazador serie, esquemático, dos placas, notas) y lo posterior.
-- [CONTRIBUTING.md](CONTRIBUTING.md) · [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) · [SECURITY.md](SECURITY.md) (cómo reportar una vulnerabilidad).
+- [STATUS.md](STATUS.md): current state and known issues · [ROADMAP.md](ROADMAP.md): what comes next · [AGENTS.md](AGENTS.md): contribution rules (people and agents) · [specs/](specs/README.md): living specifications · [docs/decisions/](docs/decisions/README.md): architecture decision records (ADR).
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): implemented architecture (3D and circuits).
+- [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md): phase 1 acceptance criteria and their status.
+- [docs/COMPLIANCE.md](docs/COMPLIANCE.md): licenses, trademarks and automated checks.
+- [docs/PHASE2-CIRCUITS.md](docs/PHASE2-CIRCUITS.md): what the circuit editor really does in 1.0.
+- [docs/PHASE2-MILESTONES.md](docs/PHASE2-MILESTONES.md): phase 2 milestones and status.
+- [docs/ACCEPTANCE-PHASE2.md](docs/ACCEPTANCE-PHASE2.md): the 104 circuit criteria and their tests.
+- [docs/FIRMWARE-COMPILE.md](docs/FIRMWARE-COMPILE.md): the EV-1 compiler and the supported subset.
+- [docs/THEMING.md](docs/THEMING.md): how to register and apply a color theme · [docs/BRANDING.md](docs/BRANDING.md): logo and brand files.
+- [ROADMAP.md](ROADMAP.md): what was deferred to 1.1 (oscilloscope, serial plotter, schematic, two boards, notes) and later.
+- [CHANGELOG.md](CHANGELOG.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) · [SECURITY.md](SECURITY.md) (how to report a vulnerability).
 
-## Licencia
+## License
 
-Apache License 2.0: ver [LICENSE](LICENSE) y [NOTICE](NOTICE). Las licencias de terceros están en [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES); el motor CSG manifold-3d (Apache-2.0) se incluye sin modificar en `vendor/manifold-3d/`.
+Apache License 2.0: see [LICENSE](LICENSE) and [NOTICE](NOTICE). Third-party licenses are in [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES); the manifold-3d CSG engine (Apache-2.0) is included unmodified in `vendor/manifold-3d/`.

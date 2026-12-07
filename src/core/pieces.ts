@@ -2,6 +2,7 @@
  * «Mis piezas» (design v2, P1): a selection or group saved as a reusable piece.
  * Pieces live only in this browser (IndexedDB), never on a server.
  */
+import { tr } from './lang';
 import { worldBounds } from './geometry';
 import { uniqueName } from './library';
 import { paste } from './ops';
@@ -74,7 +75,7 @@ const round = (v: number) => Math.round(v * 1000) / 1000;
  * on x/y = 0 with its base on z = 0. Hidden flags are cleared; locks are kept.
  */
 export function normalizePiece(objects: SceneObject[]): { objects: SceneObject[]; size: Vec3 } {
-  if (objects.length === 0) throw new Error('Pieza vacía');
+  if (objects.length === 0) throw new Error(tr('Pieza vacía', 'Empty piece'));
   const copies = clone(objects).map((o) => ({ ...o, hidden: undefined }) as SceneObject);
   let min: Vec3 = [Infinity, Infinity, Infinity];
   let max: Vec3 = [-Infinity, -Infinity, -Infinity];
@@ -121,7 +122,7 @@ export class PieceLibrary {
   }
   async rename(id: string, name: string): Promise<string> {
     const rec = await this.store.get(id);
-    if (!rec) throw new Error('Pieza no encontrada');
+    if (!rec) throw new Error(tr('Pieza no encontrada', 'Piece not found'));
     const finalName = uniqueName(name, await this.names(id), this.fallbackName);
     await this.store.put({ ...rec, name: finalName, updated: Date.now() });
     return finalName;
