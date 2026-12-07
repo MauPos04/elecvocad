@@ -1114,7 +1114,7 @@ export class CircuitWorkspace {
   private renderStatusSim(v: FrameView) {
     const st = this.els.status;
     const ac = st.querySelector('[data-testid=cx-alert-count]');
-    if (ac) ac.textContent = v.alerts.length ? `⚠ ${v.alerts.length} ${ct('alertsN')}` : '';
+    if (ac) ac.textContent = v.alerts.length ? `⚠ ${v.alerts.length} ${ct(v.alerts.length === 1 ? 'alert1' : 'alertsN')}` : '';
     const sim = st.querySelector('[data-testid=cx-sim-state]');
     if (sim) sim.textContent = `${ct('simulating')} ${v.realtime.toFixed(1).replace('.', getLang() === 'es' ? ',' : '.')}×`;
   }

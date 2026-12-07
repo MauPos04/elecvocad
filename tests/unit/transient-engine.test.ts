@@ -163,6 +163,8 @@ describe('value entry for the new parts', () => {
     expect(parseQty('1 kHz', 'Hz', 0.01, 1e6)).toBe(1000);
     expect(parseQty('1.5 khz', 'Hz', 0.01, 1e6)).toBe(1500);
     expect(parseQty('47', 'F', 1e-12, 1, 'µ')).toBe(47e-6);
+    expect(parseQty('2 F', 'F', 1e-12, 0.1, 'µ')).toBeNull(); // explicit unit: base units, out of range
+    expect(parseQty('0,047 F', 'F', 1e-12, 0.1, 'µ')).toBe(0.047);
     expect(parseQty('-2', 'V', -20, 20)).toBe(-2);
     expect(parseQty('2 F', 'F', 1e-12, 1)).toBeNull();
     expect(parseQty('abc', 'F', 1e-12, 1)).toBeNull();

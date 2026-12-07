@@ -11,6 +11,8 @@ export interface Drawn { g: SVGGElement; update(st: PartState | undefined, runni
 const lead = (x1: number, y1: number, x2: number, y2: number) => s('line', { x1, y1, x2, y2, stroke: C.metal, 'stroke-width': 0.12, 'stroke-linecap': 'round' });
 const pinDot = (id: string, x: number, y: number, name: string) => s('circle', { class: 'cx-pin', 'data-pin': id, 'data-name': name, cx: x, cy: y, r: 0.24, fill: C.metalDark });
 const label = (x: number, y: number, text: string, size = 0.7, fill: string = C.boardInk, anchor = 'middle') => s('text', { x, y, 'font-size': size, fill, stroke: C.breadboardBody, 'stroke-width': size * 0.22, 'stroke-linejoin': 'round', 'paint-order': 'stroke', 'text-anchor': anchor, 'font-family': 'Inter, system-ui, sans-serif', 'pointer-events': 'none' }, text);
+/** Label printed on a dark instrument face: no light halo. */
+const ink = (x: number, y: number, text: string, size: number, fill: string) => { const t = label(x, y, text, size, fill); t.setAttribute('stroke', 'none'); return t; };
 const fmt = (v: number, u: string) => formatSi(v, u, getLang());
 
 function pinsOf(part: CPart, g: SVGGElement, withLeads = true) {
@@ -314,8 +316,8 @@ function funcgen(part: CPart, g: SVGGElement): Drawn {
   const fText = s('text', { x: 8.1, y: -5.5, 'font-size': 0.95, 'text-anchor': 'end', ...mono, class: 'cx-gen-f' }, '');
   const aText = s('text', { x: 8.1, y: -4.2, 'font-size': 0.7, 'text-anchor': 'end', ...mono }, '');
   g.append(icon, fText, aText);
-  g.append(label(4, -2.6, '∿ GEN', 0.6, C.plasticLight));
-  g.append(lead(0, 0, 0, -0.4), lead(3, 0, 3, -0.4), label(0, -1.1, 'COM', 0.5, C.plasticLight), label(3, -1.1, '+', 0.6, C.railPos));
+  g.append(ink(4, -2.6, '∿ GEN', 0.6, C.plasticLight));
+  g.append(lead(0, 0, 0, -0.4), lead(3, 0, 3, -0.4), ink(0, -1.1, 'COM', 0.5, C.plasticLight), ink(3, -1.0, '+', 0.7, C.railPos));
   pinsOf(part, g);
   const show = (wave: string, f: number, amp: number, off: number) => {
     const lang = getLang();
@@ -342,14 +344,15 @@ function scope(part: CPart, g: SVGGElement): Drawn {
   const tr = (c: string, cls: string) => s('polyline', { class: cls, points: '', fill: 'none', stroke: c, 'stroke-width': 0.1, 'stroke-linejoin': 'round', 'pointer-events': 'none' });
   const t1 = tr(C.scopeTrace1, 'cx-trace1'), t2 = tr(C.scopeTrace2, 'cx-trace2');
   g.append(t1, t2);
-  const mono = (y: number, fill: string, size = 0.6) => s('text', { x: 12.6, y, 'font-size': size, fill, 'font-family': '"IBM Plex Mono", ui-monospace, monospace', 'pointer-events': 'none' }, '');
-  const l1 = mono(-11.3, C.scopeTrace1), l2 = mono(-10.2, C.scopeTrace2), lt = mono(-8.6, C.plasticLight), lg = mono(-7.5, C.plasticLight, 0.5);
-  g.append(l1, l2, lt, lg);
+  // Right-hand readout column (x 12.5 … 16.2): channel name above its scale so the longest value ("500 mV/div") fits the body.
+  const mono = (y: number, fill: string, size = 0.55, text = '') => s('text', { x: 12.5, y, 'font-size': size, fill, 'font-family': '"IBM Plex Mono", ui-monospace, monospace', 'pointer-events': 'none' }, text);
+  const l1 = mono(-10.9, C.scopeTrace1), l2 = mono(-8.9, C.scopeTrace2), lt = mono(-7.3, C.plasticLight), lg = mono(-6.4, C.plasticLight, 0.5);
+  g.append(mono(-11.6, C.scopeTrace1, 0.55, 'CH1'), mono(-9.6, C.scopeTrace2, 0.55, 'CH2'), l1, l2, lt, lg);
   const idle = label(SCR_X + SCR_W / 2, SCR_MID + 0.2, '', 0.6, C.scopeGrid);
   idle.setAttribute('stroke', 'none');
   g.append(idle);
   g.append(lead(0, 0, 0, -0.4), lead(4, 0, 4, -0.4), lead(8, 0, 8, -0.4));
-  g.append(label(0, -1.1, 'CH1', 0.5, C.scopeTrace1), label(4, -1.1, 'CH2', 0.5, C.scopeTrace2), label(8, -1.1, 'GND', 0.5, C.plasticLight));
+  g.append(ink(0, -1.1, 'CH1', 0.5, C.scopeTrace1), ink(4, -1.1, 'CH2', 0.5, C.scopeTrace2), ink(8, -1.1, 'GND', 0.5, C.plasticLight));
   pinsOf(part, g);
   const lang = () => getLang();
   const perDiv = (v: number, u: string) => `${formatValue(v, u, lang())}/div`;
@@ -363,7 +366,7 @@ function scope(part: CPart, g: SVGGElement): Drawn {
   };
   const stopped = () => {
     t1.setAttribute('points', ''); t2.setAttribute('points', '');
-    l1.textContent = 'CH1'; l2.textContent = 'CH2';
+    l1.textContent = '—'; l2.textContent = '—';
     lt.textContent = perDiv(Number(part.props.tdiv ?? 1e-3), 's'); lg.textContent = '';
     idle.textContent = '';
     g.dataset.n = '0';
@@ -375,8 +378,8 @@ function scope(part: CPart, g: SVGGElement): Drawn {
       if (!running || !v) { stopped(); return; }
       t1.setAttribute('points', v.ch[0] ? pts(v.ch[0], v.n, v.vdiv[0]) : '');
       t2.setAttribute('points', v.ch[1] ? pts(v.ch[1], v.n, v.vdiv[1]) : '');
-      l1.textContent = v.ch[0] ? `CH1 ${perDiv(v.vdiv[0], 'V')}` : 'CH1 —';
-      l2.textContent = v.ch[1] ? `CH2 ${perDiv(v.vdiv[1], 'V')}` : 'CH2 —';
+      l1.textContent = v.ch[0] ? perDiv(v.vdiv[0], 'V') : '—';
+      l2.textContent = v.ch[1] ? perDiv(v.vdiv[1], 'V') : '—';
       lt.textContent = perDiv(v.tdiv, 's');
       lg.textContent = v.triggered ? 'TRIG ↑' : 'AUTO';
       g.dataset.n = String(v.n); g.dataset.triggered = String(v.triggered);

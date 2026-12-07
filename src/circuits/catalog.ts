@@ -154,10 +154,11 @@ export function parseOhms(text: string, unit: 'Ω' | 'kΩ' | 'MΩ' = 'Ω'): numb
  */
 export function parseQty(text: string, unit: string, min: number, max: number, defPrefix = ''): number | null {
   const esc = unit.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const m = text.trim().replace(',', '.').match(new RegExp(`^([+-]?(?:\\d+(?:\\.\\d+)?|\\.\\d+))\\s*([pnuµmkM]?)\\s*(?:${esc}|${esc.toLowerCase()})?$`));
+  const m = text.trim().replace(',', '.').match(new RegExp(`^([+-]?(?:\\d+(?:\\.\\d+)?|\\.\\d+))\\s*([pnuµmkM]?)\\s*(${esc}|${esc.toLowerCase()})?$`));
   if (!m) return null;
   const mult: Record<string, number> = { p: 1e-12, n: 1e-9, u: 1e-6, µ: 1e-6, m: 1e-3, '': 1, k: 1e3, M: 1e6 };
-  const pre = m[2] || defPrefix;
+  // A bare number takes the field's usual prefix ("100" in a µF field); an explicit unit without prefix means base units ("2 F").
+  const pre = m[2] || (m[3] ? '' : defPrefix);
   const v = Number(m[1]) * (mult[pre] ?? 1);
   const r = Number(v.toPrecision(6));
   return r >= min && r <= max ? r : null;
