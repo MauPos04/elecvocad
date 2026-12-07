@@ -1,8 +1,8 @@
 /** Circuits workspace: palette, SVG canvas, inspector, code drawer, serial monitor and simulation loop. */
 import { CATALOG, LED_COLORS, PALETTE_GROUPS, parseOhms, partBox, partPins, formatSi, formatValue } from '../catalog';
 import { C, WIRE_COLORS } from '../colors';
-import { EXAMPLES, SKETCHES } from '../examples';
-import { ct, errText, ledName, partName, type CKey } from '../i18n';
+import { EXAMPLES, sketches } from '../examples';
+import { ct, errText, ledName, partName, pinLabel, type CKey } from '../i18n';
 import type { CircuitDoc, CPart, CWire, PartType, Pt, Rot } from '../model';
 import { newId, ptKey, samePt } from '../model';
 import { isBreadboard, stripOf } from '../sim/netlist';
@@ -116,7 +116,7 @@ export class CircuitWorkspace {
         h('button', { 'data-testid': 'cx-export-csv', onclick: () => this.exportCsv() }, ct('exportCsv')),
         h('button', { 'data-testid': 'cx-bom', onclick: () => this.showBom() }, ct('bom'))));
     this.els.start = btn('start', `▶ ${ct('start')}`, ct('startHint'), () => this.toggleSim(), { class: 'cx-btn cx-primary' });
-    this.els.time = h('span', { class: 'cx-time', 'data-testid': 'cx-time' }, '00:00,0');
+    this.els.time = h('span', { class: 'cx-time', 'data-testid': 'cx-time' }, fmtTime(0));
     this.els.saved = h('span', { class: 'cx-saved', 'data-testid': 'cx-saved' }, `● ${ct('saved')}`);
     const muteBtn = btn('mute', '🔊', ct('mute'), () => { this.muted = !this.muted; muteBtn.textContent = this.muted ? '🔇' : '🔊'; muteBtn.title = ct(this.muted ? 'unmute' : 'mute'); this.updateAudio(); });
     const toolbar = h('header', { class: 'cx-toolbar' },
@@ -197,7 +197,7 @@ export class CircuitWorkspace {
   private buildCode() {
     const sel = h('select', { 'data-testid': 'code-examples', 'aria-label': ct('examples') }, h('option', { value: '' }, `${ct('examples')}…`),
       ...(['blink', 'button', 'pot', 'servo', 'traffic', 'melody'] as const).map((k) => h('option', { value: k }, ct(`ex_${k}` as CKey)))) as HTMLSelectElement;
-    sel.addEventListener('change', () => { const k = sel.value as keyof typeof SKETCHES; sel.value = ''; if (k) this.setBoardProps({ code: SKETCHES[k], program: 'code', editMode: 'text' }, ct('code')); });
+    sel.addEventListener('change', () => { const k = sel.value as keyof ReturnType<typeof sketches>; sel.value = ''; if (k) this.setBoardProps({ code: sketches()[k], program: 'code', editMode: 'text' }, ct('code')); });
     const hexInput = h('input', { type: 'file', accept: '.hex,.ihx,text/plain', hidden: true, 'data-testid': 'hex-input' }) as HTMLInputElement;
     hexInput.addEventListener('change', async () => {
       const f = hexInput.files?.[0];
@@ -404,7 +404,7 @@ export class CircuitWorkspace {
     this.clearHighlight();
     if (!pin) { this.els.tip.hidden = true; return; }
     const name = CATALOG[pin.part.type].pins.find((x) => x.id === pin.pinId)?.name ?? pin.pinId;
-    this.els.tip.textContent = name;
+    this.els.tip.textContent = pinLabel(name);
     this.els.tip.hidden = false;
     const r = this.svg.getBoundingClientRect();
     this.els.tip.style.left = `${e.clientX - r.left + 12}px`;
@@ -604,7 +604,7 @@ export class CircuitWorkspace {
   placeAt(t: PartType, w: Pt) {
     if (!this.guard()) return;
     const props: CPart['props'] = { ...CATALOG[t].defaults };
-    if (t === 'ev1') props.code = SKETCHES.blink;
+    if (t === 'ev1') props.code = sketches().blink;
     const p: CPart = { id: newId('p'), type: t, x: SNAP(w[0]), y: SNAP(w[1]), rot: 0, props };
     this.cancelModes();
     this.store.run(partName(t), (d) => ({ ...d, parts: [...d.parts, p] }), { sel: { parts: [p.id], wires: [] } });
@@ -900,7 +900,7 @@ export class CircuitWorkspace {
   alertText(a: Alert): string {
     const lang = getLang();
     const name = (id: string) => { const p = this.store.doc.parts.find((x) => x.id === id); return p ? partName(p.type) : ''; };
-    const pinNames = (a.pins ?? []).map((pid) => { const p = this.store.doc.parts.find((x) => x.id === a.partId); return p ? CATALOG[p.type].pins.find((q) => q.id === pid)?.name ?? pid : pid; }).join(', ');
+    const pinNames = (a.pins ?? []).map((pid) => { const p = this.store.doc.parts.find((x) => x.id === a.partId); return p ? pinLabel(CATALOG[p.type].pins.find((q) => q.id === pid)?.name ?? pid) : pid; }).join(', ');
     switch (a.kind) {
       case 'short': return ct('a_short');
       case 'unconnected': return `${name(a.partId)}: ${ct('a_unconnected', pinNames)}`;
@@ -1009,7 +1009,7 @@ export class CircuitWorkspace {
         break;
       }
       case 'battery_aa': {
-        const sel = h('select', { 'data-testid': 'aa-count', disabled: running }, ...[1, 2, 3, 4].map((n) => h('option', { value: n, selected: n === Number(p.props.count ?? 1) }, `${n} × 1,5 V`))) as HTMLSelectElement;
+        const sel = h('select', { 'data-testid': 'aa-count', disabled: running }, ...[1, 2, 3, 4].map((n) => h('option', { value: n, selected: n === Number(p.props.count ?? 1) }, `${n} × ${getLang() === 'en' ? '1.5' : '1,5'} V`))) as HTMLSelectElement;
         sel.addEventListener('change', () => this.setProp(p.id, 'count', Number(sel.value), ct('cells')));
         box.append(field(ct('cells'), sel));
         break;

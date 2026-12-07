@@ -180,8 +180,8 @@ describe('OBJ import (F1-US-21.4)', () => {
   });
   it('rejects OBJ with non-numeric vertices and NaN or zero-size meshes', () => {
     expect(() => parseOBJ('v a b c\nv 1 0 0\nv 0 1 0\nv 0 0 1\nf 1 2 3\n')).toThrow(/inválid/);
-    expect(() => assertValidPositions(new Float32Array([1, 2, NaN, 0, 0, 0, 1, 1, 1]), 'La malla')).toThrow(/inválid/);
-    expect(() => assertValidPositions(new Float32Array(9), 'La malla')).toThrow(/tamaño no válido/);
+    expect(() => assertValidPositions(new Float32Array([1, 2, NaN, 0, 0, 0, 1, 1, 1]), 'mesh')).toThrow(/inválid/);
+    expect(() => assertValidPositions(new Float32Array(9), 'mesh')).toThrow(/tamaño no válido/);
     const el = { getAttribute: (n: string) => (n === 'width' ? '0' : n === 'viewBox' ? '0 0 10 10' : null) } as unknown as Element;
     expect(svgUnitScale(el)).toBe(0);
   });

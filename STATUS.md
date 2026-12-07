@@ -1,39 +1,39 @@
 # STATUS
 
-Living snapshot of the repository. Rewrite the current-state sections when they change. Do not append a diary here. Last reviewed: **2026-12-07** (circuits refocus, phase A).
+Living snapshot of the repository. Rewrite the current-state sections when they change. Do not append a diary here. Last reviewed: **2026-12-07** (release 1.0.2: English README and English UI pass).
 
 ## Product focus (since 2026-12-07)
 
 Elecvocad is a **circuit simulator with the EV-1 board and a 3D view**. Circuits are the product; 3D serves the circuits.
 
-- **Phase A (done on `refocus/circuitos`):** the app opens in Circuit mode; on a first run (nothing saved) it loads the Blink example on the EV-1 and starts the simulation. The 3D catalogue offers only **box, cylinder (use it as a hole) and text**; the other primitives (sphere, cone, pyramid, wedge, roof, half sphere, torus, tube, paraboloid, polygon, star, heart, gear) are hidden from the catalogue but still valid in documents, so old projects load unchanged. README, tagline, `package.json` description and `llms.txt` present the circuit-simulator focus; README screenshots lead with the circuit, the multimeter and blocks (none with loose primitives). `check:compliance` accepts commits authored by GitHub (noreply identities, web or connector uploads) and by `github-actions[bot]`, and still rejects personal names with private e-mails.
-- **Phase B (next, planned):** a 3D view of the circuit generated from the same circuit document, with procedural three.js models (no third-party assets) of the EV-1, breadboard, LED (glows in 3D when lit in the simulation), resistors with color bands, push button, potentiometer, servo, 9 V battery and wires; a 2D/3D toggle in Circuit mode; and a **"Generate case"** button for the EV-1 that exports an STL. See ROADMAP P-111…P-113.
+- **Phase A (done, on `main`):** the app opens in Circuit mode; on a first run (nothing saved) it loads the Blink example on the EV-1 and starts the simulation. The 3D catalogue offers only **box, cylinder (use it as a hole) and text**; the other primitives (sphere, cone, pyramid, wedge, roof, half sphere, torus, tube, paraboloid, polygon, star, heart, gear) are hidden from the catalogue but still valid in documents, so old projects load unchanged. README, tagline, `package.json` description and `llms.txt` present the circuit-simulator focus; README screenshots lead with the circuit, the multimeter and blocks (none with loose primitives). `check:compliance` accepts commits authored by GitHub (noreply identities, web or connector uploads) and by `github-actions[bot]`, and still rejects personal names with private e-mails.
+- **Phase B (done, on `main`):** a 3D view of the circuit generated from the same circuit document (`src/circuit3d/`), with procedural three.js models (no third-party assets) of the EV-1, breadboard, LED (glows in 3D when lit in the simulation), resistors with color bands, push button, potentiometer, servo, batteries, diode, RGB LED and wires (other parts as simple blocks); a 2D/3D toggle (V) in Circuit mode; and a **"Generate case"** dialog for the EV-1 (posts for M3 screws, USB-C and power openings, optional lid) that exports STL. The case fit was corrected in 1.0.1. See ROADMAP P-111…P-113.
 
 ## Snapshot
 
 | Item | State |
 |---|---|
-| Release | **1.0.0** published from `main` (QA passed on `ab6b05d`). The circuits refocus (phase A) lives on `refocus/circuitos` until it is merged into `main`. |
-| Public remote | Not created yet. Publish **only** `main` (`git push origin main`), never `--all`; other local branches are work in progress. |
-| App version | `1.0.1` in `package.json` and `src/config.ts` |
+| Release | **1.0.2** (English README and English UI pass). Changes go work branch → `development` → `main` once checks are green; see `CHANGELOG.md`. |
+| Public remote | Public GitHub repository with `main` (release line) and `development` (integration). Never `git push --all`; other local branches are work in progress. |
+| App version | `1.0.2` in `package.json`, `package-lock.json` and `src/config.ts` |
 | License | Apache-2.0, NOTICE holder "The Elecvocad Authors" |
 | CI | `.github/workflows/ci.yml`: `npm run check`, CSG performance smoke, build, Playwright e2e (Chromium) |
-| Demo | `.github/workflows/pages.yml` deploys `main` to GitHub Pages (`BASE_PATH=/<repo>/`) once Pages is enabled with source "GitHub Actions" |
+| Demo | `.github/workflows/pages.yml` deploys `main` to GitHub Pages (`BASE_PATH=/<repo>/`) once Pages is enabled with source "GitHub Actions"; Pages is not enabled yet, so that workflow fails |
 
 ## What works on `main`
 
-**3D editor.** Catalogue: box, cylinder (also as a hole) and text; the engine still supports sixteen primitives (including a parametric gear) for old projects. Workplane and ruler, gizmos, body-drag move, Alt+drag copy, solid/hole grouping with manifold CSG, align, mirror, repeat, notes, local library and "My parts", import STL/OBJ/SVG, export STL/OBJ/glTF/SVG, view cube, real 3D catalogue thumbnails, sectioned inspector, Spanish/English UI. 152 criteria: 129 met, 18 partial, 5 not met. See [specs/001-3d-editor](specs/001-3d-editor/spec.md) and [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md).
+**3D editor.** Catalogue: box, cylinder (also as a hole) and text; the engine still supports sixteen primitives (including a parametric gear) for old projects. Workplane and ruler, gizmos, body-drag move, Alt+drag copy, solid/hole grouping with manifold CSG, align, mirror, repeat, notes, local library and "My parts", import STL/OBJ/SVG, export STL/OBJ/glTF/SVG, view cube, real 3D catalogue thumbnails, sectioned inspector, Spanish/English UI (Spanish by default; globe language picker in the header, remembered in the browser). 152 criteria: 129 met, 18 partial, 5 not met. See [specs/001-3d-editor](specs/001-3d-editor/spec.md) and [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md).
 
 **Circuits.** Mode switch, breadboards, EV-1, the 1.0 parts catalogue (including multimeter, temperature sensor and DC motor), DC simulation and alerts, interpreter + `.hex` (avr8js), Blockly (blocks / blocks + text / text), serial monitor, eight examples (also reachable from the Circuits tab of the 3D catalogue), `.ino` and CSV export, brand gate. 104 criteria: 64 automated, 34 manual/partial, 6 in 1.1. See [specs/002-circuits](specs/002-circuits/spec.md) and [docs/ACCEPTANCE-PHASE2.md](docs/ACCEPTANCE-PHASE2.md).
 
 **Design system.** Taller de cobre is the default theme, with a night scheme and a light/night/system control; optional Clásico, Plano and Bloques palettes. Every colour (UI, 3D scene, circuits, Blockly, CodeMirror) comes from `src/theme/`; WCAG AA pairs are unit-tested. Self-hosted Inter and IBM Plex Mono (OFL-1.1). Official Muesca logo kit in `public/brand/`. See [specs/003-design-system](specs/003-design-system/spec.md), [docs/THEMING.md](docs/THEMING.md), [docs/BRANDING.md](docs/BRANDING.md).
 
-**Compliance and hardening.** `npm run check` = typecheck + unit tests + licenses + compliance (brand words, secrets, personal data, whole history) + `check:brand` + `check:theme`. Production builds use a CSP without `'unsafe-eval'`/`'unsafe-inline'` in `script-src` (only `'wasm-unsafe-eval'` for the CSG engine) and do not expose the `window.__elecvocad` / `window.__elecvocadCircuits` test hooks. gitleaks over the full history and the working tree is clean. CODE_OF_CONDUCT (Contributor Covenant 2.1) and SECURITY (GitHub private vulnerability reporting, 1.0.x supported) are in place.
+**Compliance and hardening.** `npm run check` = typecheck + unit tests + licenses + compliance (brand words only in `README.md` / `README.es.md`, secrets, personal data, whole history) + `check:brand` + `check:theme`. Production builds use a CSP without `'unsafe-eval'`/`'unsafe-inline'` in `script-src` (only `'wasm-unsafe-eval'` for the CSG engine) and do not expose the `window.__elecvocad` / `window.__elecvocadCircuits` test hooks. gitleaks over the full history and the working tree is clean. CODE_OF_CONDUCT (Contributor Covenant 2.1) and SECURITY (GitHub private vulnerability reporting, 1.0.x supported) are in place.
 
-## What is pending before publishing 1.0
+## Pending for the 1.0.x line
 
-1. Independent QA on the exact release commit (re-run `npm run check`, e2e and the compliance scans on that SHA).
-2. Create the public GitHub repository, push `main` only, optionally push the `v1.0.0` tag, enable Pages (source: GitHub Actions).
+1. Enable GitHub Pages (Settings → Pages, source: GitHub Actions) so the demo deploys from `main`; this is the founder's decision.
+2. Re-capture the README screenshots in English if the English README should show an English UI (`scripts/capture-readme.mjs`); the current ones show the Spanish default.
 3. Optional: a formal trademark search for the name and logo (SIC/USPTO/WIPO) if the project wants to register them; only a visual check was done.
 
 ## 1.1 backlog (not 1.0)
@@ -53,5 +53,5 @@ Oscilloscope (F2-US-13.1, 13.2), serial plotter (F2-US-16.6), schematic view (F2
 
 ## Next
 
-1. Independent QA on the release SHA, then publish `main` (see `ROADMAP.md` P-107).
+1. Write acceptance criteria for the 3D circuit view and the EV-1 case (ROADMAP P-111, P-113).
 2. Start 1.1 (`ROADMAP.md`), beginning with circuit-canvas notes and two boards.

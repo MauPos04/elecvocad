@@ -1,4 +1,6 @@
 /** Local project library: every project lives in the browser (IndexedDB), never on a server. */
+import { tr } from './lang';
+
 export interface ProjectRecord { id: string; name: string; updated: number; data: string }
 export type ProjectMeta = Omit<ProjectRecord, 'data'>;
 
@@ -75,14 +77,14 @@ export class ProjectLibrary {
   }
   async rename(id: string, name: string): Promise<string> {
     const rec = await this.store.get(id);
-    if (!rec) throw new Error('Proyecto no encontrado');
+    if (!rec) throw new Error(tr('Proyecto no encontrado', 'Project not found'));
     const finalName = uniqueName(name, await this.names(id), this.fallbackName);
     await this.store.put({ ...rec, name: finalName, updated: Date.now() });
     return finalName;
   }
   async duplicate(id: string): Promise<ProjectMeta> {
     const rec = await this.store.get(id);
-    if (!rec) throw new Error('Proyecto no encontrado');
+    if (!rec) throw new Error(tr('Proyecto no encontrado', 'Project not found'));
     const copy = { id: newProjectId(), name: uniqueName(rec.name, await this.names(), this.fallbackName), updated: Date.now(), data: rec.data };
     await this.store.put(copy);
     return { id: copy.id, name: copy.name, updated: copy.updated };

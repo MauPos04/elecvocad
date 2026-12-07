@@ -3,7 +3,8 @@ import { TEST_HOOKS } from '../config';
 import './circuits.css';
 import { AUTOSAVE_KEY, loadFromStorage } from '../core/persistence';
 import { notifyProjectExtensionChange, registerProjectExtension } from '../core/serialize';
-import { getLang } from '../ui/i18n';
+import { getLang, LANG_LABEL, LANG_OPTIONS } from '../ui/i18n';
+import { icon } from '../ui/icons';
 import { brandLogoSrc } from '../brand';
 import { currentSchemePref, onThemeChange, resolvedScheme, setScheme, type SchemePreference } from '../theme';
 import { upgradeTitles } from '../ui/tooltip';
@@ -91,13 +92,18 @@ export function mountCircuits(): CircuitsHandle {
       // Mirror the 3D editor's language selector so the language can be changed from here too.
       const sel = document.createElement('select');
       sel.dataset.testid = 'cx-lang';
-      sel.setAttribute('aria-label', 'Idioma / Language');
-      for (const [v, l] of [['es', 'Español'], ['en', 'English']]) { const o = document.createElement('option'); o.value = v; o.textContent = l; o.selected = getLang() === v; sel.append(o); }
+      sel.setAttribute('aria-label', LANG_LABEL);
+      for (const [v, l] of LANG_OPTIONS) { const o = document.createElement('option'); o.value = v; o.textContent = l; o.selected = getLang() === v; sel.append(o); }
       sel.onchange = () => {
         const appSel = document.querySelector<HTMLSelectElement>('[data-testid=lang-select]');
         if (appSel) { appSel.value = sel.value; appSel.dispatchEvent(new Event('change', { bubbles: true })); }
       };
-      bar.append(sel);
+      const picker = document.createElement('label');
+      picker.className = 'cx-lang';
+      picker.dataset.testid = 'cx-lang-picker';
+      picker.title = LANG_LABEL;
+      picker.append(icon('globe', 15), sel);
+      bar.append(picker);
       // Same Claro · Noche · Sistema control as the 3D status bar (that bar is hidden in this mode).
       const seg = document.createElement('div');
       seg.className = 'v2-seg cx-scheme';
