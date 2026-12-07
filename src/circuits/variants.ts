@@ -51,10 +51,26 @@ export const BJT_PKG: Record<Pkg, PkgLimits> = { to92: { imax: 0.6, pmax: 0.625 
 export const MOS_PKG: Record<Pkg, PkgLimits & { k: number }> = { to92: { imax: 0.2, pmax: 0.4, k: 0.1 }, to220: { imax: 5, pmax: 2, k: 0.5 } };
 export const pkgOf = (type: string, v: unknown): Pkg => (v === 'to92' || v === 'to220' ? v : type === 'nmos' ? 'to220' : 'to92');
 
+/** Seven-segment display: common cathode or common anode (same pinout, opposite polarity). */
+export const SEG7_COMMON = ['cathode', 'anode'] as const;
+export const seg7Common = (v: unknown): 'cathode' | 'anode' => (v === 'anode' ? 'anode' : 'cathode');
+
+/** Relay coil ratings: resistance and inductance of a typical small signal relay (generic values). */
+export const RELAY_COILS: Record<string, { volts: number; ohms: number; henries: number }> = {
+  '5': { volts: 5, ohms: 70, henries: 0.1 },
+  '12': { volts: 12, ohms: 400, henries: 0.6 },
+};
+export const relayCoil = (v: unknown) => RELAY_COILS[String(v)] ?? RELAY_COILS['5'];
+
 /** Pin orders seen on the front (flat or printed) face, left to right. */
 export const BJT_PINOUTS = ['EBC', 'CBE', 'BCE'] as const;
 export const MOS_PINOUTS = ['GDS', 'SGD'] as const;
 export const pinoutOf = (type: string, v: unknown): string => {
   const list: readonly string[] = type === 'nmos' ? MOS_PINOUTS : BJT_PINOUTS;
   return typeof v === 'string' && list.includes(v) ? v : list[0];
+};
+
+/** Standard numbers of the logic and IC families, shown only as a reference in the inspector (generic names in the UI). */
+export const IC_REF: Partial<Record<string, string>> = {
+  gate_and: '74HC08', gate_or: '74HC32', gate_nand: '74HC00', gate_nor: '74HC02', gate_xor: '74HC86', gate_not: '74HC04', timer555: '555', shift595: '74HC595',
 };

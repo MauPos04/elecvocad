@@ -60,6 +60,7 @@ body.mode-circuit #app { visibility: hidden; }
 .cx-pdot[data-cat=output] { background: var(--cx-deco); }
 .cx-pdot[data-cat=board] { background: var(--cx-board-pcb); }
 .cx-pdot[data-cat=instrument] { background: var(--cx-instrument-body); }
+.cx-pdot[data-cat=ic] { background: var(--cx-instrument-body); }
 .cx-pdot[data-cat=example] { background: var(--cx-success); }
 .cx-muted { color: var(--cx-text-muted); }
 .cx-small { font-size: 11px; }

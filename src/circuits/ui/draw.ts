@@ -2,8 +2,8 @@
 import { BB_RAILS, BB_ROWS, BB_ROW_Y, bbColumns, bbRailXs, CATALOG, formatSi, formatValue, pinsOf as pinDefs, resistorBands, UNO_H, UNO_W } from '../catalog';
 import { BAND_HEX, C, LED_HEX } from '../colors';
 import type { CPart, PartType } from '../model';
-import { SCOPE_POINTS, type PartState } from '../sim/circuit';
-import { capCan, capVolts, pinoutOf, pkgOf, RES_WATTS_DEFAULT, resSize, resWatts, wattsLabel } from '../variants';
+import { SCOPE_POINTS, SEG7_SEGS, type PartState } from '../sim/circuit';
+import { capCan, capVolts, pinoutOf, pkgOf, relayCoil, RES_WATTS_DEFAULT, resSize, resWatts, seg7Common, wattsLabel } from '../variants';
 import { getLang } from '../../ui/i18n';
 import { s } from './svg';
 
@@ -403,10 +403,88 @@ function scope(part: CPart, g: SVGGElement): Drawn {
   };
 }
 
+/** Text printed on each chip (generic function names; 555 and 595 are the usual family numbers). */
+const CHIP_TEXT: Partial<Record<PartType, string>> = {
+  gate_and: 'AND ×4', gate_or: 'OR ×4', gate_nand: 'NAND ×4', gate_nor: 'NOR ×4', gate_xor: 'XOR ×4', gate_not: 'NOT ×6', timer555: '555', opamp: 'OP-AMP', shift595: '595',
+};
+/** Dual in-line chip seen from above: notch on the left, pin 1 at the bottom left, pin names outside the body. */
+function chip(part: CPart, g: SVGGElement): Drawn {
+  const [x0, y0, x1, y1] = CATALOG[part.type].body;
+  const pins = pinDefs(part), half = pins.length / 2;
+  for (const q of pins) g.append(lead(q.at[0], q.at[1], q.at[0], q.at[1] < -1 ? y0 : y1));
+  g.append(s('rect', { class: 'cx-body', x: x0, y: y0, width: x1 - x0, height: y1 - y0, rx: 0.08, fill: C.boardChip, stroke: C.metalDark, 'stroke-width': 0.04 }));
+  g.append(s('path', { d: `M${x0},${(y0 + y1) / 2 - 0.3} A0.3,0.3 0 0 1 ${x0},${(y0 + y1) / 2 + 0.3}`, fill: C.plasticLight, 'pointer-events': 'none' }));
+  g.append(s('circle', { cx: x0 + 0.3, cy: y1 - 0.25, r: 0.1, fill: C.plasticLight, 'pointer-events': 'none' }));
+  g.append(ink((x0 + x1) / 2 + 0.15, (y0 + y1) / 2 + 0.2, CHIP_TEXT[part.type] ?? '', 0.55, C.plasticLight));
+  pins.forEach((q, i) => g.append(label(q.at[0], i < half ? 0.72 : -2.45, q.name, 0.3, C.boardMuted)));
+  pinsOf(part, g);
+  return { g, update(st, running) { g.dataset.logic = running && st?.logic ? st.logic.map((x) => (x ? 1 : 0)).join('') : ''; g.dataset.on = running && st?.on ? '1' : ''; g.dataset.bits = running && st?.bits !== undefined ? String(st.bits) : ''; } };
+}
+
+/** Segment outlines of one digit (local units, the digit box is 1.6 × 2.4 starting at the origin). */
+const SEG_PATH: Record<string, string> = {
+  a: 'M0.25,0 L1.35,0 L1.15,0.2 L0.45,0.2 Z', b: 'M1.4,0.05 L1.4,1.15 L1.2,1.05 L1.2,0.25 Z', c: 'M1.4,1.25 L1.4,2.35 L1.2,2.15 L1.2,1.35 Z',
+  d: 'M0.25,2.4 L1.35,2.4 L1.15,2.2 L0.45,2.2 Z', e: 'M0.2,1.25 L0.2,2.35 L0.4,2.15 L0.4,1.35 Z', f: 'M0.2,0.05 L0.2,1.15 L0.4,1.05 L0.4,0.25 Z',
+  g: 'M0.3,1.2 L0.5,1.1 L1.1,1.1 L1.3,1.2 L1.1,1.3 L0.5,1.3 Z',
+};
+function seg7(part: CPart, g: SVGGElement): Drawn {
+  const col = LED_HEX[String(part.props.color ?? 'red')] ?? LED_HEX.red;
+  const [x0, y0, x1, y1] = CATALOG[part.type].body;
+  g.append(s('rect', { class: 'cx-body', x: x0, y: y0, width: x1 - x0, height: y1 - y0, rx: 0.15, fill: C.boardChip }));
+  const box = s('g', { transform: 'translate(1.25,-3.25) skewX(-6)', 'pointer-events': 'none' });
+  const lit = SEG7_SEGS.map((sg) => {
+    const shape = (fill: string, op: number) => (sg === 'dp' ? s('circle', { cx: 1.75, cy: 2.3, r: 0.12, fill, opacity: op }) : s('path', { d: SEG_PATH[sg], fill, opacity: op }));
+    box.append(shape(col.off, 1));
+    const on = shape(col.on, 0);
+    on.setAttribute('class', 'cx-seg');
+    on.setAttribute('data-seg', sg);
+    box.append(on);
+    return on;
+  });
+  g.append(box);
+  g.append(ink(x1 - 0.55, y0 + 0.45, seg7Common(part.props.common) === 'anode' ? 'CA' : 'CC', 0.32, C.plasticLight));
+  for (const q of pinDefs(part)) g.append(label(q.at[0], q.at[1] === 0 ? 0.72 : -4.45, q.name, 0.3, C.boardMuted));
+  const warn = warnBadge(x1 + 0.2, y0), dmg = dmgBadge((x0 + x1) / 2, (y0 + y1) / 2);
+  g.append(warn, dmg);
+  pinsOf(part, g);
+  return {
+    g, update(st, running) {
+      const segs = running && st?.segs ? st.segs : [];
+      lit.forEach((el, i) => el.setAttribute('opacity', String(segs[i] ? 0.25 + 0.75 * segs[i] : 0)));
+      g.dataset.segs = segs.map((b) => (b > 0.1 ? 1 : 0)).join('');
+      warn.setAttribute('visibility', running && st?.over ? 'visible' : 'hidden');
+      dmg.setAttribute('visibility', st?.damaged ? 'visible' : 'hidden');
+    },
+  };
+}
+
+function relayPart(part: CPart, g: SVGGElement): Drawn {
+  const [x0, y0, x1, y1] = CATALOG[part.type].body;
+  g.append(s('rect', { class: 'cx-body', x: x0, y: y0, width: x1 - x0, height: y1 - y0, rx: 0.2, fill: C.servoBody, stroke: C.metalDark, 'stroke-width': 0.04 }));
+  // Coil symbol over pins 1–2 and a contact arm from COM to NC (rest) or NO (energised).
+  g.append(s('path', { d: 'M-0.1,-1.6 a0.25,0.25 0 0 1 0.5,0 a0.25,0.25 0 0 1 0.5,0 a0.25,0.25 0 0 1 0.5,0', fill: 'none', stroke: C.plasticLight, 'stroke-width': 0.08, 'pointer-events': 'none' }));
+  g.append(s('line', { x1: 0, y1: -1.6, x2: 0, y2: -0.3, stroke: C.plasticLight, 'stroke-width': 0.06 }), s('line', { x1: 1, y1: -1.6, x2: 1, y2: -0.3, stroke: C.plasticLight, 'stroke-width': 0.06 }));
+  for (const x of [3, 4, 5]) g.append(s('line', { x1: x, y1: -0.3, x2: x, y2: -1.3, stroke: C.plasticLight, 'stroke-width': 0.06, 'pointer-events': 'none' }));
+  const arm = s('line', { class: 'cx-arm', x1: 3, y1: -1.3, x2: 4, y2: -2, stroke: C.brass, 'stroke-width': 0.14, 'stroke-linecap': 'round', 'pointer-events': 'none' });
+  g.append(arm);
+  g.append(ink(2.5, -3.2, `${relayCoil(part.props.coil).volts} V`, 0.55, C.plasticLight));
+  for (const q of pinDefs(part)) g.append(label(q.at[0], 0.72, q.name, 0.3, C.boardMuted));
+  pinsOf(part, g);
+  return {
+    g, update(st, running) {
+      const on = running && !!st?.on;
+      arm.setAttribute('x2', on ? '5' : '4');
+      g.dataset.on = on ? '1' : '';
+    },
+  };
+}
+
 const DRAW: Record<PartType, (p: CPart, g: SVGGElement) => Drawn> = {
   breadboard_full: breadboard, breadboard_half: breadboard, resistor, led, led_rgb: ledRgb, diode, battery9v: battery, battery_aa: battery, coin3v: battery,
   button, switch_slide: slide, pot, ldr, tmp36, piezo, servo, motor, multimeter, ev1: uno,
   capacitor, inductor, npn: transistor, pnp: transistor, nmos: transistor, funcgen, scope,
+  gate_and: chip, gate_or: chip, gate_nand: chip, gate_nor: chip, gate_xor: chip, gate_not: chip, timer555: chip, opamp: chip, shift595: chip,
+  seg7, relay: relayPart,
 };
 
 export function drawPart(part: CPart): Drawn & { setPos?: (p: number) => void } {

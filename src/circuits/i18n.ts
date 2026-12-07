@@ -54,6 +54,12 @@ const es = {
   pkg_to92: 'TO-92 (señal pequeña)', pkg_to220: 'TO-220 (potencia)',
   variantHelp: 'Las piezas reales vienen en varias potencias, tensiones y encapsulados, y el orden de las patas cambia según el fabricante: revisa la hoja de datos de la pieza que compres.',
   ex_rc: 'Carga de un capacitor (RC)', ex_transistor: 'Transistor como interruptor', ex_filter: 'Filtro RC con señal alterna', ex_rlc: 'Oscilación RLC',
+  grp_ics: 'Circuitos integrados', icRef: 'Referencia habitual', common: 'Común', common_cathode: 'Cátodo común', common_anode: 'Ánodo común', coil: 'Bobina',
+  icHelp: 'Modelo lógico simplificado: umbral a la mitad de la alimentación, salidas con resistencia fija y unos 1 ns de retardo por paso; sin tiempos de propagación ni límites de abanico.',
+  opampHelp: 'Modelo simplificado: ganancia 100 000, salida hasta 0,1 V de cada alimentación y 75 Ω de resistencia de salida; sin límite de velocidad (slew rate) ni ancho de banda.',
+  relayHelp: 'La bobina es una inductancia: al cortar la corriente genera un pico de tensión. Pon un diodo en antiparalelo con la bobina y no la conectes directamente a un pin de la placa (usa un transistor).',
+  view2d: '2D', viewSchematic: 'Esquema', schematicHelp: 'Esquema generado a partir del circuito: solo lectura. Edita en la vista 2D.', exportSvg: 'Exportar SVG',
+  ex_555: 'Intermitente con 555', ex_opamp: 'Amplificador no inversor', ex_595: 'Registro de desplazamiento: 8 LED', ex_seg7: 'Contador de 7 segmentos', ex_relay: 'Relé con transistor', ex_gates: 'Tabla de verdad de una puerta',
   disclaimer: 'Simulación educativa simplificada (continua, en el tiempo y digital): no certifica el comportamiento del hardware real.',
 };
 type Dict = typeof es;
@@ -110,6 +116,12 @@ const en: Dict = {
   pkg_to92: 'TO-92 (small signal)', pkg_to220: 'TO-220 (power)',
   variantHelp: 'Real parts come in several power ratings, voltage ratings and packages, and the pin order changes between manufacturers: check the datasheet of the part you buy.',
   ex_rc: 'Capacitor charging (RC)', ex_transistor: 'Transistor as a switch', ex_filter: 'RC filter with an AC signal', ex_rlc: 'RLC ringing',
+  grp_ics: 'Integrated circuits', icRef: 'Usual reference', common: 'Common', common_cathode: 'Common cathode', common_anode: 'Common anode', coil: 'Coil',
+  icHelp: 'Simplified logic model: threshold at half the supply, outputs with a fixed resistance and about 1 ns delay per pass; no propagation times or fan-out limits.',
+  opampHelp: 'Simplified model: gain 100 000, output up to 0.1 V from each supply and 75 Ω output resistance; no slew rate or bandwidth limit.',
+  relayHelp: 'The coil is an inductance: cutting its current makes a voltage spike. Put a diode across the coil and do not drive it straight from a board pin (use a transistor).',
+  view2d: '2D', viewSchematic: 'Schematic', schematicHelp: 'Schematic generated from the circuit: read only. Edit in the 2D view.', exportSvg: 'Export SVG',
+  ex_555: '555 blinker', ex_opamp: 'Non-inverting amplifier', ex_595: 'Shift register: 8 LEDs', ex_seg7: 'Seven-segment counter', ex_relay: 'Relay with a transistor', ex_gates: 'Logic gate truth table',
   disclaimer: 'Simplified educational simulation (DC, time domain and digital): it does not certify real hardware behaviour.',
 };
 
@@ -127,11 +139,17 @@ const PART_NAMES: Record<'es' | 'en', Record<string, string>> = {
   es: { breadboard_full: 'Protoboard 830', breadboard_half: 'Protoboard 400', resistor: 'Resistencia', led: 'LED', led_rgb: 'LED RGB', diode: 'Diodo', battery9v: 'Pila 9 V', battery_aa: 'Portapilas AA',
     coin3v: 'Pila de botón 3 V', button: 'Pulsador', switch_slide: 'Interruptor deslizante', pot: 'Potenciómetro', ldr: 'Fotorresistencia (LDR)', tmp36: 'Sensor de temperatura', piezo: 'Zumbador piezo',
     servo: 'Servo 180°', motor: 'Motor DC', multimeter: 'Multímetro', ev1: 'Placa EV-1 (ATmega328P)',
-    capacitor: 'Capacitor', inductor: 'Bobina (inductor)', npn: 'Transistor NPN', pnp: 'Transistor PNP', nmos: 'MOSFET canal N', funcgen: 'Generador de señales', scope: 'Osciloscopio' },
+    capacitor: 'Capacitor', inductor: 'Bobina (inductor)', npn: 'Transistor NPN', pnp: 'Transistor PNP', nmos: 'MOSFET canal N', funcgen: 'Generador de señales', scope: 'Osciloscopio',
+    gate_and: 'Puertas AND ×4 (DIP-14)', gate_or: 'Puertas OR ×4 (DIP-14)', gate_nand: 'Puertas NAND ×4 (DIP-14)', gate_nor: 'Puertas NOR ×4 (DIP-14)', gate_xor: 'Puertas XOR ×4 (DIP-14)',
+    gate_not: 'Inversores NOT ×6 (DIP-14)', timer555: 'Temporizador 555 (DIP-8)', opamp: 'Amplificador operacional (DIP-8)', shift595: 'Registro de desplazamiento 595 (DIP-16)',
+    seg7: 'Display de 7 segmentos', relay: 'Relé conmutado' },
   en: { breadboard_full: 'Breadboard 830', breadboard_half: 'Breadboard 400', resistor: 'Resistor', led: 'LED', led_rgb: 'RGB LED', diode: 'Diode', battery9v: '9 V battery', battery_aa: 'AA holder',
     coin3v: '3 V coin cell', button: 'Push button', switch_slide: 'Slide switch', pot: 'Potentiometer', ldr: 'Photoresistor (LDR)', tmp36: 'Temperature sensor', piezo: 'Piezo buzzer',
     servo: 'Servo 180°', motor: 'DC motor', multimeter: 'Multimeter', ev1: 'EV-1 board (ATmega328P)',
-    capacitor: 'Capacitor', inductor: 'Inductor', npn: 'NPN transistor', pnp: 'PNP transistor', nmos: 'N-channel MOSFET', funcgen: 'Signal generator', scope: 'Oscilloscope' },
+    capacitor: 'Capacitor', inductor: 'Inductor', npn: 'NPN transistor', pnp: 'PNP transistor', nmos: 'N-channel MOSFET', funcgen: 'Signal generator', scope: 'Oscilloscope',
+    gate_and: 'AND gates ×4 (DIP-14)', gate_or: 'OR gates ×4 (DIP-14)', gate_nand: 'NAND gates ×4 (DIP-14)', gate_nor: 'NOR gates ×4 (DIP-14)', gate_xor: 'XOR gates ×4 (DIP-14)',
+    gate_not: 'NOT inverters ×6 (DIP-14)', timer555: '555 timer (DIP-8)', opamp: 'Operational amplifier (DIP-8)', shift595: '595 shift register (DIP-16)',
+    seg7: 'Seven-segment display', relay: 'Changeover relay' },
 };
 export const partName = (type: string) => PART_NAMES[getLang()][type] ?? type;
 const LED_NAMES: Record<'es' | 'en', Record<string, string>> = {

@@ -16,6 +16,14 @@ const at = (r: { t: number[]; y: number[] }, time: number) => {
 const rel = (a: number, b: number) => Math.abs(a - b) / Math.abs(b);
 
 describe('F2-US-26 transient solver: reference circuits with explicit tolerances', () => {
+  it('changing the step size mid-run keeps the RC curve (regression: the matrix must follow the new step)', () => {
+    const s = new AnalogSolver(3, [{ kind: 'V', p: 1, n: 0, volts: 5, r: 1e-3 }, { kind: 'R', a: 1, b: 2, ohms: 1000 }, { kind: 'C', a: 2, b: 0, farads: 1e-6 }], 0);
+    for (let k = 0; k < 50; k++) s.step(10e-6);
+    s.step(1e-9); // a digital device settling pass
+    for (let k = 0; k < 50; k++) s.step(10e-6);
+    expect(rel(s.v[2], 5 * (1 - Math.exp(-1)))).toBeLessThan(0.005);
+  });
+
   it('RC charge (5 V, 1 kΩ, 1 µF, τ = 1 ms): v(τ), v(3τ), v(5τ) within 0.5 % of 5·(1 − e^(−t/τ))', () => {
     // 1 = +5 V, 2 = capacitor top, 0 = ground.
     const els: AElem[] = [{ kind: 'V', p: 1, n: 0, volts: 5, r: 1e-3 }, { kind: 'R', a: 1, b: 2, ohms: 1000 }, { kind: 'C', a: 2, b: 0, farads: 1e-6 }];

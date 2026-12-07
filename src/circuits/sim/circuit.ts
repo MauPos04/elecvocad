@@ -10,6 +10,8 @@ import { ptKey } from '../model';
 import { buildNetlist, isBreadboard, type Netlist } from './netlist';
 import { solveDC, type Elem } from './mna';
 import { AnalogSolver, type AElem } from './analog';
+import { gateChip, relay, shiftRegister, timer555, type Device, type GateKind } from './devices';
+import { relayCoil, seg7Common } from '../variants';
 
 export const LED_RS = 2;
 export const LED_I_NOMINAL = 0.02;
@@ -46,6 +48,14 @@ export interface PartState {
   power?: number;
   /** Oscilloscope screen (only while the time-domain simulation runs). */
   scope?: ScopeView;
+  /** Relay contact closed, 555 output latch set. */
+  on?: boolean;
+  /** Seven-segment display: brightness 0–1 of segments a…g and the decimal point. */
+  segs?: number[];
+  /** Shift register: the eight output latches (bit 0 = QA). */
+  bits?: number;
+  /** Logic chip: level of each gate output (true = high), empty when unpowered. */
+  logic?: boolean[];
   /** Signal generator settings in effect (they can change during the simulation). */
   gen?: { wave: Wave; freq: number; amp: number; offset: number };
 }
@@ -65,7 +75,22 @@ export interface ScopeView {
 export const SCOPE_POINTS = 500;
 
 /** Part types that need the time-domain (analog) solver; circuits without them keep the 1.0 DC path. */
-export const ANALOG_TYPES: ReadonlySet<string> = new Set(['capacitor', 'inductor', 'npn', 'pnp', 'nmos', 'funcgen', 'scope']);
+export const ANALOG_TYPES: ReadonlySet<string> = new Set(['capacitor', 'inductor', 'npn', 'pnp', 'nmos', 'funcgen', 'scope',
+  'gate_and', 'gate_or', 'gate_nand', 'gate_nor', 'gate_xor', 'gate_not', 'timer555', 'opamp', 'shift595', 'relay']);
+/** Generic op-amp: open-loop gain and output resistance (a general-purpose bipolar part). */
+export const OPAMP_GAIN = 1e5;
+export const OPAMP_ROUT = 75;
+/** Seven-segment segments in display order (a … g, decimal point). */
+export const SEG7_SEGS = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'dp'] as const;
+/**
+ * Pins a chip needs to work: only these raise the "unconnected" alert (unused gates, NC and offset pins may stay free).
+ * Seven-segment: one of the two common pins is enough (checked apart).
+ */
+const REQUIRED_PINS: Partial<Record<string, string[]>> = {
+  gate_and: ['vcc', 'gnd'], gate_or: ['vcc', 'gnd'], gate_nand: ['vcc', 'gnd'], gate_nor: ['vcc', 'gnd'], gate_xor: ['vcc', 'gnd'], gate_not: ['vcc', 'gnd'],
+  timer555: ['vcc', 'gnd', 'reset', 'trig', 'thr'], opamp: ['vpos', 'vneg', 'inp', 'inn', 'out'],
+  shift595: ['vcc', 'gnd', 'ser', 'srclk', 'rclk', 'srclr', 'oe'], relay: ['c1', 'c2', 'com'], seg7: [],
+};
 export const needsAnalog = (doc: CircuitDoc) => doc.parts.some((p) => ANALOG_TYPES.has(p.type));
 /** Transistor limits and the MOSFET k depend on the package: see `BJT_PKG` / `MOS_PKG` in variants.ts. */
 export const MOS_LAMBDA = 0.01;
@@ -102,6 +127,8 @@ export const tmp36Volts = (t: number) => 0.5 + 0.01 * t;
 export const batteryVolts = (p: CPart) => (p.type === 'battery9v' ? 9 : p.type === 'coin3v' ? 3 : 1.5 * Math.min(4, Math.max(1, Math.round(num(p.props.count, 1)))));
 
 export interface Tagged { part: string; role: string; e: AElem }
+/** A mixed-signal device (logic chip, 555, shift register, relay) and the part it belongs to. */
+export interface DevEntry { part: string; d: Device }
 /** One EV-1 pin driven by the program. */
 export interface PinEl { part: string; pin: number; pinId: string; node: number; gnd: number; drive: PinDrive }
 
@@ -116,6 +143,8 @@ export interface BuiltCircuit {
   shorted: Set<string>;
   /** Alerts found while building (shorted sources). */
   alerts: Alert[];
+  /** Mixed-signal devices; their elements are in `base` (roles `dev0`, `dev1`…). */
+  devices: DevEntry[];
 }
 
 /** Per-element results accumulated by a solve (DC: over PWM phases; time domain: over the frame). */
@@ -142,7 +171,8 @@ export function elemPower(e: AElem, v: ArrayLike<number>, i: number, ib = 0): nu
 
 export function buildCircuit(doc: CircuitDoc, inputs: CircuitInputs = {}): BuiltCircuit {
   const net = buildNetlist(doc, { pressed: inputs.pressed });
-  const N = net.netCount;
+  // Nodes beyond the netlist are internal to a part (relay coil between its resistance and inductance).
+  let N = net.netCount;
   const alerts: Alert[] = [];
   const pn = (p: CPart, pin: string) => net.pinNet(p.id, pin);
 
@@ -161,6 +191,12 @@ export function buildCircuit(doc: CircuitDoc, inputs: CircuitInputs = {}): Built
     base.push({ part: p.id, role, e: { kind: 'V', p: pos, n: neg, volts, r } });
   };
   const tmpParts: CPart[] = [];
+  const devices: DevEntry[] = [];
+  const addDevice = (p: CPart, d: Device, extra: AElem[] = []) => {
+    d.elems.forEach((e, i) => base.push({ part: p.id, role: `dev${i}`, e }));
+    extra.forEach((e, i) => base.push({ part: p.id, role: `x${i}`, e }));
+    devices.push({ part: p.id, d });
+  };
   for (const p of doc.parts) {
     const live = inputs.live;
     switch (p.type) {
@@ -202,6 +238,45 @@ export function buildCircuit(doc: CircuitDoc, inputs: CircuitInputs = {}): Built
         base.push({ part: p.id, role: 'src', e: { kind: 'V', p: pos, n: neg, volts: off, r: FUNCGEN_R, at: (t) => waveAt(wave, f, amp, off, t) } });
         break;
       }
+      case 'gate_and': case 'gate_or': case 'gate_nand': case 'gate_nor': case 'gate_xor': case 'gate_not': {
+        const kind = p.type.slice(5) as GateKind, vcc = pn(p, 'vcc'), gnd = pn(p, 'gnd');
+        const n = kind === 'not' ? 6 : 4;
+        const gates = Array.from({ length: n }, (_, i) => ({ a: pn(p, `${i + 1}a`), b: pn(p, kind === 'not' ? `${i + 1}a` : `${i + 1}b`), y: pn(p, `${i + 1}y`) }));
+        // 1 MΩ between the supply pins stands for the quiescent current (and keeps both nets in the solve).
+        addDevice(p, gateChip(kind, vcc, gnd, gates), [{ kind: 'R', a: vcc, b: gnd, ohms: 1e6 }]);
+        break;
+      }
+      case 'timer555': {
+        const q = (id: string) => pn(p, id);
+        addDevice(p, timer555({ gnd: q('gnd'), trig: q('trig'), out: q('out'), reset: q('reset'), ctrl: q('ctrl'), thr: q('thr'), dis: q('dis'), vcc: q('vcc') }));
+        break;
+      }
+      case 'shift595': {
+        const q = (id: string) => pn(p, id);
+        addDevice(p, shiftRegister({ vcc: q('vcc'), gnd: q('gnd'), ser: q('ser'), srclk: q('srclk'), rclk: q('rclk'), srclr: q('srclr'), oe: q('oe'), q: ['qa', 'qb', 'qc', 'qd', 'qe', 'qf', 'qg', 'qh'].map(q), qh2: q('qh2') }),
+          [{ kind: 'R', a: q('vcc'), b: q('gnd'), ohms: 1e6 }]);
+        break;
+      }
+      case 'opamp': {
+        const vp = pn(p, 'vpos'), vn = pn(p, 'vneg');
+        base.push({ part: p.id, role: 'o', e: { kind: 'O', p: pn(p, 'inp'), n: pn(p, 'inn'), o: pn(p, 'out'), vp, vn, gain: OPAMP_GAIN, rout: OPAMP_ROUT } });
+        base.push({ part: p.id, role: 'iq', e: { kind: 'R', a: vp, b: vn, ohms: 1e5 } });
+        break;
+      }
+      case 'relay': {
+        const coil = relayCoil(p.props.coil), mid = N++;
+        const L: AElem = { kind: 'L', a: mid, b: pn(p, 'c2'), henries: coil.henries };
+        base.push({ part: p.id, role: 'coilr', e: { kind: 'R', a: pn(p, 'c1'), b: mid, ohms: coil.ohms } }, { part: p.id, role: 'coil', e: L });
+        addDevice(p, relay({ com: pn(p, 'com'), no: pn(p, 'no'), nc: pn(p, 'nc') }, L, coil.volts / coil.ohms));
+        break;
+      }
+      case 'seg7': {
+        if (inputs.damaged?.has(p.id)) break;
+        const com = pn(p, 'com1'), anode = seg7Common(p.props.common) === 'anode', vf = LED_VF[(prop(p, live, 'color') as LedColor) ?? 'red'] ?? 2;
+        base.push({ part: p.id, role: 'com', e: { kind: 'R', a: com, b: pn(p, 'com2'), ohms: 1e-3 } });
+        for (const sg of SEG7_SEGS) base.push({ part: p.id, role: sg, e: { kind: 'D', a: anode ? com : pn(p, sg), k: anode ? pn(p, sg) : com, vf, rs: LED_RS } });
+        break;
+      }
       default: break;
     }
   }
@@ -218,7 +293,7 @@ export function buildCircuit(doc: CircuitDoc, inputs: CircuitInputs = {}): Built
       pinEls.push({ part: p.id, pin: n, pinId: pin.id, node: pn(p, pin.id), gnd: pn(p, 'GND'), drive: drives[n] });
     }
   }
-  return { net, N, ground, base, tmpParts, pinEls, shorted, alerts };
+  return { net, N, ground, base, tmpParts, pinEls, shorted, alerts, devices };
 }
 
 /** TMP36 output source for a powered sensor. */
@@ -306,6 +381,7 @@ export function deriveResult(doc: CircuitDoc, inputs: CircuitInputs, b: BuiltCir
   const curOf = (id: string, role: string) => { const t = byPart.get(id)?.find((x) => x.role === role); return t ? curAvg.get(t) ?? 0 : 0; };
   const maxOf = (id: string, role: string) => { const t = byPart.get(id)?.find((x) => x.role === role); return t ? curMax.get(t) ?? 0 : 0; };
   const vd = (p: CPart, a: string, b: string) => vAvg[pn(p, a)] - vAvg[pn(p, b)];
+  const devOf = new Map((b.devices ?? []).map((x) => [x.part, x.d] as const));
   const powOf = (id: string, role: string) => { const t = byPart.get(id)?.find((x) => x.role === role); return t ? acc.powAvg?.get(t) ?? 0 : 0; };
 
   for (const p of doc.parts) {
@@ -409,6 +485,25 @@ export function deriveResult(doc: CircuitDoc, inputs: CircuitInputs, b: BuiltCir
         break;
       }
       case 'scope': { const v = acc.scopes?.get(p.id); if (v) st(p.id).scope = v; else st(p.id); break; }
+      case 'gate_and': case 'gate_or': case 'gate_nand': case 'gate_nor': case 'gate_xor': case 'gate_not': {
+        const d = devOf.get(p.id), s = st(p.id);
+        s.logic = d && vd(p, 'vcc', 'gnd') >= 2 ? Object.values(d.state()).map(Boolean) : [];
+        break;
+      }
+      case 'timer555': st(p.id).on = !!devOf.get(p.id)?.state().q; break;
+      case 'shift595': st(p.id).bits = Number(devOf.get(p.id)?.state().latch ?? 0); break;
+      case 'relay': { const s = st(p.id); s.on = !!devOf.get(p.id)?.state().on; s.current = curOf(p.id, 'coil'); break; }
+      case 'opamp': st(p.id).volts = vAvg[pn(p, 'out')] - vAvg[b.ground]; break;
+      case 'seg7': {
+        const s = st(p.id);
+        if (inputs.damaged?.has(p.id)) { s.damaged = true; s.segs = SEG7_SEGS.map(() => 0); break; }
+        const cur = SEG7_SEGS.map((sg) => curOf(p.id, sg));
+        s.segs = cur.map((i) => Math.max(0, Math.min(1, i / LED_I_NOMINAL)));
+        const imax = Math.max(...SEG7_SEGS.map((sg) => maxOf(p.id, sg)));
+        if (imax >= LED_I_DAMAGE) { newlyDamaged.push(p.id); s.damaged = true; s.segs = SEG7_SEGS.map(() => 0); alerts.push({ kind: 'ledDamaged', partId: p.id, value: imax }); }
+        else if (Math.max(...cur) > LED_I_WARN) { s.over = true; alerts.push({ kind: 'ledOver', partId: p.id, value: Math.max(...cur) }); }
+        break;
+      }
       default: break;
     }
   }
@@ -419,7 +514,9 @@ export function deriveResult(doc: CircuitDoc, inputs: CircuitInputs, b: BuiltCir
   for (const p of doc.parts) for (const { at } of partPins(p)) pinPoints.add(ptKey(at));
   for (const p of doc.parts) {
     if (isBreadboard(p) || p.type === 'ev1' || p.type === 'scope') continue;
-    const loose = partPins(p).filter(({ pin }) => net.componentPins[pn(p, pin.id)] < 2).map(({ pin }) => pin.id);
+    const req = REQUIRED_PINS[p.type];
+    let loose = partPins(p).filter(({ pin }) => net.componentPins[pn(p, pin.id)] < 2 && (!req || req.includes(pin.id))).map(({ pin }) => pin.id);
+    if (p.type === 'seg7' && net.componentPins[pn(p, 'com1')] < 2 && net.componentPins[pn(p, 'com2')] < 2) loose = ['com1', 'com2'];
     if (loose.length) alerts.push({ kind: 'unconnected', partId: p.id, pins: loose });
   }
   for (const w of doc.wires) if (!pinPoints.has(ptKey(w.a)) || !pinPoints.has(ptKey(w.b))) alerts.push({ kind: 'wireOpen', partId: w.id });
