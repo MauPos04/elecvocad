@@ -151,11 +151,11 @@ export class CircuitWorkspace {
           list.append(b);
         }
       }
-      // Cases / accessories: placeholder until phase B ("Generate case" for the EV-1).
+      // Cases / accessories: «Generar caja» for the EV-1 (preview + STL).
       if (!q || `${ct('grp_cases')} ${ct('genCase')} caja case`.toLowerCase().includes(q)) {
         n++;
         list.append(h('h3', { 'data-testid': 'grp-cases' }, ct('grp_cases')),
-          h('button', { class: 'cx-pitem', disabled: 'true', 'data-testid': 'part-gencase', title: ct('genCaseSoon') }, h('span', { class: 'cx-pdot', 'data-cat': 'board' }), `${ct('genCase')} · ${ct('genCaseSoon')}`));
+          h('button', { class: 'cx-pitem', 'data-testid': 'part-gencase', title: ct('caseIntro'), onclick: () => void this.openCase() }, h('span', { class: 'cx-pdot', 'data-cat': 'board' }), ct('genCase')));
       }
       if (!n) list.append(h('p', { class: 'cx-muted' }, ct('noResults')));
     };
@@ -300,10 +300,11 @@ export class CircuitWorkspace {
       this.v3dLoading = null;
       if (!v) return;
       this.v3d = v;
+      v.onPress = (id, down) => { const p = this.store.doc.parts.find((x) => x.id === id); if (p?.type === 'button' && this.engine) this.engine.press(id, down); };
       v.onCamera = () => { const z = this.els.status?.querySelector('[data-testid=cx-zoom]'); if (z) z.textContent = `${ct('zoom')} ${this.zoomPct} %`; };
       v.setDoc(this.store.doc);
       v.setSelection(this.store.sel.parts);
-      v.applyFrame(this.engine ? this.lastView : null);
+      v.applyFrame(this.engine ? this.lastView : null, { live: this.engine?.live });
     }
     this.viewMode = m;
     try { localStorage.setItem(VIEW_KEY, m); } catch { /* private mode */ }
@@ -854,7 +855,7 @@ export class CircuitWorkspace {
       if (p.type === 'pot') d.setPos?.(Number(this.engine?.live.get(p.id)?.pos ?? p.props.pos ?? 0.5));
     }
     this.renderAlerts(v.alerts);
-    this.v3d?.applyFrame(v, { boardTx: performance.now() - this.lastSerialAt < 120 });
+    this.v3d?.applyFrame(v, { boardTx: performance.now() - this.lastSerialAt < 120, live: this.engine?.live });
     this.els.time.textContent = fmtTime(v.timeUs);
     this.els.time.dataset.us = String(Math.round(v.timeUs));
     this.els.status.dataset.realtime = v.realtime.toFixed(2);
@@ -1114,6 +1115,14 @@ export class CircuitWorkspace {
     d.addEventListener('close', () => d.remove());
     this.el.append(d);
     d.showModal();
+  }
+
+  /** «Generar caja»: EV-1 enclosure preview and STL export (loaded on demand). */
+  async openCase() {
+    try {
+      const mod = await import('../../circuit3d/enclosure/dialog');
+      mod.openEnclosureDialog(this.el, () => String(document.querySelector<HTMLInputElement>('[data-testid=project-name]')?.value ?? 'proyecto'));
+    } catch { this.toast(ct('no3d')); }
   }
 
   // ---------------------------------------------------------------- keyboard

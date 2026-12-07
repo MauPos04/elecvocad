@@ -2,7 +2,7 @@
  * Circuit3DView: a three.js view of the CircuitDoc (the 2D canvas stays the editor of record).
  * Renders on demand (document change, camera move, resize, simulation frame); nothing runs while hidden.
  */
-import { Box3, Box3Helper, DirectionalLight, Group, HemisphereLight, Mesh, PerspectiveCamera, PlaneGeometry, Scene, SRGBColorSpace, Vector3, WebGLRenderer, MeshStandardMaterial } from 'three';
+import { Box3, Box3Helper, Raycaster, Vector2, DirectionalLight, Group, HemisphereLight, Mesh, PerspectiveCamera, PlaneGeometry, Scene, SRGBColorSpace, Vector3, WebGLRenderer, MeshStandardMaterial } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { CircuitDoc } from '../circuits/model';
 import type { FrameView } from '../circuits/sim/engine';
@@ -37,6 +37,7 @@ export class Circuit3DView {
   private selection: string[] = [];
   private pending = 0;
   private ro: ResizeObserver;
+  private up: () => void = () => undefined;
   private frameTimes: number[] = [];
   private frames = 0;
   private fitted = false;
@@ -44,6 +45,10 @@ export class Circuit3DView {
   private fitDist = 1;
   /** Called when the camera changes (zoom percentage in the status bar). */
   onCamera: (() => void) | null = null;
+  /** A push button was pressed/released with the pointer in the 3D view (simulation input). */
+  onPress: ((partId: string, down: boolean) => void) | null = null;
+  private pressedId: string | null = null;
+  private ray = new Raycaster();
 
   constructor(readonly host: HTMLElement) {
     this.renderer = new WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
@@ -58,6 +63,18 @@ export class Circuit3DView {
     this.controls.minDistance = 20;
     this.controls.maxDistance = 2500;
     this.controls.addEventListener('change', () => { this.requestRender(); this.onCamera?.(); });
+    this.canvas.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || !this.onPress) return;
+      const id = this.pickButton(e);
+      if (!id) return;
+      this.pressedId = id;
+      e.stopImmediatePropagation();
+      this.canvas.setPointerCapture?.(e.pointerId);
+      this.onPress(id, true);
+    }, true);
+    this.up = () => { if (this.pressedId) { const id = this.pressedId; this.pressedId = null; this.onPress?.(id, false); } };
+    window.addEventListener('pointerup', this.up);
+    window.addEventListener('pointercancel', this.up);
     this.hemi = new HemisphereLight();
     this.key = new DirectionalLight();
     this.key.position.set(-120, 260, 180);
@@ -187,6 +204,24 @@ export class Circuit3DView {
     this.requestRender();
   }
 
+  /** Part id of the push button under the pointer, if any. */
+  pickButton(e: { clientX: number; clientY: number }): string | null {
+    const r = this.canvas.getBoundingClientRect();
+    this.ray.setFromCamera(new Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -(((e.clientY - r.top) / r.height) * 2 - 1)), this.camera);
+    const hit = this.ray.intersectObjects(this.partsRoot.children, true)[0];
+    let o: import("three").Object3D | null = hit?.object ?? null;
+    while (o && !o.userData.partId) o = o.parent;
+    return o && o.userData.type === 'button' ? (o.userData.partId as string) : null;
+  }
+  /** Screen position of a part (tests). */
+  partScreen(id: string): { x: number; y: number } | null {
+    const e = this.entries.get(id);
+    if (!e) return null;
+    const c = new Box3().setFromObject(e.model.group).getCenter(new Vector3()).project(this.camera);
+    const r = this.canvas.getBoundingClientRect();
+    return { x: r.left + ((c.x + 1) / 2) * r.width, y: r.top + ((1 - c.y) / 2) * r.height };
+  }
+
   /** Frame the whole circuit from the current preset direction. */
   fit() {
     const b = this.sceneBox();
@@ -245,7 +280,7 @@ export class Circuit3DView {
   /** Visual state of every part (tests): LED state/brightness/emissive, resistor bands. */
   partVisuals(): Record<string, PartVisual> {
     const out: Record<string, PartVisual> = {};
-    for (const [id, e] of this.entries) { const u = e.model.group.userData; out[id] = { type: u.type, state: u.state, brightness: u.brightness, emissive: u.emissive, bands: u.bands }; }
+    for (const [id, e] of this.entries) { const u = e.model.group.userData; out[id] = { type: u.type, state: u.state, brightness: u.brightness, emissive: u.emissive, bands: u.bands, pressed: u.pressed, pos: u.pos, degrees: u.degrees, angle: u.angle, rgb: u.rgb }; }
     return out;
   }
   /** Part ids with their 3D world position (tests). */
@@ -258,6 +293,8 @@ export class Circuit3DView {
   dispose() {
     cancelAnimationFrame(this.pending);
     this.ro.disconnect();
+    window.removeEventListener('pointerup', this.up);
+    window.removeEventListener('pointercancel', this.up);
     this.controls.dispose();
     this.clearParts();
     for (const g of [...this.wiresRoot.children]) disposeTree(g);
@@ -269,4 +306,4 @@ export class Circuit3DView {
   }
 }
 
-export interface PartVisual { type: string; state?: string; brightness?: number; emissive?: number; bands?: string[] }
+export interface PartVisual { type: string; state?: string; brightness?: number; emissive?: number; bands?: string[]; pressed?: boolean; pos?: number; degrees?: number; angle?: number; rgb?: number[] }

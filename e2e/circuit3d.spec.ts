@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { openApp } from './helpers';
@@ -185,6 +186,83 @@ test.describe('circuitos 3D B2 (C3D-US-03.1/03.2, zoom)', () => {
 });
 void hook;
 
+async function openExample3d(page: Page, id: string) {
+  await openApp(page);
+  await page.waitForFunction(() => !!(window as any).__elecvocadCircuits?.ws);
+  await page.getByTestId('mode-circuit').click();
+  await page.evaluate((e) => { const c = (window as any).__elecvocadCircuits; c.ws.stopSim(); c.store.load({ v: 1, parts: [], wires: [] }); c.ws.insertExample(e); c.ws.fit(); }, id);
+  await page.getByTestId('circuit-view-3d').click();
+  await expect(page.getByTestId('cx-3d-canvas')).toBeVisible();
+  return doc(page);
+}
+
+test.describe('circuitos 3D B3 (C3D-US-03.3 a 03.6)', () => {
+  test('Pulsador: el capuchón se hunde al pulsarlo con el ratón en 3D y el LED se enciende; al soltar vuelve', async ({ page }) => {
+    const d = await openExample3d(page, 'button');
+    const btn = d.parts.find((p: any) => p.type === 'button');
+    const led = d.parts.find((p: any) => p.type === 'led');
+    expect((await visuals(page))[btn.id].pressed).toBe(false);
+    await page.getByTestId('cx-start').click();
+    await expect.poll(async () => (await visuals(page))[led.id].state, { timeout: 15_000 }).toBe('off');
+    await page.getByTestId('cx3d-top').click();
+    await page.getByTestId('cx-zoom-in').click(); await page.getByTestId('cx-zoom-in').click();
+    const pt = await page.evaluate((id) => (window as any).__elecvocadCircuits.ws.view3d.partScreen(id), btn.id);
+    await page.mouse.move(pt.x, pt.y);
+    await page.mouse.down();
+    await expect.poll(async () => (await visuals(page))[btn.id].pressed, { timeout: 10_000 }).toBe(true);
+    await expect.poll(async () => (await visuals(page))[led.id].state, { timeout: 10_000 }).toBe('on');
+    await page.mouse.up();
+    await expect.poll(async () => (await visuals(page))[btn.id].pressed, { timeout: 10_000 }).toBe(false);
+    await expect.poll(async () => (await visuals(page))[led.id].state, { timeout: 10_000 }).toBe('off');
+    await page.getByTestId('cx-start').click();
+  });
+
+  test('Potenciómetro: el mando gira con el valor (0 % tope antihorario, 100 % tope horario)', async ({ page }) => {
+    const d = await openExample3d(page, 'pot');
+    const pot = d.parts.find((p: any) => p.type === 'pot');
+    expect((await visuals(page))[pot.id].degrees).toBe(0);
+    await page.getByTestId('cx-start').click();
+    for (const [pos, deg] of [[0, -135], [1, 135], [0.25, -67.5]] as const) {
+      await page.evaluate(([id, v]) => (window as any).__elecvocadCircuits.engine().setLive(id, 'pos', v), [pot.id, pos]);
+      await expect.poll(async () => (await visuals(page))[pot.id].degrees, { timeout: 10_000 }).toBeCloseTo(deg, 5);
+    }
+    await page.getByTestId('cx-start').click();
+    await expect.poll(async () => (await visuals(page))[pot.id].degrees).toBe(0);
+  });
+
+  test('Servo: el brazo sigue el ángulo de la simulación; captura', async ({ page }) => {
+    const d = await openExample3d(page, 'servo');
+    const sv = d.parts.find((p: any) => p.type === 'servo');
+    await page.getByTestId('cx-start').click();
+    const seen = new Set<number>();
+    await expect.poll(async () => { const a = (await visuals(page))[sv.id].angle; seen.add(Math.round(a / 10)); return seen.size; }, { timeout: 40_000, intervals: [250] }).toBeGreaterThan(3);
+    const sim = await page.evaluate((id) => (window as any).__elecvocadCircuits.ws.lastView?.parts.get(id)?.angle, sv.id);
+    const vis = (await visuals(page))[sv.id].angle;
+    expect(Math.abs(vis - sim)).toBeLessThan(30); // same frame source, sampled a moment apart
+    await page.getByTestId('cx3d-iso').click();
+    await page.getByTestId('cx-3d').screenshot({ path: resolve(RELEASE, 'B3-3d-servo.png') });
+    await page.getByTestId('cx-start').click();
+    await expect.poll(async () => (await visuals(page))[sv.id].angle).toBe(90);
+  });
+
+  test('todos los ejemplos se ven en 3D sin errores y con una malla por pieza; captura del panorama', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    const ids = ['led', 'series', 'blink', 'traffic', 'button', 'pot', 'servo', 'melody'];
+    for (const id of ids) {
+      const d = await openExample3d(page, id);
+      await expect.poll(async () => (await stats(page)).parts).toBe(d.parts.length);
+      expect((await stats(page)).wires).toBe(d.wires.length);
+      await page.getByTestId('circuit-view-2d').click();
+    }
+    const d = await openExample3d(page, 'button');
+    await page.getByTestId('cx3d-iso').click();
+    await page.getByTestId('cx-3d').screenshot({ path: resolve(RELEASE, 'B3-3d-pulsador.png') });
+    expect(d.parts.length).toBeGreaterThan(2);
+    expect(errors).toEqual([]);
+  });
+});
+
 test('«Nuevo» del editor 3D vuelve a Circuito con el ejemplo Parpadeo listo (C3D-US-06.1/06.2)', async ({ page }) => {
   await openApp(page);
   await page.waitForFunction(() => !!(window as any).__elecvocadCircuits?.ws);
@@ -196,4 +274,71 @@ test('«Nuevo» del editor 3D vuelve a Circuito con el ejemplo Parpadeo listo (C
   await page.getByTestId('cx-start').click();
   await expect(page.getByTestId('cx-sim-state')).toContainText(/Simulando|Simulating/);
   await page.getByTestId('cx-start').click();
+});
+
+test.describe('Generar caja de la EV-1 (C3D-US-05)', () => {
+  const topology = (p: number[]) => {
+    const ids = new Map<string, number>(); const edges = new Map<string, number>(); let vol = 0;
+    const id = (i: number) => { const k = `${Math.round(p[i * 3] * 1e4)},${Math.round(p[i * 3 + 1] * 1e4)},${Math.round(p[i * 3 + 2] * 1e4)}`; let v = ids.get(k); if (v === undefined) { v = ids.size; ids.set(k, v); } return v; };
+    for (let t = 0; t < p.length / 9; t++) {
+      const v = [id(t * 3), id(t * 3 + 1), id(t * 3 + 2)];
+      for (let e = 0; e < 3; e++) { const k = `${v[e]}>${v[(e + 1) % 3]}`; edges.set(k, (edges.get(k) ?? 0) + 1); }
+      const [a, b, c] = [0, 1, 2].map((j) => p.slice(t * 9 + j * 3, t * 9 + j * 3 + 3));
+      vol += (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6;
+    }
+    let bad = 0;
+    for (const [k, c] of edges) { const [a, b] = k.split('>'); if (c !== 1 || edges.get(`${b}>${a}`) !== 1) bad++; }
+    return { bad, vol };
+  };
+  const stlTriangles = (buf: Buffer) => { const n = buf.readUInt32LE(80); const out: number[] = []; for (let i = 0; i < n; i++) for (let j = 0; j < 9; j++) out.push(buf.readFloatLE(84 + i * 50 + 12 + j * 4)); return { n, out }; };
+
+  test('el diálogo se abre desde Cajas / accesorios, la tapa viene sin marcar, los parámetros se reflejan rápido y el STL se descarga con su nombre y es estanco', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await openBlink(page);
+    await page.evaluate(() => { const i = document.querySelector<HTMLInputElement>('[data-testid=project-name]'); if (i) { i.value = 'Mi Caja Ñandú'; i.dispatchEvent(new Event('input', { bubbles: true })); } });
+    await expect(page.getByTestId('part-gencase')).toBeEnabled();
+    await page.getByTestId('part-gencase').click();
+    await expect(page.getByTestId('case-dialog')).toBeVisible();
+    await expect(page.getByTestId('case-canvas')).toBeVisible();
+    await expect(page.getByTestId('case-lid')).not.toBeChecked();
+    const info = page.getByTestId('case-info');
+    await expect(info).toHaveAttribute('data-outer', '73.58x22.00x58.34'.replace('22.00', '22.00'));
+    await expect(info).toHaveAttribute('data-lid', 'false');
+    // parameter change: wall 3 mm → outer 75.58 × 60.34, reflected in ≤ 300 ms
+    const t0 = Date.now();
+    await page.getByTestId('case-wall').fill('3');
+    await expect(info).toHaveAttribute('data-outer', /^75\.58x/);
+    const ms = Number(await info.getAttribute('data-ms'));
+    test.info().annotations.push({ type: 'param-change', description: `${ms} ms generation, ${Date.now() - t0} ms round trip` });
+    expect(ms).toBeLessThanOrEqual(300);
+    await page.getByTestId('case-wall').fill('2');
+    await expect(info).toHaveAttribute('data-outer', /^73\.58x/);
+    await page.getByTestId('case-dialog').screenshot({ path: resolve(RELEASE, 'B4-caja-vista-previa.png') });
+
+    // Export without lid: one file, binary STL, manifold.
+    let dl = page.waitForEvent('download');
+    await page.getByTestId('case-export').click();
+    let file = await dl;
+    expect(file.suggestedFilename()).toBe('elecvocad-mi-caja-nandu-ev1-caja.stl');
+    const buf = readFileSync((await file.path())!);
+    const { n, out } = stlTriangles(buf);
+    expect(buf.length).toBe(84 + n * 50);
+    const t = topology(out);
+    expect(t.bad).toBe(0);
+    expect(t.vol).toBeGreaterThan(5000);
+    expect(buf.subarray(0, 80).toString('latin1').toLowerCase()).not.toContain('arduino');
+
+    // With the lid: two files.
+    await page.getByTestId('case-lid').check();
+    await expect(info).toHaveAttribute('data-lid', 'true');
+    const names: string[] = [];
+    page.on('download', (d) => names.push(d.suggestedFilename()));
+    await page.getByTestId('case-export').click();
+    await expect.poll(() => names.length, { timeout: 5000 }).toBe(2);
+    expect(names.sort()).toEqual(['elecvocad-mi-caja-nandu-ev1-caja.stl', 'elecvocad-mi-caja-nandu-ev1-tapa.stl']);
+    await page.getByTestId('case-close').click();
+    await expect(page.getByTestId('case-dialog')).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
 });

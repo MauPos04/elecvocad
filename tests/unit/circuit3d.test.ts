@@ -231,3 +231,109 @@ describe('circuit3d B2: LED and resistor (C3D-US-03.1 / 03.2)', () => {
     expect(new Box3().setFromObject(r.group).getSize(new Vector3()).x).toBeGreaterThan(4 * 2.54 - 1);
   });
 });
+
+import { Vector3 as V3 } from 'three';
+import { buttonModel, capOffset, isPressed } from '../../src/circuit3d/models/button';
+import { potAngle, potDegrees, potModel } from '../../src/circuit3d/models/pot';
+import { hornAngle, servoAngle, servoModel } from '../../src/circuit3d/models/servo';
+import { battery9vModel, batteryAaModel } from '../../src/circuit3d/models/battery';
+import { diodeModel, ledRgbModel, rgbVisual } from '../../src/circuit3d/models/diode';
+
+describe('circuit3d B3: button, potentiometer, servo, batteries, diode, RGB LED (C3D-US-03.3 to 03.6)', () => {
+  const ctx = () => ({ mats: new MaterialCache(), map: new Map<string, number>() });
+
+  it('button: the cap rests up, sinks while closed (simulation or click) and comes back up', () => {
+    expect(isPressed({ pressed: true }, true)).toBe(true);
+    expect(isPressed({ pressed: true }, false)).toBe(false);
+    expect(capOffset(true)).toBeLessThan(capOffset(false));
+    const m = buttonModel(part('button', 0, 0), ctx());
+    const cap = m.group.getObjectByName('btn-cap')!;
+    const rest = cap.position.y;
+    m.update!({ pressed: true }, true);
+    expect(cap.position.y).toBeCloseTo(rest - 0.9, 5);
+    expect(m.group.userData.pressed).toBe(true);
+    m.update!({ pressed: false }, true);
+    expect(cap.position.y).toBeCloseTo(rest, 5);
+    m.update!({ pressed: true }, true);
+    m.update!(undefined, false);
+    expect(cap.position.y).toBeCloseTo(rest, 5);
+    // 4 legs at the pins of the catalogue
+    expect(m.group.children.filter((c) => (c as Mesh).geometry?.type === 'CylinderGeometry' && c !== cap).length).toBe(4);
+  });
+
+  it('potentiometer: 270° of travel, 0 % = CCW stop, aligned with the 2D indicator', () => {
+    expect(potDegrees(0)).toBe(-135);
+    expect(potDegrees(0.5)).toBe(0);
+    expect(potDegrees(1)).toBe(135);
+    expect(potDegrees(-3)).toBe(-135);
+    expect(potDegrees(7)).toBe(135);
+    const m = potModel(part('pot', 0, 0, 0, { pos: 0.5 }), ctx());
+    const knob = m.group.getObjectByName('pot-knob')!;
+    const mark = m.group.getObjectByName('pot-mark')!;
+    const dir = () => { knob.updateMatrixWorld(true); const a = new V3(0, 0, 0).applyMatrix4(knob.matrixWorld); const b = new V3(0, 0, -1).transformDirection(knob.matrixWorld); void a; return Math.atan2(b.x, -b.z); };
+    expect(dir()).toBeCloseTo(0, 5); // 50 % points to -z (up on the 2D canvas)
+    const p = part('pot', 0, 0, 0, { pos: 0.5 });
+    const m2 = potModel(p, ctx());
+    m2.update!(undefined, true, { live: new Map([[p.id, { pos: 0 }]]) });
+    expect(m2.group.userData.degrees).toBe(-135);
+    expect(m2.group.getObjectByName('pot-knob')!.rotation.y).toBeCloseTo(potAngle(0), 8);
+    // the CCW stop points to the lower-left on screen (travel gap at the bottom) = -x and +z in 3D, like the 2D rotate(-135)
+    const k = m2.group.getObjectByName('pot-knob')!; k.updateMatrixWorld(true);
+    const d = new V3(0, 0, -1).transformDirection(k.matrixWorld);
+    expect(d.x).toBeLessThan(-0.5);
+    expect(d.z).toBeGreaterThan(0.5);
+    m2.update!(undefined, false);
+    expect(m2.group.userData.pos).toBe(0.5);
+    expect(mark).toBeTruthy();
+  });
+
+  it('servo: horn angle matches the simulation 0–180° (90° = -z, 0° = -x, 180° = +x)', () => {
+    expect(servoAngle({ angle: 30 }, true)).toBe(30);
+    expect(servoAngle({ angle: 30 }, false)).toBe(90);
+    const m = servoModel(part('servo', 0, 0), ctx());
+    const horn = m.group.getObjectByName('servo-horn')!;
+    const dirAt = (deg: number) => { m.update!({ angle: deg }, true); horn.updateMatrixWorld(true); return new V3(0, 0, -1).transformDirection(horn.matrixWorld); };
+    const d90 = dirAt(90); expect(d90.z).toBeCloseTo(-1, 5);
+    const d0 = dirAt(0); expect(d0.x).toBeCloseTo(-1, 5);
+    const d180 = dirAt(180); expect(d180.x).toBeCloseTo(1, 5);
+    for (const deg of [0, 25, 90, 133, 180]) { const d = dirAt(deg); expect(m.group.userData.angle).toBe(deg); expect(Math.atan2(d.x, -d.z)).toBeCloseTo(((deg - 90) * Math.PI) / 180, 5); }
+    expect(hornAngle(-20)).toBe(hornAngle(0));
+    expect(hornAngle(500)).toBe(hornAngle(180));
+  });
+
+  it('batteries: 9 V and AA are distinct models, AA shows one cell per count, 9 V has snap terminals', () => {
+    const b9 = battery9vModel(part('battery9v', 0, 0), ctx());
+    expect(b9.group.getObjectByName('bat9-plus')).toBeTruthy();
+    expect(b9.group.getObjectByName('bat9-minus')).toBeTruthy();
+    expect(b9.group.getObjectByName('bataa-tray')).toBeFalsy();
+    for (const n of [1, 2, 3, 4]) {
+      const aa = batteryAaModel(part('battery_aa', 0, 0, 0, { count: n }), ctx());
+      expect(aa.group.children.filter((c) => c.name.startsWith('bataa-cell-')).length).toBe(n);
+      expect(aa.group.getObjectByName('bat9-body')).toBeFalsy();
+    }
+    const s9 = size(b9.group), saa = size(batteryAaModel(part('battery_aa', 0, 0), ctx()).group);
+    expect(Math.abs(s9.y - saa.y)).toBeGreaterThan(5);
+  });
+
+  it('diode has a cathode band; RGB LED takes its colour from the simulated channels and shows damage', () => {
+    const d = diodeModel(part('diode', 0, 0), ctx());
+    expect(d.group.getObjectByName('diode-band')!.position.x).toBeGreaterThan(d.group.getObjectByName('diode-body')!.position.x);
+    expect(rgbVisual(undefined, true).state).toBe('off');
+    expect(rgbVisual({ rgb: [1, 0, 0] }, false).state).toBe('off');
+    expect(rgbVisual({ rgb: [1, 0.5, 0], damaged: true }, true).state).toBe('damaged');
+    const m = ledRgbModel(part('led_rgb', 0, 0), ctx());
+    const mat = (m.group.getObjectByName('rgb-lens') as Mesh).material as MeshStandardMaterial;
+    m.update!({ rgb: [1, 0, 0] }, true);
+    expect(mat.color.toArray().map((v) => Math.round(v * 100) / 100)).toEqual([1, 0, 0]);
+    expect(mat.emissiveIntensity).toBeGreaterThan(2);
+    m.update!({ rgb: [0.5, 0.5, 0] }, true);
+    expect(mat.color.toArray().map((v) => Math.round(v * 100) / 100)).toEqual([1, 1, 0]);
+    m.update!({ rgb: [0, 0, 1] }, true);
+    expect(mat.color.b).toBeCloseTo(1, 5);
+    m.update!({ rgb: [1, 1, 1], damaged: true }, true);
+    expect(mat.color.getHexString()).toBe(new Color(C.damaged).getHexString());
+    expect(mat.emissiveIntensity).toBe(0);
+    m.update!(undefined, false);
+    expect(mat.color.getHexString()).toBe(new Color(C.ledOff).getHexString());
+  });
+});
