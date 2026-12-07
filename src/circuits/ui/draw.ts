@@ -2,7 +2,7 @@
 import { BB_RAILS, BB_ROWS, BB_ROW_Y, bbColumns, bbRailXs, CATALOG, formatSi, formatValue, resistorBands, UNO_H, UNO_W } from '../catalog';
 import { BAND_HEX, C, LED_HEX } from '../colors';
 import type { CPart, PartType } from '../model';
-import type { PartState } from '../sim/circuit';
+import { SCOPE_POINTS, type PartState } from '../sim/circuit';
 import { getLang } from '../../ui/i18n';
 import { s } from './svg';
 
@@ -251,9 +251,144 @@ function uno(_part: CPart, g: SVGGElement): Drawn {
   };
 }
 
+
+function capacitor(part: CPart, g: SVGGElement): Drawn {
+  const f = Number(part.props.farads ?? 10e-6);
+  const electro = f >= 1e-6;
+  g.append(lead(0, 0, 0, -0.6), lead(2, 0, 2, -0.6));
+  if (electro) {
+    g.append(s('rect', { class: 'cx-body', x: -0.45, y: -2.8, width: 2.9, height: 2.3, rx: 0.35, fill: C.capElectrolytic, stroke: C.metalDark, 'stroke-width': 0.05 }));
+    g.append(s('rect', { x: 1.75, y: -2.8, width: 0.55, height: 2.3, fill: C.capStripe, 'pointer-events': 'none' }), label(2.02, -1.45, '−', 0.55, C.capElectrolytic));
+    g.append(label(-0.05, 0.85, '+', 0.6, C.railPos));
+  } else {
+    g.append(s('ellipse', { class: 'cx-body', cx: 1, cy: -1.55, rx: 1.15, ry: 1, fill: C.capCeramic, stroke: C.metalDark, 'stroke-width': 0.05 }));
+  }
+  g.append(label(1, electro ? -3.05 : -2.75, formatValue(f, 'F', getLang()), 0.55, C.boardInk));
+  pinsOf(part, g);
+  return { g, update(st, running) { g.dataset.volts = running && st?.volts !== undefined ? st.volts.toFixed(3) : ''; } };
+}
+
+function inductor(part: CPart, g: SVGGElement): Drawn {
+  g.append(lead(0, 0, 4, 0));
+  g.append(s('rect', { class: 'cx-body', x: 0.7, y: -0.5, width: 2.6, height: 1, rx: 0.25, fill: C.ferrite, stroke: C.metalDark, 'stroke-width': 0.05 }));
+  for (let i = 0; i < 6; i++) g.append(s('ellipse', { cx: 0.95 + i * 0.42, cy: 0, rx: 0.16, ry: 0.52, fill: 'none', stroke: C.copper, 'stroke-width': 0.12, 'pointer-events': 'none' }));
+  g.append(label(2, -0.8, formatValue(Number(part.props.henries ?? 10e-3), 'H', getLang()), 0.55, C.boardInk));
+  pinsOf(part, g);
+  return { g, update() {} };
+}
+
+function bjt(part: CPart, g: SVGGElement): Drawn {
+  for (let i = 0; i < 3; i++) g.append(lead(i, 0, i, -0.45));
+  g.append(s('path', { class: 'cx-body', d: 'M-0.5,-0.45 L-0.5,-1.0 A1.5,0.9 0 0 1 2.5,-1.0 L2.5,-0.45 Z', fill: C.plastic }));
+  g.append(label(1, -0.75, part.type === 'pnp' ? 'PNP' : 'NPN', 0.45, C.plasticLight));
+  ['E', 'B', 'C'].forEach((n, i) => g.append(label(i, 0.85, n, 0.45, C.boardMuted)));
+  const warn = warnBadge(2.4, -1.8);
+  g.append(warn);
+  pinsOf(part, g);
+  return { g, update(st, running) { warn.setAttribute('visibility', running && st?.over ? 'visible' : 'hidden'); g.dataset.current = running && st?.current !== undefined ? st.current.toExponential(3) : ''; } };
+}
+
+function mosfet(part: CPart, g: SVGGElement): Drawn {
+  for (let i = 0; i < 3; i++) g.append(lead(i, 0, i, -0.5));
+  g.append(s('rect', { class: 'cx-body', x: -0.8, y: -4.5, width: 3.6, height: 1.6, rx: 0.1, fill: C.metal, stroke: C.metalDark, 'stroke-width': 0.05 }),
+    s('circle', { cx: 1, cy: -3.75, r: 0.38, fill: C.metalDark, 'pointer-events': 'none' }));
+  g.append(s('rect', { class: 'cx-body', x: -0.8, y: -3, width: 3.6, height: 2.5, rx: 0.1, fill: C.plastic }));
+  g.append(label(1, -1.5, 'N-MOS', 0.5, C.plasticLight));
+  ['G', 'D', 'S'].forEach((n, i) => g.append(label(i, 0.85, n, 0.45, C.boardMuted)));
+  const warn = warnBadge(2.6, -4.7);
+  g.append(warn);
+  pinsOf(part, g);
+  return { g, update(st, running) { warn.setAttribute('visibility', running && st?.over ? 'visible' : 'hidden'); g.dataset.current = running && st?.current !== undefined ? st.current.toExponential(3) : ''; } };
+}
+
+const WAVE_ICON: Record<string, string> = {
+  sine: 'M0,0 C0.5,-1.3 1,-1.3 1.5,0 S2.5,1.3 3,0',
+  square: 'M0,0.6 L0,-0.6 L1.5,-0.6 L1.5,0.6 L3,0.6 L3,-0.6',
+  triangle: 'M0,0.6 L0.75,-0.6 L1.5,0.6 L2.25,-0.6 L3,0.6',
+};
+function funcgen(part: CPart, g: SVGGElement): Drawn {
+  g.append(s('rect', { class: 'cx-body', x: -1, y: -7.4, width: 10, height: 7, rx: 0.5, fill: C.instrumentBody }));
+  g.append(s('rect', { x: -0.4, y: -6.8, width: 8.8, height: 3, rx: 0.2, fill: C.instrumentDisplay, 'pointer-events': 'none' }));
+  const icon = s('path', { d: '', transform: 'translate(0.2,-5.3)', fill: 'none', stroke: C.instrumentInk, 'stroke-width': 0.14, 'pointer-events': 'none' });
+  const mono = { 'font-family': '"IBM Plex Mono", ui-monospace, monospace', 'pointer-events': 'none', fill: C.instrumentInk };
+  const fText = s('text', { x: 8.1, y: -5.5, 'font-size': 0.95, 'text-anchor': 'end', ...mono, class: 'cx-gen-f' }, '');
+  const aText = s('text', { x: 8.1, y: -4.2, 'font-size': 0.7, 'text-anchor': 'end', ...mono }, '');
+  g.append(icon, fText, aText);
+  g.append(label(4, -2.6, '∿ GEN', 0.6, C.plasticLight));
+  g.append(lead(0, 0, 0, -0.4), lead(3, 0, 3, -0.4), label(0, -1.1, 'COM', 0.5, C.plasticLight), label(3, -1.1, '+', 0.6, C.railPos));
+  pinsOf(part, g);
+  const show = (wave: string, f: number, amp: number, off: number) => {
+    const lang = getLang();
+    icon.setAttribute('d', WAVE_ICON[wave] ?? WAVE_ICON.sine);
+    fText.textContent = formatValue(f, 'Hz', lang);
+    aText.textContent = `±${formatValue(amp, 'V', lang)}${off ? ` ${off > 0 ? '+' : '−'}${formatValue(Math.abs(off), 'V', lang)}` : ''}`;
+    g.dataset.wave = wave; g.dataset.freq = String(f);
+  };
+  const pr = part.props;
+  show(String(pr.wave ?? 'sine'), Number(pr.freq ?? 1000), Number(pr.amp ?? 2), Number(pr.offset ?? 0));
+  return { g, update(st) { if (st?.gen) show(st.gen.wave, st.gen.freq, st.gen.amp, st.gen.offset); else show(String(pr.wave ?? 'sine'), Number(pr.freq ?? 1000), Number(pr.amp ?? 2), Number(pr.offset ?? 0)); } };
+}
+
+/** Oscilloscope: 10 × 8 divisions of 1.2 grid units; two traces; labels with V/div and time/div. */
+export const SCOPE_DIV = 1.2;
+const SCR_X = 0, SCR_Y = -12.2, SCR_W = 10 * SCOPE_DIV, SCR_H = 8 * SCOPE_DIV, SCR_MID = SCR_Y + SCR_H / 2;
+function scope(part: CPart, g: SVGGElement): Drawn {
+  g.append(s('rect', { class: 'cx-body', x: -1.4, y: -12.8, width: 17.8, height: 12.4, rx: 0.5, fill: C.instrumentBody }));
+  g.append(s('rect', { x: SCR_X, y: SCR_Y, width: SCR_W, height: SCR_H, fill: C.scopeScreen, 'pointer-events': 'none' }));
+  const grid = s('g', { 'pointer-events': 'none', stroke: C.scopeGrid, 'stroke-width': 0.035 });
+  for (let i = 1; i < 10; i++) grid.append(s('line', { x1: SCR_X + i * SCOPE_DIV, y1: SCR_Y, x2: SCR_X + i * SCOPE_DIV, y2: SCR_Y + SCR_H, 'stroke-width': i === 5 ? 0.07 : 0.035 }));
+  for (let i = 1; i < 8; i++) grid.append(s('line', { x1: SCR_X, y1: SCR_Y + i * SCOPE_DIV, x2: SCR_X + SCR_W, y2: SCR_Y + i * SCOPE_DIV, 'stroke-width': i === 4 ? 0.07 : 0.035 }));
+  g.append(grid);
+  const tr = (c: string, cls: string) => s('polyline', { class: cls, points: '', fill: 'none', stroke: c, 'stroke-width': 0.1, 'stroke-linejoin': 'round', 'pointer-events': 'none' });
+  const t1 = tr(C.scopeTrace1, 'cx-trace1'), t2 = tr(C.scopeTrace2, 'cx-trace2');
+  g.append(t1, t2);
+  const mono = (y: number, fill: string, size = 0.6) => s('text', { x: 12.6, y, 'font-size': size, fill, 'font-family': '"IBM Plex Mono", ui-monospace, monospace', 'pointer-events': 'none' }, '');
+  const l1 = mono(-11.3, C.scopeTrace1), l2 = mono(-10.2, C.scopeTrace2), lt = mono(-8.6, C.plasticLight), lg = mono(-7.5, C.plasticLight, 0.5);
+  g.append(l1, l2, lt, lg);
+  const idle = label(SCR_X + SCR_W / 2, SCR_MID + 0.2, '', 0.6, C.scopeGrid);
+  idle.setAttribute('stroke', 'none');
+  g.append(idle);
+  g.append(lead(0, 0, 0, -0.4), lead(4, 0, 4, -0.4), lead(8, 0, 8, -0.4));
+  g.append(label(0, -1.1, 'CH1', 0.5, C.scopeTrace1), label(4, -1.1, 'CH2', 0.5, C.scopeTrace2), label(8, -1.1, 'GND', 0.5, C.plasticLight));
+  pinsOf(part, g);
+  const lang = () => getLang();
+  const perDiv = (v: number, u: string) => `${formatValue(v, u, lang())}/div`;
+  const pts = (a: Float32Array, n: number, vdiv: number) => {
+    const out: string[] = [];
+    for (let i = 0; i < n; i++) {
+      const y = Math.max(SCR_Y, Math.min(SCR_Y + SCR_H, SCR_MID - (a[i] / vdiv) * SCOPE_DIV));
+      out.push(`${(SCR_X + (i * SCR_W) / SCOPE_POINTS).toFixed(3)},${y.toFixed(3)}`);
+    }
+    return out.join(' ');
+  };
+  const stopped = () => {
+    t1.setAttribute('points', ''); t2.setAttribute('points', '');
+    l1.textContent = 'CH1'; l2.textContent = 'CH2';
+    lt.textContent = perDiv(Number(part.props.tdiv ?? 1e-3), 's'); lg.textContent = '';
+    idle.textContent = '';
+    g.dataset.n = '0';
+  };
+  stopped();
+  return {
+    g, update(st, running) {
+      const v = st?.scope;
+      if (!running || !v) { stopped(); return; }
+      t1.setAttribute('points', v.ch[0] ? pts(v.ch[0], v.n, v.vdiv[0]) : '');
+      t2.setAttribute('points', v.ch[1] ? pts(v.ch[1], v.n, v.vdiv[1]) : '');
+      l1.textContent = v.ch[0] ? `CH1 ${perDiv(v.vdiv[0], 'V')}` : 'CH1 —';
+      l2.textContent = v.ch[1] ? `CH2 ${perDiv(v.vdiv[1], 'V')}` : 'CH2 —';
+      lt.textContent = perDiv(v.tdiv, 's');
+      lg.textContent = v.triggered ? 'TRIG ↑' : 'AUTO';
+      g.dataset.n = String(v.n); g.dataset.triggered = String(v.triggered);
+      g.dataset.vdiv1 = v.ch[0] ? String(v.vdiv[0]) : ''; g.dataset.vdiv2 = v.ch[1] ? String(v.vdiv[1]) : ''; g.dataset.tdiv = String(v.tdiv);
+    },
+  };
+}
+
 const DRAW: Record<PartType, (p: CPart, g: SVGGElement) => Drawn> = {
   breadboard_full: breadboard, breadboard_half: breadboard, resistor, led, led_rgb: ledRgb, diode, battery9v: battery, battery_aa: battery, coin3v: battery,
   button, switch_slide: slide, pot, ldr, tmp36, piezo, servo, motor, multimeter, ev1: uno,
+  capacitor, inductor, npn: bjt, pnp: bjt, nmos: mosfet, funcgen, scope,
 };
 
 export function drawPart(part: CPart): Drawn & { setPos?: (p: number) => void } {

@@ -42,7 +42,14 @@ const es = {
   e_returnVoid: '«{0}» es void y no puede devolver un valor', e_badType: 'Tipo no válido para «{0}»', e_badArray: 'Tamaño de array no válido en «{0}»', e_tooManyInit: 'Demasiados valores iniciales en «{0}»',
   e_tooLong: 'Bucle demasiado largo dentro de una función usada en una expresión', e_hexError: 'Archivo .hex no válido: {0}', e_extraBoard: 'Solo se simula una placa por circuito en esta versión',
   ex_led: 'LED con pila', ex_series: 'Serie y paralelo', ex_blink: 'LED parpadeante', ex_traffic: 'Semáforo', ex_button: 'Pulsador', ex_pot: 'Potenciómetro → LED', ex_servo: 'Servo', ex_melody: 'Melodía',
-  disclaimer: 'Simulación educativa simplificada (DC + digital): no certifica el comportamiento del hardware real.',
+  grp_semis: 'Semiconductores', capacitance: 'Capacidad', inductance: 'Inductancia', beta: 'Ganancia β (hFE)', vth: 'Tensión umbral Vth (V)', invalidValue: 'Valor no válido o fuera de rango ({0})',
+  wave: 'Forma de onda', wave_sine: 'Seno', wave_square: 'Cuadrada', wave_triangle: 'Triangular', freq: 'Frecuencia', amp: 'Amplitud de pico (V)', offset: 'Desplazamiento de continua (V)',
+  tdiv: 'Base de tiempo (por división)', scopeHelp: 'Escala vertical automática por canal (1-2-5, 0 V en la línea central). Disparo automático en el flanco de subida de CH1.', scopeIdle: 'Inicia la simulación para ver las señales',
+  simStep: 'Paso de simulación', analogMode: 'Simulación en el tiempo', semisHelp: 'Modelo simplificado: Ebers–Moll con β fija para los bipolares y ley cuadrática para el MOSFET; sin capacidades internas ni efectos térmicos.',
+  a_capReverse: 'Capacitor electrolítico al revés ({0} entre + y −). Gíralo: el terminal + va hacia la tensión más alta.',
+  a_overCurrent: 'Corriente excesiva: {0}. Pon una resistencia en serie con la base o la puerta, o reduce la carga.',
+  ex_rc: 'Carga de un capacitor (RC)', ex_transistor: 'Transistor como interruptor', ex_filter: 'Filtro RC con señal alterna', ex_rlc: 'Oscilación RLC',
+  disclaimer: 'Simulación educativa simplificada (continua, en el tiempo y digital): no certifica el comportamiento del hardware real.',
 };
 type Dict = typeof es;
 const en: Dict = {
@@ -86,7 +93,14 @@ const en: Dict = {
   e_returnVoid: '"{0}" is void and cannot return a value', e_badType: 'Invalid type for "{0}"', e_badArray: 'Invalid array size in "{0}"', e_tooManyInit: 'Too many initial values in "{0}"',
   e_tooLong: 'Loop too long inside a function used in an expression', e_hexError: 'Invalid .hex file: {0}', e_extraBoard: 'Only one board per circuit is simulated in this version',
   ex_led: 'LED and battery', ex_series: 'Series and parallel', ex_blink: 'Blinking LED', ex_traffic: 'Traffic light', ex_button: 'Push button', ex_pot: 'Potentiometer → LED', ex_servo: 'Servo', ex_melody: 'Melody',
-  disclaimer: 'Simplified educational simulation (DC + digital): it does not certify real hardware behaviour.',
+  grp_semis: 'Semiconductors', capacitance: 'Capacitance', inductance: 'Inductance', beta: 'Gain β (hFE)', vth: 'Threshold voltage Vth (V)', invalidValue: 'Invalid or out-of-range value ({0})',
+  wave: 'Waveform', wave_sine: 'Sine', wave_square: 'Square', wave_triangle: 'Triangle', freq: 'Frequency', amp: 'Peak amplitude (V)', offset: 'DC offset (V)',
+  tdiv: 'Time base (per division)', scopeHelp: 'Automatic vertical scale per channel (1-2-5, 0 V on the centre line). Automatic trigger on a CH1 rising edge.', scopeIdle: 'Start the simulation to see the signals',
+  simStep: 'Simulation step', analogMode: 'Time-domain simulation', semisHelp: 'Simplified model: Ebers–Moll with a fixed β for the bipolar transistors and the square law for the MOSFET; no internal capacitances or thermal effects.',
+  a_capReverse: 'Electrolytic capacitor reversed ({0} between + and −). Turn it around: the + terminal goes to the higher voltage.',
+  a_overCurrent: 'Excessive current: {0}. Put a resistor in series with the base or gate, or reduce the load.',
+  ex_rc: 'Capacitor charging (RC)', ex_transistor: 'Transistor as a switch', ex_filter: 'RC filter with an AC signal', ex_rlc: 'RLC ringing',
+  disclaimer: 'Simplified educational simulation (DC, time domain and digital): it does not certify real hardware behaviour.',
 };
 
 export type CKey = keyof Dict;
@@ -102,10 +116,12 @@ export function errText(key: string, args: string[]): string {
 const PART_NAMES: Record<'es' | 'en', Record<string, string>> = {
   es: { breadboard_full: 'Protoboard 830', breadboard_half: 'Protoboard 400', resistor: 'Resistencia', led: 'LED', led_rgb: 'LED RGB', diode: 'Diodo', battery9v: 'Pila 9 V', battery_aa: 'Portapilas AA',
     coin3v: 'Pila de botón 3 V', button: 'Pulsador', switch_slide: 'Interruptor deslizante', pot: 'Potenciómetro', ldr: 'Fotorresistencia (LDR)', tmp36: 'Sensor de temperatura', piezo: 'Zumbador piezo',
-    servo: 'Servo 180°', motor: 'Motor DC', multimeter: 'Multímetro', ev1: 'Placa EV-1 (ATmega328P)' },
+    servo: 'Servo 180°', motor: 'Motor DC', multimeter: 'Multímetro', ev1: 'Placa EV-1 (ATmega328P)',
+    capacitor: 'Capacitor', inductor: 'Bobina (inductor)', npn: 'Transistor NPN', pnp: 'Transistor PNP', nmos: 'MOSFET canal N', funcgen: 'Generador de señales', scope: 'Osciloscopio' },
   en: { breadboard_full: 'Breadboard 830', breadboard_half: 'Breadboard 400', resistor: 'Resistor', led: 'LED', led_rgb: 'RGB LED', diode: 'Diode', battery9v: '9 V battery', battery_aa: 'AA holder',
     coin3v: '3 V coin cell', button: 'Push button', switch_slide: 'Slide switch', pot: 'Potentiometer', ldr: 'Photoresistor (LDR)', tmp36: 'Temperature sensor', piezo: 'Piezo buzzer',
-    servo: 'Servo 180°', motor: 'DC motor', multimeter: 'Multimeter', ev1: 'EV-1 board (ATmega328P)' },
+    servo: 'Servo 180°', motor: 'DC motor', multimeter: 'Multimeter', ev1: 'EV-1 board (ATmega328P)',
+    capacitor: 'Capacitor', inductor: 'Inductor', npn: 'NPN transistor', pnp: 'PNP transistor', nmos: 'N-channel MOSFET', funcgen: 'Signal generator', scope: 'Oscilloscope' },
 };
 export const partName = (type: string) => PART_NAMES[getLang()][type] ?? type;
 const LED_NAMES: Record<'es' | 'en', Record<string, string>> = {

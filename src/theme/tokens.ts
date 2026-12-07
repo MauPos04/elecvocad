@@ -115,6 +115,10 @@ export interface ThemeParts {
   ldrBody: CssColor; ldrTrace: CssColor; tmpBody: CssColor;
   glow: CssColor; damaged: CssColor;
   instrumentBody: CssColor; instrumentDisplay: CssColor; instrumentInk: CssColor;
+  /** Ceramic and electrolytic capacitor bodies, the electrolytic polarity stripe, inductor ferrite. */
+  capCeramic: CssColor; capElectrolytic: CssColor; capStripe: CssColor; ferrite: CssColor;
+  /** Oscilloscope screen, graticule and the two channel traces (Okabe–Ito yellow and sky blue). */
+  scopeScreen: CssColor; scopeGrid: CssColor; scopeTrace1: CssColor; scopeTrace2: CssColor;
   /** Cable colour 9 («Gris»; the nine Okabe–Ito wires live in `circuits.wires`). */
   wireGrey: CssColor;
   /** LED lens colour when off / lit, by LED colour. */

@@ -95,7 +95,7 @@ const defs: PartDef[] = [
   { type: 'npn', category: 'basic', body: [-0.6, -1.9, 2.6, -0.2], pins: [p('e', 0, 0, 'E'), p('b', 1, 0, 'B'), p('c', 2, 0, 'C')], defaults: { beta: 100 }, tags: 'transistor npn bjt bipolar interruptor switch' },
   { type: 'pnp', category: 'basic', body: [-0.6, -1.9, 2.6, -0.2], pins: [p('e', 0, 0, 'E'), p('b', 1, 0, 'B'), p('c', 2, 0, 'C')], defaults: { beta: 100 }, tags: 'transistor pnp bjt bipolar interruptor switch' },
   { type: 'nmos', category: 'basic', body: [-0.9, -4.6, 2.9, -0.2], pins: [p('g', 0, 0, 'G'), p('d', 1, 0, 'D'), p('s', 2, 0, 'S')], defaults: { vth: 2 }, tags: 'mosfet transistor canal n nmos potencia interruptor switch' },
-  { type: 'funcgen', category: 'instrument', body: [-1, -7.4, 9, -0.4], pins: [p('pos', 0, 0, '+'), p('neg', 3, 0, 'COM')], defaults: { wave: 'sine', freq: 1000, amp: 2, offset: 0 }, tags: 'generador funciones señales signal generator seno cuadrada triangular onda' },
+  { type: 'funcgen', category: 'instrument', body: [-1, -7.4, 9, -0.4], pins: [p('neg', 0, 0, 'COM'), p('pos', 3, 0, '+')], defaults: { wave: 'sine', freq: 1000, amp: 2, offset: 0 }, tags: 'generador funciones señales signal generator seno cuadrada triangular onda' },
   { type: 'scope', category: 'instrument', body: [-1.4, -12.8, 16.4, -0.4], pins: [p('ch1', 0, 0, 'CH1'), p('ch2', 4, 0, 'CH2'), p('gnd', 8, 0, 'GND')], defaults: { tdiv: 1e-3 }, tags: 'osciloscopio oscilloscope scope forma onda canal' },
   {
     type: 'ev1', category: 'board', body: [0, 0, UNO_W, UNO_H],
@@ -147,12 +147,28 @@ export function parseOhms(text: string, unit: 'Ω' | 'kΩ' | 'MΩ' = 'Ω'): numb
   return v >= 1 && v <= 10e6 ? v : null;
 }
 
+/**
+ * Parse a quantity with an optional SI prefix (p, n, u/µ, m, k, M — case-sensitive: m = milli, M = mega) and unit:
+ * "10u", "4,7 µF", "100 nF", "10 mH", "1 kHz". `defPrefix` applies when the text has no prefix. Returns null if invalid
+ * or outside [min, max].
+ */
+export function parseQty(text: string, unit: string, min: number, max: number, defPrefix = ''): number | null {
+  const esc = unit.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const m = text.trim().replace(',', '.').match(new RegExp(`^([+-]?(?:\\d+(?:\\.\\d+)?|\\.\\d+))\\s*([pnuµmkM]?)\\s*(?:${esc}|${esc.toLowerCase()})?$`));
+  if (!m) return null;
+  const mult: Record<string, number> = { p: 1e-12, n: 1e-9, u: 1e-6, µ: 1e-6, m: 1e-3, '': 1, k: 1e3, M: 1e6 };
+  const pre = m[2] || defPrefix;
+  const v = Number(m[1]) * (mult[pre] ?? 1);
+  const r = Number(v.toPrecision(6));
+  return r >= min && r <= max ? r : null;
+}
+
 /** Format a value with SI prefix and 3 significant digits ("13,5 mA"). */
 export function formatSi(v: number, unit: string, lang: 'es' | 'en' = 'es'): string {
   if (!Number.isFinite(v)) return '—';
   const a = Math.abs(v);
-  const pref: [number, string][] = [[1e6, 'M'], [1e3, 'k'], [1, ''], [1e-3, 'm'], [1e-6, 'µ'], [1e-9, 'n']];
-  let [div, sym] = pref.find(([d]) => a >= d * 0.9995) ?? [1e-9, 'n'];
+  const pref: [number, string][] = [[1e6, 'M'], [1e3, 'k'], [1, ''], [1e-3, 'm'], [1e-6, 'µ'], [1e-9, 'n'], [1e-12, 'p']];
+  let [div, sym] = pref.find(([d]) => a >= d * 0.9995) ?? [1e-12, 'p'];
   if (a === 0) { div = 1; sym = ''; }
   const x = v / div;
   const ax = Math.abs(x);

@@ -34,6 +34,8 @@ function build(t: Theme) {
     batteryBody: p.batteryBody, batteryLabel: p.batteryLabel, batteryAa: p.batteryAa, servoBody: p.servoBody, servoArm: p.servoArm,
     motorBody: p.motorBody, piezoBody: p.piezoBody, ldrBody: p.ldrBody, ldrTrace: p.ldrTrace, tmpBody: p.tmpBody,
     glow: p.glow, damaged: p.damaged,
+    capCeramic: p.capCeramic, capElectrolytic: p.capElectrolytic, capStripe: p.capStripe, ferrite: p.ferrite,
+    scopeScreen: p.scopeScreen, scopeGrid: p.scopeGrid, scopeTrace1: p.scopeTrace1, scopeTrace2: p.scopeTrace2,
   };
 }
 

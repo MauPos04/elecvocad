@@ -151,3 +151,23 @@ describe('time-domain simulation in the engine (F2-US-26, F2-US-13)', () => {
     expect(e.timeUs).toBeGreaterThan(0);
   });
 });
+
+import { formatValue, parseQty } from '../../src/circuits/catalog';
+describe('value entry for the new parts', () => {
+  it('parseQty reads SI prefixes and units, and rejects out-of-range values', () => {
+    expect(parseQty('10u', 'F', 1e-12, 1)).toBe(10e-6);
+    expect(parseQty('4,7 µF', 'F', 1e-12, 1)).toBe(4.7e-6);
+    expect(parseQty('100nF', 'F', 1e-12, 1)).toBe(100e-9);
+    expect(parseQty('22 p', 'F', 1e-12, 1)).toBe(22e-12);
+    expect(parseQty('10 mH', 'H', 1e-9, 10)).toBe(10e-3);
+    expect(parseQty('1 kHz', 'Hz', 0.01, 1e6)).toBe(1000);
+    expect(parseQty('1.5 khz', 'Hz', 0.01, 1e6)).toBe(1500);
+    expect(parseQty('47', 'F', 1e-12, 1, 'µ')).toBe(47e-6);
+    expect(parseQty('-2', 'V', -20, 20)).toBe(-2);
+    expect(parseQty('2 F', 'F', 1e-12, 1)).toBeNull();
+    expect(parseQty('abc', 'F', 1e-12, 1)).toBeNull();
+    expect(formatValue(100e-9, 'F', 'en')).toBe('100 nF');
+    expect(formatValue(22e-12, 'F')).toBe('22 pF');
+    expect(formatValue(4.7e-6, 'F')).toBe('4,7 µF');
+  });
+});

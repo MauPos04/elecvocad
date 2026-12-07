@@ -43,6 +43,8 @@ export interface PartState {
   angle?: number; speed?: number; freq?: number; pressed?: boolean; volts?: number; tx?: boolean;
   /** Oscilloscope screen (only while the time-domain simulation runs). */
   scope?: ScopeView;
+  /** Signal generator settings in effect (they can change during the simulation). */
+  gen?: { wave: Wave; freq: number; amp: number; offset: number };
 }
 
 /** What an oscilloscope shows: up to SCOPE_POINTS samples spread over 10 horizontal divisions. */
@@ -377,6 +379,7 @@ export function deriveResult(doc: CircuitDoc, inputs: CircuitInputs, b: BuiltCir
       case 'funcgen': {
         const s = st(p.id);
         s.freq = num(prop(p, live, 'freq'), 1000);
+        s.gen = { wave: String(prop(p, live, 'wave') ?? 'sine') as Wave, freq: s.freq, amp: num(prop(p, live, 'amp'), 2), offset: num(prop(p, live, 'offset'), 0) };
         s.current = curOf(p.id, 'src');
         break;
       }
