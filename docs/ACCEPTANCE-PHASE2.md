@@ -1,11 +1,11 @@
 # Fase 2 (Circuitos): criterios de aceptación → pruebas
 
-> Mapa de los **104 criterios** de la spec de circuitos cerrada (25 historias; resumen vivo en `specs/002-circuits/spec.md`) a su estado en la **1.0**, más los criterios añadidos en la 1.1 (F2-US-26, simulación en el tiempo: `specs/004-transient-analysis/spec.md`). Fecha: 2026-12-07 (hora de Bogotá). Los ⏭ y los 2 ❌ de prioridad S están detallados en `ROADMAP.md` (1.1).
+> Mapa de los **104 criterios** de la spec de circuitos cerrada (25 historias; resumen vivo en `specs/002-circuits/spec.md`) a su estado en la **1.0**, más los criterios añadidos en la 1.1 (F2-US-26 y F2-US-27, simulación en el tiempo y variantes: `specs/004-transient-analysis/spec.md`) y en la 1.2 (F2-US-20.3 y F2-US-28, esquema y circuitos integrados: `specs/005-schematic-and-ics/spec.md`). Fecha: 2026-12-07 (hora de Bogotá). Los ⏭ y los 2 ❌ de prioridad S están detallados en `ROADMAP.md` (1.1).
 
-**Resumen (115 criterios en 1.1.0):** ✅ cubierto por prueba automática: **76** · 🟡 implementado, verificación manual o parcial: **35** · ⏭ 1.1 (no bloquea la 1.0): **2** · ❌ pendiente (ambos de prioridad S): **2**.
+**Resumen (122 criterios en 1.2.0):** ✅ cubierto por prueba automática: **83** · 🟡 implementado, verificación manual o parcial: **36** · ⏭ pendiente (no bloquea): **1** · ❌ pendiente (ambos de prioridad S): **2**.
 
 ## Leyenda de pruebas
-- **U-trans** `tests/unit/transient.test.ts` · **U-teng** `tests/unit/transient-engine.test.ts` · **U-3d** `tests/unit/circuit3d.test.ts` · **U-var** `tests/unit/variants.test.ts` · **E-analog** `e2e/analog.spec.ts` (1.1.0).
+- **U-trans** `tests/unit/transient.test.ts` · **U-teng** `tests/unit/transient-engine.test.ts` · **U-3d** `tests/unit/circuit3d.test.ts` · **U-var** `tests/unit/variants.test.ts` · **E-analog** `e2e/analog.spec.ts` (1.1.0) · **U-ics** `tests/unit/ics.test.ts` · **U-opamp** `tests/unit/opamp.test.ts` · **E-ics** `e2e/ics.spec.ts` (1.2.0).
 - **U-solver** `tests/unit/circuit-solver.test.ts` · **U-interp** `tests/unit/arduino-interp.test.ts` · **U-engine** `tests/unit/circuit-engine.test.ts` · **U-examples** `tests/unit/circuit-examples.test.ts`.
 - **E-…** `e2e/circuits.spec.ts`: E-led «LED + resistencia + pila 9 V construido a mano…», E-danado «sin resistencia el LED se daña…», E-blink «Blink… 0,5 Hz», E-pulsador, E-pot «potenciómetro… monitor serie», E-error «error de compilación…», E-guardar «guardar y reabrir…», E-instr «servo, LDR/TMP36 y multímetro», E-bloques «programa de bloques por defecto…», E-marca «F2-US-25…», E-rend «F2-US-23.2 / 15.4…».
 - **check:brand** `scripts/check-brand-ui.mjs` (parte de `npm run check`).
@@ -100,7 +100,7 @@
 | F2-US-19.4 | 🟡 | Archivo corrupto o circuito inválido → `ProjectFormatError`, el proyecto actual se conserva | manual |
 | F2-US-20.1 | 🟡 | Exportar `.ino` con el código actual | manual |
 | F2-US-20.2 | ✅ | Lista agrupada por tipo y valor, sin cables ni instrumentos; CSV Nombre, Cantidad, Componente, Valor | E-marca |
-| F2-US-20.3 | ⏭ | Esquemático: 1.1 | — |
+| F2-US-20.3 | ✅ | Vista «Esquema» generada desde la lista de conexiones (1.2.0): un símbolo por pieza (sin protoboards), masa y alimentación con símbolos, demás redes unidas; se actualiza con el circuito; exportar SVG | E-ics «F2-US-28.2 + F2-US-20.3» |
 | F2-US-21.1 | ✅ | 8 ejemplos propios (6 con placa, 2 sin código) simulan sin alertas | U-examples «own examples» |
 | F2-US-21.2 | ✅ | Insertar ejemplo = piezas editables; Ctrl+Z lo quita entero | E-guardar |
 | F2-US-21.3 | 🟡 | Ejemplos, textos y disposiciones propios (revisión de QA independiente) | revisión |
@@ -128,10 +128,17 @@
 | F2-US-27.2 | ✅ | Capacitor por encima de su tensión nominal: aviso | U-var «capacitor over its voltage rating» |
 | F2-US-27.3 | ✅ | Límites por encapsulado: 1 A avisa en TO-92 y no en TO-220; MOSFET TO-92 conduce menos | U-var «package limits», «small-signal MOSFET» |
 | F2-US-27.4 | ✅ | Potencia, tensión, encapsulado y orden de patas desde el inspector: tamaño 2D/3D, patas movidas, guardado; proyectos anteriores sin cambios | U-var, E-analog «F2-US-27» |
+| F2-US-28.1 | ✅ | Puertas AND, OR, NAND, NOR, XOR (×4) y NOT (×6) en DIP-14: tabla de verdad completa; sin alimentación no fuerzan la salida; una cadena de 6 inversores se asienta en el mismo instante | U-ics «F2-US-28.1», E-ics «F2-US-28.1» |
+| F2-US-28.2 | ✅ | 555 astable (1 kΩ, 10 kΩ, 1 µF): frecuencia 1,44/((R1 + 2R2)C) y ciclo de trabajo dentro del 5 %; RESET a masa lo detiene | U-ics «F2-US-28.2», E-ics «555» |
+| F2-US-28.3 | ✅ | Amplificador operacional: inversor −10 y seguidor dentro del 1 %, recorte 0,1 V dentro de las alimentaciones, comparador, sin alimentación no fuerza la salida; ejemplo no inversor con ganancia 2 | U-opamp, U-ics «op-amp amplifier», E-ics «F2-US-28.6 + F2-US-28.3» |
+| F2-US-28.4 | ✅ | Registro 595: `shiftOut(MSBFIRST, 0b10110001)` + pulso de latch da el patrón en QA…QH y QH' lleva el bit alto; `LSBFIRST` y `shiftIn` | U-ics «F2-US-28.4», E-ics «F2-US-28.4» |
+| F2-US-28.5 | ✅ | Display de 7 segmentos: cátodo común enciende los segmentos con el ánodo en alto; ánodo común los que están en bajo; contador 0 → 1 en 2D y 3D | U-ics «F2-US-28.5», E-ics «F2-US-28.5» |
+| F2-US-28.6 | ✅ | Relé: el contacto cierra tras subir la corriente de la bobina (L/R) y vuelve a reposo al cortarla; bobina directa a un pin → aviso de sobrecorriente del pin | U-ics «F2-US-28.6», E-ics «relay» |
+| F2-US-28.7 | 🟡 | Tiempo real de los ejemplos 1.2.0: ×0,95–1,00; peor fotograma 19 ms en el registro 595 con `shiftOut` (ráfaga de 24 flancos) | medición manual (`npm test` con script de medición; valores en STATUS) |
 | F2-US-26.7 | 🟡 | Tiempo real: un fotograma nunca excede mucho su presupuesto (automático); circuito típico (Blink + NPN + PWM + capacitor + osciloscopio) medido a ×1,0 con 4,3 ms de media por fotograma (manual) | U-teng «F2-US-23.2», medición manual |
 
 ## Cómo ejecutar
 ```bash
 npm run check                                  # tipos, unitarias, licencias, cumplimiento y marca
-E2E_PORT=5189 SCREENSHOT_DIR_CIRCUITS=../screenshots-qa-circuits npx playwright test e2e/circuits.spec.ts
+E2E_PORT=5189 SCREENSHOT_DIR_CIRCUITS=../screenshots-qa-circuits npx playwright test e2e/circuits.spec.ts e2e/analog.spec.ts e2e/ics.spec.ts
 ```

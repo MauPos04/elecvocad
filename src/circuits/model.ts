@@ -9,7 +9,8 @@ export type PartType =
   | 'battery9v' | 'battery_aa' | 'coin3v'
   | 'button' | 'switch_slide' | 'pot' | 'ldr' | 'tmp36'
   | 'piezo' | 'servo' | 'motor' | 'multimeter' | 'ev1'
-  | 'capacitor' | 'inductor' | 'npn' | 'pnp' | 'nmos' | 'funcgen' | 'scope';
+  | 'capacitor' | 'inductor' | 'npn' | 'pnp' | 'nmos' | 'funcgen' | 'scope'
+  | 'gate_and' | 'gate_or' | 'gate_nand' | 'gate_nor' | 'gate_xor' | 'gate_not' | 'timer555' | 'opamp' | 'shift595' | 'seg7' | 'relay';
 
 export interface CPart { id: string; type: PartType; x: number; y: number; rot: Rot; props: Record<string, PropValue> }
 export interface CWire { id: string; a: Pt; b: Pt; bends: Pt[]; color: number }

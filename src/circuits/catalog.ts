@@ -6,7 +6,7 @@ import { capCan, capVolts, pinoutOf, pkgOf, resSize } from './variants';
 export interface PinDef { id: string; name: string; at: Pt }
 export interface PartDef {
   type: PartType;
-  category: 'basic' | 'power' | 'input' | 'output' | 'board' | 'instrument' | 'breadboard';
+  category: 'basic' | 'power' | 'input' | 'output' | 'board' | 'instrument' | 'breadboard' | 'ic';
   /** Body rectangle in local coordinates: [x0, y0, x1, y1]. */
   body: [number, number, number, number];
   pins: PinDef[];
@@ -15,6 +15,23 @@ export interface PartDef {
 }
 
 const p = (id: string, x: number, y: number, name = id): PinDef => ({ id, name, at: [x, y] });
+/**
+ * Dual in-line package seen from above with the notch on the left: pins 1 … n/2 on the bottom row (y = 0) from
+ * left to right, pins n/2 + 1 … n on the top row (y = −2) from right to left. Rows are 2 grid steps apart so the chip
+ * straddles the centre gap of the simulator's breadboard. `names` lists pin names in pin-number order.
+ */
+const dip = (names: string[]): PinDef[] => {
+  const h = names.length / 2;
+  return names.map((n, i) => p(n.toLowerCase().replace(/[^a-z0-9]/g, '') || `p${i + 1}`, i < h ? i : names.length - 1 - i, i < h ? 0 : -2, n));
+};
+const dipBody = (n: number): [number, number, number, number] => [-0.55, -1.75, n / 2 - 0.45, -0.25];
+const QUAD = ['1A', '1B', '1Y', '2A', '2B', '2Y', 'GND', '3Y', '3A', '3B', '4Y', '4A', '4B', 'VCC'];
+const QUAD_NOR = ['1Y', '1A', '1B', '2Y', '2A', '2B', 'GND', '3A', '3B', '3Y', '4A', '4B', '4Y', 'VCC'];
+const HEX_NOT = ['1A', '1Y', '2A', '2Y', '3A', '3Y', 'GND', '4Y', '4A', '5Y', '5A', '6Y', '6A', 'VCC'];
+export const GATE_PINOUT: Record<string, string[]> = { gate_and: QUAD, gate_or: QUAD, gate_nand: QUAD, gate_xor: QUAD, gate_nor: QUAD_NOR, gate_not: HEX_NOT };
+const SR595 = ['QB', 'QC', 'QD', 'QE', 'QF', 'QG', 'QH', 'GND', "QH'", 'SRCLR', 'SRCLK', 'RCLK', 'OE', 'SER', 'QA', 'VCC'];
+const T555 = ['GND', 'TRIG', 'OUT', 'RESET', 'CTRL', 'THR', 'DIS', 'VCC'];
+const OPAMP = ['NULL1', 'IN−', 'IN+', 'V−', 'NULL2', 'OUT', 'V+', 'NC'];
 
 export const LED_COLORS = ['red', 'yellow', 'green', 'blue', 'white'] as const;
 export type LedColor = (typeof LED_COLORS)[number];
@@ -98,6 +115,22 @@ const defs: PartDef[] = [
   { type: 'nmos', category: 'basic', body: [-0.9, -4.6, 2.9, -0.2], pins: [p('g', 0, 0, 'G'), p('d', 1, 0, 'D'), p('s', 2, 0, 'S')], defaults: { vth: 2, pkg: 'to220', pinout: 'GDS' }, tags: 'mosfet transistor canal n nmos potencia interruptor switch' },
   { type: 'funcgen', category: 'instrument', body: [-1, -7.4, 9, -0.4], pins: [p('neg', 0, 0, 'COM'), p('pos', 3, 0, '+')], defaults: { wave: 'sine', freq: 1000, amp: 2, offset: 0 }, tags: 'generador funciones señales signal generator seno cuadrada triangular onda' },
   { type: 'scope', category: 'instrument', body: [-1.4, -12.8, 16.4, -0.4], pins: [p('ch1', 0, 0, 'CH1'), p('ch2', 4, 0, 'CH2'), p('gnd', 8, 0, 'GND')], defaults: { tdiv: 1e-3 }, tags: 'osciloscopio oscilloscope scope forma onda canal' },
+  ...(['gate_and', 'gate_or', 'gate_nand', 'gate_nor', 'gate_xor', 'gate_not'] as const).map((type): PartDef => ({
+    type, category: 'ic', body: dipBody(14), pins: dip(GATE_PINOUT[type]), defaults: {}, tags: `puerta logica logic gate chip dip ${type.slice(5)} 74hc`,
+  })),
+  { type: 'timer555', category: 'ic', body: dipBody(8), pins: dip(T555), defaults: {}, tags: 'temporizador timer 555 astable monoestable chip dip' },
+  { type: 'opamp', category: 'ic', body: dipBody(8), pins: dip(OPAMP).map((q) => ({ ...q, id: q.name === 'IN−' ? 'inn' : q.name === 'IN+' ? 'inp' : q.name === 'V−' ? 'vneg' : q.name === 'V+' ? 'vpos' : q.id })), defaults: {}, tags: 'amplificador operacional op-amp opamp comparador chip dip' },
+  { type: 'shift595', category: 'ic', body: dipBody(16), pins: dip(SR595).map((q) => (q.name === "QH'" ? { ...q, id: 'qh2' } : q)), defaults: {}, tags: 'registro desplazamiento shift register 595 74hc595 salidas chip dip' },
+  {
+    type: 'seg7', category: 'output', body: [-0.6, -3.6, 4.6, -0.4],
+    pins: [p('e', 0, 0, 'E'), p('d', 1, 0, 'D'), p('com1', 2, 0, 'COM'), p('c', 3, 0, 'C'), p('dp', 4, 0, 'DP'), p('b', 4, -4, 'B'), p('a', 3, -4, 'A'), p('com2', 2, -4, 'COM'), p('f', 1, -4, 'F'), p('g', 0, -4, 'G')],
+    defaults: { common: 'cathode', color: 'red' }, tags: 'display siete segmentos 7 seven segment digito numero',
+  },
+  {
+    type: 'relay', category: 'output', body: [-0.6, -4.4, 5.6, -0.3],
+    pins: [p('c1', 0, 0, 'A1'), p('c2', 1, 0, 'A2'), p('com', 3, 0, 'COM'), p('nc', 4, 0, 'NC'), p('no', 5, 0, 'NO')],
+    defaults: { coil: 5 }, tags: 'rele relay bobina contacto conmutado interruptor',
+  },
   {
     type: 'ev1', category: 'board', body: [0, 0, UNO_W, UNO_H],
     pins: [...UNO_TOP.map(([id, x]) => p(id, x, 0, id)), ...UNO_BOTTOM.map(([id, x]) => p(id, x, UNO_H, id.startsWith('GND') ? 'GND' : id))],
@@ -107,14 +140,16 @@ const defs: PartDef[] = [
 
 export const CATALOG: Record<PartType, PartDef> = Object.fromEntries(defs.map((d) => [d.type, d])) as Record<PartType, PartDef>;
 export const PALETTE_ORDER: PartType[] = ['breadboard_full', 'breadboard_half', 'resistor', 'led', 'led_rgb', 'diode', 'button', 'switch_slide', 'pot', 'ldr', 'tmp36',
-  'piezo', 'servo', 'motor', 'battery9v', 'battery_aa', 'coin3v', 'ev1', 'multimeter', 'capacitor', 'inductor', 'npn', 'pnp', 'nmos', 'funcgen', 'scope'];
+  'piezo', 'servo', 'motor', 'battery9v', 'battery_aa', 'coin3v', 'ev1', 'multimeter', 'capacitor', 'inductor', 'npn', 'pnp', 'nmos', 'funcgen', 'scope',
+  'gate_and', 'gate_or', 'gate_nand', 'gate_nor', 'gate_xor', 'gate_not', 'timer555', 'opamp', 'shift595', 'seg7', 'relay'];
 
 /** Palette groups, circuits first (C3D-US-07.1). Order inside a group is the display order; every part appears once. */
-export const PALETTE_GROUPS: { id: 'boards' | 'basic' | 'semis' | 'actuators' | 'power' | 'instruments'; types: PartType[] }[] = [
+export const PALETTE_GROUPS: { id: 'boards' | 'basic' | 'semis' | 'ics' | 'actuators' | 'power' | 'instruments'; types: PartType[] }[] = [
   { id: 'boards', types: ['ev1', 'breadboard_full', 'breadboard_half'] },
   { id: 'basic', types: ['led', 'resistor', 'button', 'pot', 'diode', 'led_rgb', 'switch_slide', 'ldr', 'tmp36', 'capacitor', 'inductor'] },
   { id: 'semis', types: ['npn', 'pnp', 'nmos'] },
-  { id: 'actuators', types: ['servo', 'motor', 'piezo'] },
+  { id: 'ics', types: ['gate_and', 'gate_or', 'gate_nand', 'gate_nor', 'gate_xor', 'gate_not', 'timer555', 'opamp', 'shift595'] },
+  { id: 'actuators', types: ['servo', 'motor', 'piezo', 'seg7', 'relay'] },
   { id: 'power', types: ['battery9v', 'battery_aa', 'coin3v'] },
   { id: 'instruments', types: ['multimeter', 'scope', 'funcgen'] },
 ];

@@ -67,12 +67,12 @@ const CONSTS: Record<string, [number, Ty]> = {
   HIGH: [1, 'i16'], LOW: [0, 'i16'], INPUT: [0, 'i16'], OUTPUT: [1, 'i16'], INPUT_PULLUP: [2, 'i16'], LED_BUILTIN: [13, 'i16'],
   A0: [14, 'u8'], A1: [15, 'u8'], A2: [16, 'u8'], A3: [17, 'u8'], A4: [18, 'u8'], A5: [19, 'u8'],
   DEC: [10, 'i16'], HEX: [16, 'i16'], OCT: [8, 'i16'], BIN: [2, 'i16'], PI: [Math.PI, 'f'], HALF_PI: [Math.PI / 2, 'f'], TWO_PI: [Math.PI * 2, 'f'],
-  DEG_TO_RAD: [Math.PI / 180, 'f'], RAD_TO_DEG: [180 / Math.PI, 'f'], DEFAULT: [1, 'i16'], CHANGE: [1, 'i16'], RISING: [3, 'i16'], FALLING: [2, 'i16'],
+  DEG_TO_RAD: [Math.PI / 180, 'f'], RAD_TO_DEG: [180 / Math.PI, 'f'], MSBFIRST: [1, 'i16'], LSBFIRST: [0, 'i16'], DEFAULT: [1, 'i16'], CHANGE: [1, 'i16'], RISING: [3, 'i16'], FALLING: [2, 'i16'],
 };
-export const UNSUPPORTED_CALLS = new Set(['attachInterrupt', 'detachInterrupt', 'interrupts', 'noInterrupts', 'shiftOut', 'shiftIn', 'analogReadResolution',
+export const UNSUPPORTED_CALLS = new Set(['attachInterrupt', 'detachInterrupt', 'interrupts', 'noInterrupts', 'analogReadResolution',
   'analogWriteResolution', 'pulseInLong', 'yield', 'sprintf', 'malloc', 'free', 'strcpy', 'strlen', 'itoa', 'dtostrf']);
 export const SUPPORTED_FUNCTIONS = ['pinMode', 'digitalWrite', 'digitalRead', 'analogRead', 'analogWrite', 'delay', 'delayMicroseconds', 'millis', 'micros', 'map', 'constrain',
-  'min', 'max', 'abs', 'pow', 'sqrt', 'sq', 'sin', 'cos', 'tan', 'floor', 'ceil', 'round', 'fabs', 'random', 'randomSeed', 'tone', 'noTone', 'pulseIn', 'bitRead', 'bitSet',
+  'min', 'max', 'abs', 'pow', 'sqrt', 'sq', 'sin', 'cos', 'tan', 'floor', 'ceil', 'round', 'fabs', 'random', 'randomSeed', 'tone', 'noTone', 'pulseIn', 'shiftOut', 'shiftIn', 'bitRead', 'bitSet',
   'bitClear', 'bitWrite', 'lowByte', 'highByte', 'analogReference', 'F', 'Serial.begin', 'Serial.print', 'Serial.println', 'Serial.write', 'Serial.available', 'Serial.read',
   'Serial.peek', 'Serial.flush', 'Serial.end', 'Servo.attach', 'Servo.write', 'Servo.writeMicroseconds', 'Servo.read', 'Servo.attached', 'Servo.detach'];
 
@@ -364,6 +364,32 @@ export function compileSketch(src: string): CompiledSketch {
       case 'tone': argc(e, 2, 3); { const p = A(0), fr = A(1), du = e.args[2] ? A(2, 'u32') : null; return { ty: 'void', ev: (f) => (H().tone(p(f), fr(f), du ? du(f) : undefined), 0) }; }
       case 'noTone': argc(e, 1); { const p = A(0); return { ty: 'void', ev: (f) => (H().noTone(p(f)), 0) }; }
       case 'pulseIn': argc(e, 2, 3); { const p = A(0), l = A(1), t = e.args[2] ? A(2, 'u32') : null; return { ty: 'u32', ev: (f) => H().pulseIn(p(f), l(f), t ? t(f) : 1_000_000) }; }
+      // shiftOut / shiftIn: eight clock pulses, about 12 µs per bit (close to the board's library timing).
+      case 'shiftOut': argc(e, 4); {
+        const d = A(0), c = A(1), o = A(2), v = A(3);
+        return { ty: 'void', ev: (f) => {
+          const h = H(), dp = d(f), cp = c(f), msb = o(f) !== 0, x = v(f) & 0xff;
+          for (let i = 0; i < 8; i++) {
+            h.digitalWrite(dp, (x >> (msb ? 7 - i : i)) & 1); h.advance(4);
+            h.digitalWrite(cp, 1); h.advance(4);
+            h.digitalWrite(cp, 0); h.advance(4);
+          }
+          return 0;
+        } };
+      }
+      case 'shiftIn': argc(e, 3); {
+        const d = A(0), c = A(1), o = A(2);
+        return { ty: 'u8', ev: (f) => {
+          const h = H(), dp = d(f), cp = c(f), msb = o(f) !== 0;
+          let x = 0;
+          for (let i = 0; i < 8; i++) {
+            h.digitalWrite(cp, 1); h.advance(4);
+            if (h.digitalRead(dp)) x |= 1 << (msb ? 7 - i : i);
+            h.digitalWrite(cp, 0); h.advance(4);
+          }
+          return x;
+        } };
+      }
       case 'bitRead': argc(e, 2); { const x = A(0, 'u32'), n = A(1); return { ty: 'i16', ev: (f) => (x(f) >>> n(f)) & 1 }; }
       case 'lowByte': argc(e, 1); { const x = A(0); return { ty: 'u8', ev: (f) => x(f) & 0xff }; }
       case 'highByte': argc(e, 1); { const x = A(0); return { ty: 'u8', ev: (f) => (x(f) >> 8) & 0xff }; }

@@ -22,7 +22,9 @@ export type AElem =
   /** Bipolar transistor; `pnp` flips every junction. */
   | { kind: 'Q'; c: number; b: number; e: number; pnp: boolean; beta: number; tag?: string }
   /** N-channel enhancement MOSFET (gate isolated; drain and source are symmetric). */
-  | { kind: 'M'; d: number; g: number; s: number; vth: number; k: number; lambda: number; tag?: string };
+  | { kind: 'M'; d: number; g: number; s: number; vth: number; k: number; lambda: number; tag?: string }
+  /** Operational amplifier: inputs p (+) and n (−), output o, supplies vp / vn; open-loop `gain`, output resistance `rout`. */
+  | { kind: 'O'; p: number; n: number; o: number; vp: number; vn: number; gain: number; rout: number; tag?: string };
 
 export const VT = 0.025852; // thermal voltage at 27 °C
 export const BJT_IS = 1e-14;
@@ -56,6 +58,16 @@ export function bjtEval(vbe: number, vbc: number, beta: number) {
 }
 
 /** Square-law MOSFET for vds ≥ 0. Returns Id and partials (gm = ∂Id/∂vgs, gds = ∂Id/∂vds). */
+/**
+ * Op-amp transfer: target output = mid + half·tanh(gain·(v+ − v−)/half), with the output swing 0.1 V inside the supplies.
+ * Without at least 0.3 V of supply the output is off (high impedance).
+ */
+export function opampEval(d: number, vpos: number, vneg: number, gain: number) {
+  const half = (vpos - vneg) / 2 - 0.1, mid = (vpos + vneg) / 2;
+  if (half <= 0.05) return { on: false, x: 0, half: 0, mid };
+  return { on: true, x: (gain * d) / half, half, mid };
+}
+
 export function mosEval(vgs: number, vds: number, vth: number, k: number, lambda: number) {
   const vov = vgs - vth;
   if (vov <= 0) return { id: G_JUNCTION * vds, gm: 0, gds: G_JUNCTION };
@@ -126,6 +138,8 @@ export class AnalogSolver {
   private ready = false;
   private builtDc = false;
   private builtReady = false;
+  /** Step the static matrix was built for (capacitor and inductor conductances depend on it). */
+  private builtH = -1;
   /** Integration history per element: [x_n, x_{n-1}] (capacitor voltage a→b or inductor current a→b). */
   private readonly hist: Float64Array;
   private readonly diodeOn: Uint8Array;
@@ -148,6 +162,7 @@ export class AnalogSolver {
         case 'D': mark(e.a, e.k); break;
         case 'Q': mark(e.c, e.b, e.e); break;
         case 'M': mark(e.d, e.g, e.s); break;
+        case 'O': mark(e.p, e.n, e.o, e.vp, e.vn); break;
       }
     }
     let n = 0;
@@ -158,7 +173,7 @@ export class AnalogSolver {
     this.hist = new Float64Array(elems.length * 2);
     this.diodeOn = new Uint8Array(elems.length);
     this.jn = new Float64Array(elems.length * 2);
-    this.nonlinear = elems.some((e) => e.kind === 'D' || e.kind === 'Q' || e.kind === 'M');
+    this.nonlinear = elems.some((e) => e.kind === 'D' || e.kind === 'Q' || e.kind === 'M' || e.kind === 'O');
   }
 
   /** Number of unknowns. */
@@ -226,10 +241,11 @@ export class AnalogSolver {
     this.luValid = false;
     this.builtDc = this.dc;
     this.builtReady = this.ready;
+    this.builtH = this.h;
   }
 
   private solveAt(t: number): boolean {
-    if (this.staticDirty || this.builtDc !== this.dc || this.builtReady !== this.ready) this.buildStatic();
+    if (this.staticDirty || this.builtDc !== this.dc || this.builtReady !== this.ready || (!this.dc && this.builtH !== this.h)) this.buildStatic();
     const n = this.n, A = this.A, b = this.b, x = this.x, v = this.v, idx = this.idx, elems = this.elems;
     b.fill(0);
     for (let i = 0; i < elems.length; i++) {
@@ -260,6 +276,7 @@ export class AnalogSolver {
           else this.stampG(A, e.a, e.k, G_OFF);
         } else if (e.kind === 'Q') this.stampBjt(A, e, i);
         else if (e.kind === 'M') this.stampMos(A, e, i);
+        else if (e.kind === 'O') this.stampOpamp(A, e, i);
       }
       if (!luFactor(A, n, this.piv)) { this.converged = false; return false; }
       luSolve(A, n, this.piv, b, x);
@@ -319,6 +336,19 @@ export class AnalogSolver {
     this.stampRow(A, s, [e.g, s, d], [-m.gm, m.gm + m.gds, -m.gds], -c);
   }
 
+  /** Op-amp: Norton output (target voltage through `rout`) linearised around the limited argument of the tanh. */
+  private stampOpamp(A: Float64Array, e: Extract<AElem, { kind: 'O' }>, i: number) {
+    const v = this.v, m = opampEval(v[e.p] - v[e.n], v[e.vp], v[e.vn], e.gain);
+    if (!m.on) { this.stampRow(A, e.o, [e.p, e.n, e.o], [0, 0, G_OFF], 0); return; }
+    let x = Math.max(-20, Math.min(20, m.x)); // |x| > 20: fully saturated (tanh = ±1 to double precision)
+    const old = this.jn[2 * i];
+    if (Math.abs(x - old) > 3) { x = old + Math.sign(x - old) * 3; this.limited = true; }
+    this.jn[2 * i] = x;
+    const t = Math.tanh(x), vt = m.mid + m.half * t, dt = e.gain * (1 - t * t), d0 = (x * m.half) / e.gain;
+    // Current leaving the output node into the op-amp: (vo − vt − dt·(vd − d0)) / rout.
+    this.stampRow(A, e.o, [e.p, e.n, e.o], [-dt / e.rout, dt / e.rout, 1 / e.rout], (-vt + dt * d0) / e.rout);
+  }
+
   /** Operating point at time `t` (capacitors open, inductors as 1 mΩ). */
   solveDC(t = 0): boolean {
     this.dc = true;
@@ -364,6 +394,7 @@ export class AnalogSolver {
           c = sign * mosEval(v[e.g] - v[so], v[d] - v[so], e.vth, e.k, e.lambda).id;
           break;
         }
+        case 'O': { const m = opampEval(v[e.p] - v[e.n], v[e.vp], v[e.vn], e.gain); c = m.on ? (m.mid + m.half * Math.tanh(m.x) - v[e.o]) / e.rout : -v[e.o] * G_OFF; break; }
       }
       this.cur[i] = c;
     }

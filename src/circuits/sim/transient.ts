@@ -14,6 +14,10 @@ import {
 export const H_MAX = 20e-6;
 /** Smallest step (s) the automatic choice may use. */
 export const H_MIN = 0.1e-6;
+/** Settling step (s) after a digital device switches: about the propagation delay of a logic gate. */
+export const H_SETTLE = 1e-9;
+/** At most this many settling passes per instant (a ring oscillator made of gates would otherwise never settle). */
+const SETTLE_MAX = 40;
 /** Peak currents (damage, shorts) are taken after a 100 µs low-pass so microsecond inrush spikes do not count. */
 const PEAK_TAU = 100e-6;
 const PIN_R_IN = 1e12;
@@ -115,6 +119,10 @@ export class TransientCircuit {
   private powSum = new Float64Array(0);
   private powIdx: number[] = [];
   private instant: CircuitResult | null = null;
+  /** Index of every element in the solver (devices read the current of other elements, e.g. a relay coil). */
+  private elemIdx = new Map<AElem, number>();
+  /** Saved memory of the digital devices by part id (kept across rebuilds). */
+  private devSaved = new Map<string, unknown>();
 
   constructor(readonly doc: CircuitDoc, inputs: CircuitInputs = {}) { this.rebuild(inputs); }
 
@@ -122,10 +130,12 @@ export class TransientCircuit {
   rebuild(inputs: CircuitInputs) {
     this.inputs = inputs;
     const old = this.solver, oldTagged = this.tagged;
+    if (this.b) for (const { part, d } of this.b.devices) this.devSaved.set(part, d.save());
     const state = new Map<string, number>();
     if (old) oldTagged.forEach((t, i) => { if (t.e.kind === 'C' || t.e.kind === 'L') state.set(`${t.part}:${t.role}`, old.stateOf(i)); });
     const b = buildCircuit(this.doc, inputs);
     this.b = b;
+    for (const { part, d } of b.devices) if (this.devSaved.has(part)) d.load(this.devSaved.get(part));
     const pn = (id: string, pin: string) => b.net.pinNet(id, pin);
     const tmp: Tagged[] = b.tmpParts.filter((p) => (this.tmpOn.get(p.id) ?? true) && pn(p.id, 'vout') !== pn(p.id, 'gnd')).map((p) => tmpElement(p, b.net, inputs.live));
     this.pinTagged = b.pinEls.filter((pe) => pe.node !== pe.gnd).map((pe) => [pe, { kind: 'V', p: pe.node, n: pe.gnd, ...pinSource(pe.drive) } as VSrc]);
@@ -136,6 +146,7 @@ export class TransientCircuit {
     s.setState((_e, i) => (i < this.tagged.length ? state.get(`${this.tagged[i].part}:${this.tagged[i].role}`) : undefined));
     if (old && old.nodeCount === b.N) s.warmStart(old.v);
     this.solver = s;
+    this.elemIdx = new Map(elems.map((e, i) => [e, i]));
     // Oscilloscopes: keep the captured trace when the probes stay on the same nets.
     const prev = new Map(this.scopes.map((x) => [x.id, x]));
     this.scopes = this.doc.parts.filter((p) => p.type === 'scope').map((p) => {
@@ -156,6 +167,26 @@ export class TransientCircuit {
     this.h = this.chooseStep();
     this.instant = null;
     if (this.t === 0) this.zeroReactive();
+    if (b.devices.length) this.settle(true);
+  }
+
+  /**
+   * Let the digital devices react to the last solution: each one reads its inputs and sets its outputs; when any output
+   * changed, solve again 1 ns later and repeat until nothing changes (a chain of gates settles one gate per pass).
+   * `first` takes one settling step before looking (new pin drives are not solved yet).
+   */
+  private settle(first = false) {
+    const devs = this.b.devices;
+    if (!devs.length) return;
+    const s = this.solver, cur = (e: AElem) => s.cur[this.elemIdx.get(e) ?? -1] ?? 0;
+    if (first) this.stepOnce(H_SETTLE);
+    for (let k = 0; k < SETTLE_MAX; k++) {
+      let changed = false, topo = false;
+      for (const { d } of devs) { const r = d.update(s.v, cur); changed ||= r.changed; topo ||= r.topo; }
+      if (!changed) return;
+      if (topo) s.invalidate();
+      this.stepOnce(H_SETTLE);
+    }
   }
 
   /** At switch-on capacitors are discharged and inductors carry no current: solve t = 0 with that state. */
@@ -180,6 +211,7 @@ export class TransientCircuit {
     if (rChanged) this.solver.invalidate();
     this.h = this.chooseStep();
     this.instant = null;
+    this.settle(true);
   }
 
   /** Step size: fine enough for the fastest source, the oscilloscope resolution and any LC resonance. */
@@ -202,8 +234,10 @@ export class TransientCircuit {
     const h = this.h;
     let n = 0;
     const t0 = performance.now();
+    const digital = this.b.devices.length > 0;
     while (this.t + h <= tEnd + 1e-12) {
       this.stepOnce(h);
+      if (digital) this.settle();
       if ((++n & 31) === 0 && performance.now() > deadline) break;
     }
     if (n) this.stepMs = 0.8 * this.stepMs + 0.2 * ((performance.now() - t0) / n);

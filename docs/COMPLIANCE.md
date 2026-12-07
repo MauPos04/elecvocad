@@ -87,3 +87,25 @@ Sin dependencias nuevas (runtime ni dev). `npm run licenses`, `check:compliance`
 | Nombres genéricos de piezas (NPN, PNP, MOSFET canal N, generador de señales, osciloscopio) | Nombres | Términos técnicos genéricos, sin referencias comerciales | — | — |
 
 Revisión de la fase 1.1.0: sin hallazgos. No se usaron hojas de datos de un fabricante concreto.
+
+### 1.2.0 — esquema y circuitos integrados (ADR 0011)
+
+Sin dependencias nuevas (runtime ni dev). `npm run licenses`, `check:compliance` y `check:brand` en verde sin cambios en los scripts.
+
+| Elemento | Tipo | Origen | Licencia / base | Referencia |
+|---|---|---|---|---|
+| Dispositivos de señal mixta evaluados entre soluciones con pasos de asentamiento de 1 ns | Algoritmo | Propio (`src/circuits/sim/devices.ts`, `transient.ts`) | Propio (Apache-2.0) | ADR 0011 |
+| Funciones lógicas AND, OR, NAND, NOR, XOR, NOT; umbral a media alimentación | Modelo | Álgebra de Boole; parámetros genéricos propios (50 Ω de salida) | Conocimiento general | — |
+| Temporizador 555: divisor interno, comparadores a CTRL y CTRL/2, biestable, descarga, salida | Modelo eléctrico | Escrito a partir del diagrama de bloques publicado del 555 (función, no texto ni figuras); fórmula astable 1,44/((R1 + 2R2)C) de libro | Conocimiento técnico publicado | Sedra & Smith, *Microelectronic Circuits* |
+| Registro de desplazamiento tipo 595: desplazamiento en flanco de SRCLK, copia en flanco de RCLK, SRCLR, OE, QH' | Modelo | Comportamiento lógico de la familia estándar 74HC595, reescrito con código propio | Conocimiento técnico publicado | — |
+| Amplificador operacional: transferencia tanh con saturación 0,1 V dentro de las alimentaciones, salida Norton | Modelo eléctrico | Ecuaciones propias; parámetros genéricos (ganancia 10⁵, 75 Ω) | Propio (Apache-2.0) | — |
+| Relé: bobina R + L, enganche al 75 % y suelta al 25 % de la corriente nominal; bobinas genéricas 5 V / 70 Ω / 0,1 H y 12 V / 400 Ω / 0,6 H | Modelo / datos | Valores típicos redondeados por el proyecto, no copiados de una hoja de datos | Datos técnicos de uso común | — |
+| Patillajes DIP (puertas ×4 y ×6, 555, operacional simple, 595), display de 7 segmentos de 10 patas | Datos | Asignación de patas estándar de la industria (dato funcional), escrita a mano en `src/circuits/catalog.ts` | Dato técnico no protegible | — |
+| `shiftOut` / `shiftIn` en el intérprete | Algoritmo | Implementación propia del comportamiento documentado de la API de la placa (bit a bit, reloj alto–bajo) | Propio (Apache-2.0) | — |
+| Vista de esquema: símbolos de resistencia, capacitor, bobina, diodo, LED, fuentes, interruptores, transistores, amplificador operacional, masa y alimentación; cajas con nombres de patas; enrutado por árbol de expansión mínima con distancia Manhattan | Gráficos / algoritmo | Símbolos dibujados a mano siguiendo las convenciones generales de los esquemas (formas genéricas, no copiadas de una biblioteca); algoritmo de Prim | Propio (Apache-2.0) | R. C. Prim, Bell Syst. Tech. J. 36, 1957 |
+| Dibujos 2D (chip DIP, display de 7 segmentos, relé) y modelos 3D (DIP-8/14/16 a 2,54 mm y 7,62 mm entre filas, display, relé sellado) | Gráficos | Propios, a partir de medidas genéricas de encapsulados estándar | Propio (Apache-2.0) | — |
+| Seis ejemplos (555, operacional, 595, 7 segmentos, relé, tabla de verdad) y sus sketches | Contenido | Escritos para el proyecto | Propio (Apache-2.0) | — |
+| Textos de interfaz ES/EN | Texto | Propios | Propio (Apache-2.0) | — |
+| Nombres: «Puertas AND ×4 (DIP-14)», «Temporizador 555», «Registro de desplazamiento 595»; referencias 74HC08 … 74HC595 solo en el inspector | Nombres | Nombres genéricos; los números de familia son referencias estándar de la industria, no marcas de un fabricante | — | — |
+
+Revisión de la fase 1.2.0: sin hallazgos. No se usó ninguna biblioteca de símbolos, huellas ni modelos 3D de terceros.

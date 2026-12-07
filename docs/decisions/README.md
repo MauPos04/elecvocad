@@ -18,3 +18,4 @@ Do not delete an accepted ADR. If the choice changes, add a new record that supe
 | [0008](0008-scope-1.0-and-interaction.md) | 1.0 scope, 1.1 backlog, body drag | accepted |
 | [0009](0009-agent-handoff-methodology.md) | Spec-anchored hybrid for agent handoff | accepted |
 | [0010](0010-transient-analysis.md) | Time-domain simulation with an own fixed-step MNA solver | accepted |
+| [0011](0011-mixed-signal-devices.md) | Mixed-signal devices on the time-domain solver | accepted |

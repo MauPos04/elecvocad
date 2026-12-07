@@ -30,7 +30,7 @@ Stable IDs. Do not renumber after other documents cite them. Status is one of: `
 |---|---|---|---|
 | P-201 | Oscilloscope: waveform over time, Y autoscale and manual time base | done (1.1.0) | F2-US-13.1, F2-US-13.2; delivered with P-401 |
 | P-202 | Serial plotter (graph numeric values from the serial monitor) | planned | F2-US-16.6 |
-| P-203 | Schematic view generated from the netlist | planned | F2-US-20.3 |
+| P-203 | Schematic view generated from the netlist | done (1.2.0) | F2-US-20.3 |
 | P-204 | LCD 16×2 / LiquidCrystal | planned | Not supported by the 1.0 interpreter; needs interpreter support or the later WASM toolchain |
 | P-205 | Simulate two EV-1 boards at once, each with its own code | planned | F2-US-14.5 (priority S). Today only the first board runs; others show the `extraBoard` notice |
 | P-206 | Notes on the circuit canvas (N / Shift+N) | planned | F2-US-22.1 (priority S). The model already has `notes`; the UI is missing |
@@ -46,7 +46,7 @@ Each phase goes work branch → `development` with `npm run check`, build and th
 | ID | Version | Item | Status | Notes |
 |---|---|---|---|---|
 | P-401 | 1.1.0 | Time-domain simulation (transient), capacitor, inductor, NPN/PNP, N-MOSFET, signal generator, 2-channel oscilloscope (P-201); part variants (power rating, voltage rating, package, pin order) | done | ADR 0010, `specs/004-transient-analysis`. Branch `feature/v1.1.0-transient`. |
-| P-402 | 1.2.0 | Schematic view from the netlist (P-203); logic gates, 555, op-amp, 74HC595-type shift register, 7-segment display, relay | planned | |
+| P-402 | 1.2.0 | Schematic view from the netlist (P-203); logic gates, 555, op-amp, 74HC595-type shift register, 7-segment display, relay | done | `specs/005-schematic-and-ics`, ADR 0011. Branch `feature/v1.2.0-schematic-ics`. |
 | P-403 | 1.3.0 | LCD 16×2 (P-204), several boards at once (P-205), serial plotter (P-202), ultrasonic sensor; evaluate another AVR on avr8js (e.g. ATtiny85) | planned | Document if not viable. |
 | P-404 | 1.4.0 | Bring back the 3D shapes the circuits refocus hid (sphere, cone, pyramid, wedge, roof, half sphere, torus, tube, paraboloid, polygon, star, heart, gear) | planned | App still opens in Circuit mode. |
 | P-405 | 1.5.0 | Basic PCB editor: footprints, placement, two-layer tracks, outline, simple DRC, Gerber and Excellon export | planned | Spec and ADR first; validate exports with an independent, licence-compatible reader used only as a test tool; no claim of manufacturability unless verified. |

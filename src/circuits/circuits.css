@@ -60,6 +60,7 @@ body.mode-circuit #app { visibility: hidden; }
 .cx-pdot[data-cat=output] { background: var(--cx-deco); }
 .cx-pdot[data-cat=board] { background: var(--cx-board-pcb); }
 .cx-pdot[data-cat=instrument] { background: var(--cx-instrument-body); }
+.cx-pdot[data-cat=ic] { background: var(--cx-instrument-body); }
 .cx-pdot[data-cat=example] { background: var(--cx-success); }
 .cx-muted { color: var(--cx-text-muted); }
 .cx-small { font-size: 11px; }
@@ -215,6 +216,9 @@ body.mode-circuit #app { visibility: hidden; }
 .cx-3d-tools { position: absolute; top: 8px; right: 8px; display: flex; gap: 4px; }
 .cx-3d-note { position: absolute; left: 8px; bottom: 8px; padding: 4px 8px; border-radius: 6px; background: var(--cx-surface); color: var(--cx-text-muted); font-size: 12px; pointer-events: none; }
 .cx-root.view-3d .cx-hint { display: none; }
+.cx-schhost { position: absolute; inset: 0; background: var(--cx-surface); }
+.cx-schhost[hidden] { display: none; }
+.cx-sch-svg { display: block; width: 100%; height: 100%; padding: 24px 24px 40px; box-sizing: border-box; }
 
 /* EV-1 enclosure dialog */
 .cx-case { width: min(860px, 94vw); padding: 16px; }
