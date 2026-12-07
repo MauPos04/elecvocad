@@ -3,6 +3,7 @@
  * solver elements, solves the DC operating point (averaging over PWM phases) and derives what each
  * part shows (LED brightness, meter reading, servo angle…) plus educational alerts.
  */
+import type { LcdView } from './hd44780';
 import { CATALOG, LED_VF, partPins, unoPinNumber, type LedColor } from '../catalog';
 import { BJT_PKG, capVolts, MOS_PKG, pkgOf, resWatts } from '../variants';
 import type { CircuitDoc, CPart } from '../model';
@@ -56,6 +57,10 @@ export interface PartState {
   bits?: number;
   /** Logic chip: level of each gate output (true = high), empty when unpowered. */
   logic?: boolean[];
+  /** Character LCD: what the controller shows plus contrast 0–1 from the V0 pin (the engine fills `view`). */
+  lcd?: { contrast: number; powered: boolean; view?: LcdView };
+  /** Ultrasonic sensor: echo output high, distance in cm. */
+  echo?: boolean; dist?: number;
   /** Signal generator settings in effect (they can change during the simulation). */
   gen?: { wave: Wave; freq: number; amp: number; offset: number };
 }
@@ -90,7 +95,12 @@ const REQUIRED_PINS: Partial<Record<string, string[]>> = {
   gate_and: ['vcc', 'gnd'], gate_or: ['vcc', 'gnd'], gate_nand: ['vcc', 'gnd'], gate_nor: ['vcc', 'gnd'], gate_xor: ['vcc', 'gnd'], gate_not: ['vcc', 'gnd'],
   timer555: ['vcc', 'gnd', 'reset', 'trig', 'thr'], opamp: ['vpos', 'vneg', 'inp', 'inn', 'out'],
   shift595: ['vcc', 'gnd', 'ser', 'srclk', 'rclk', 'srclr', 'oe'], relay: ['c1', 'c2', 'com'], seg7: [],
+  lcd: ['vss', 'vdd', 'rs', 'e', 'd4', 'd5', 'd6', 'd7'], ultrasonic: ['vcc', 'gnd', 'trig', 'echo'],
 };
+/** Logic supply below which the LCD controller is reset and the sensor stays silent. */
+export const LCD_MIN_V = 4;
+export const SONAR_MIN_V = 4;
+export function lcdBacklight(v: unknown): { vf: number; rs: number } { return String(v ?? 'blue') === 'green' ? { vf: 2.1, rs: 100 } : { vf: 3.0, rs: 100 }; }
 export const needsAnalog = (doc: CircuitDoc) => doc.parts.some((p) => ANALOG_TYPES.has(p.type));
 /** Transistor limits and the MOSFET k depend on the package: see `BJT_PKG` / `MOS_PKG` in variants.ts. */
 export const MOS_LAMBDA = 0.01;
@@ -277,6 +287,22 @@ export function buildCircuit(doc: CircuitDoc, inputs: CircuitInputs = {}): Built
         for (const sg of SEG7_SEGS) base.push({ part: p.id, role: sg, e: { kind: 'D', a: anode ? com : pn(p, sg), k: anode ? pn(p, sg) : com, vf, rs: LED_RS } });
         break;
       }
+      case 'lcd': {
+        const vss = pn(p, 'vss'), vdd = pn(p, 'vdd'), bl = lcdBacklight(p.props.backlight);
+        // Logic supply (about 1.5 mA at 5 V), a weak pull of V0 to VSS (an open V0 reads as full contrast) and the backlight LED with its on-board resistor.
+        base.push({ part: p.id, role: 'logic', e: { kind: 'R', a: vdd, b: vss, ohms: 3300 } });
+        base.push({ part: p.id, role: 'v0', e: { kind: 'R', a: pn(p, 'v0'), b: vss, ohms: 1e6 } });
+        base.push({ part: p.id, role: 'bl', e: { kind: 'D', a: pn(p, 'bla'), k: pn(p, 'blk'), vf: bl.vf, rs: bl.rs } });
+        break;
+      }
+      case 'ultrasonic': {
+        const vcc = pn(p, 'vcc'), gnd = pn(p, 'gnd'), echo = Number(inputs.live?.get(p.id)?.echo ?? 0) === 1;
+        // About 15 mA while powered; the echo pin is a push-pull logic output.
+        base.push({ part: p.id, role: 'load', e: { kind: 'R', a: vcc, b: gnd, ohms: 330 } });
+        const out = pn(p, 'echo'), ref = echo ? vcc : gnd;
+        if (out !== ref) base.push({ part: p.id, role: 'echo', e: { kind: 'V', p: out, n: ref, volts: 0, r: 50 } });
+        break;
+      }
       default: break;
     }
   }
@@ -423,6 +449,21 @@ export function deriveResult(doc: CircuitDoc, inputs: CircuitInputs, b: BuiltCir
       }
       case 'ev1': {
         if (!shorted.has(p.id) && (Math.abs(maxOf(p.id, '5v')) > SHORT_I || Math.abs(maxOf(p.id, '3v3')) > SHORT_I)) alerts.push({ kind: 'short', partId: p.id });
+        break;
+      }
+      case 'lcd': {
+        const s = st(p.id), supply = vd(p, 'vdd', 'vss');
+        s.volts = supply;
+        s.brightness = Math.max(0, Math.min(1, curOf(p.id, 'bl') / 0.015));
+        // Text is readable once VDD − V0 passes about 3 V; full contrast from 4 V.
+        s.lcd = { powered: supply >= LCD_MIN_V, contrast: Math.max(0, Math.min(1, (vd(p, 'vdd', 'v0') - 2.8) / 1.2)) };
+        break;
+      }
+      case 'ultrasonic': {
+        const s = st(p.id);
+        s.volts = vd(p, 'vcc', 'gnd');
+        s.echo = Number(live?.get(p.id)?.echo ?? 0) === 1;
+        s.dist = num(prop(p, live, 'dist'), 50);
         break;
       }
       case 'motor': { const v = vd(p, 'p1', 'p2'); st(p.id).speed = Math.abs(v) < 0.2 ? 0 : v / 9; st(p.id).volts = v; break; }

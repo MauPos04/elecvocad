@@ -178,6 +178,91 @@ void loop() {
   delay(1500);
 }
 `,
+  lcd: `// Pantalla LCD 16×2 en modo de 4 bits: RS=12, E=11, D4–D7 = 5, 4, 3, 2.
+#include <LiquidCrystal.h>
+
+LiquidCrystal lcd(12, 11, 5, 4, 3, 2);
+
+void setup() {
+  lcd.begin(16, 2);
+  lcd.print("Hola, Elecvocad");
+}
+
+void loop() {
+  lcd.setCursor(0, 1);
+  lcd.print("Segundos: ");
+  lcd.print(millis() / 1000);
+  delay(250);
+}
+`,
+  sonar: `// Sensor ultrasónico: TRIG en el pin 10, ECHO en el 9. El LED del pin 13 se enciende a menos de 20 cm.
+const int TRIG = 10;
+const int ECO = 9;
+
+void setup() {
+  pinMode(TRIG, OUTPUT);
+  pinMode(ECO, INPUT);
+  pinMode(13, OUTPUT);
+  Serial.begin(9600);
+}
+
+void loop() {
+  digitalWrite(TRIG, LOW);
+  delayMicroseconds(2);
+  digitalWrite(TRIG, HIGH);
+  delayMicroseconds(10);
+  digitalWrite(TRIG, LOW);
+  long us = pulseIn(ECO, HIGH, 30000);
+  float cm = us * 0.0343 / 2;
+  Serial.print("cm:");
+  Serial.println(cm);
+  digitalWrite(13, cm < 20 ? HIGH : LOW);
+  delay(100);
+}
+`,
+  boardTx: `// Placa emisora: envía '1' y '0' por el puerto serie (TX, pin 1) cada medio segundo.
+void setup() {
+  Serial.begin(9600);
+}
+
+void loop() {
+  Serial.print('1');
+  delay(500);
+  Serial.print('0');
+  delay(500);
+}
+`,
+  boardRx: `// Placa receptora: lee el puerto serie (RX, pin 0) y enciende su LED del pin 13 con '1'.
+void setup() {
+  pinMode(13, OUTPUT);
+  Serial.begin(9600);
+}
+
+void loop() {
+  if (Serial.available() > 0) {
+    char c = Serial.read();
+    digitalWrite(13, c == '1' ? HIGH : LOW);
+    Serial.print("recibido ");
+    Serial.println(c);
+  }
+}
+`,
+  plotter: `// Trazador serie: dos series con nombre, separadas por coma. Abre la pestaña Trazador.
+float angulo = 0;
+
+void setup() {
+  Serial.begin(9600);
+}
+
+void loop() {
+  Serial.print("seno:");
+  Serial.print(sin(angulo));
+  Serial.print(",coseno:");
+  Serial.println(cos(angulo));
+  angulo = angulo + 0.1;
+  delay(20);
+}
+`,
   empty: `void setup() {
   // se ejecuta una vez al iniciar
 }
@@ -361,6 +446,91 @@ void loop() {
   delay(1500);
   digitalWrite(7, LOW);
   delay(1500);
+}
+`,
+  lcd: `// 16×2 LCD in 4-bit mode: RS=12, E=11, D4–D7 = 5, 4, 3, 2.
+#include <LiquidCrystal.h>
+
+LiquidCrystal lcd(12, 11, 5, 4, 3, 2);
+
+void setup() {
+  lcd.begin(16, 2);
+  lcd.print("Hello, Elecvocad");
+}
+
+void loop() {
+  lcd.setCursor(0, 1);
+  lcd.print("Seconds: ");
+  lcd.print(millis() / 1000);
+  delay(250);
+}
+`,
+  sonar: `// Ultrasonic sensor: TRIG on pin 10, ECHO on pin 9. The LED on pin 13 lights below 20 cm.
+const int TRIG = 10;
+const int ECHO_PIN = 9;
+
+void setup() {
+  pinMode(TRIG, OUTPUT);
+  pinMode(ECHO_PIN, INPUT);
+  pinMode(13, OUTPUT);
+  Serial.begin(9600);
+}
+
+void loop() {
+  digitalWrite(TRIG, LOW);
+  delayMicroseconds(2);
+  digitalWrite(TRIG, HIGH);
+  delayMicroseconds(10);
+  digitalWrite(TRIG, LOW);
+  long us = pulseIn(ECHO_PIN, HIGH, 30000);
+  float cm = us * 0.0343 / 2;
+  Serial.print("cm:");
+  Serial.println(cm);
+  digitalWrite(13, cm < 20 ? HIGH : LOW);
+  delay(100);
+}
+`,
+  boardTx: `// Sender board: sends '1' and '0' over serial (TX, pin 1) every half second.
+void setup() {
+  Serial.begin(9600);
+}
+
+void loop() {
+  Serial.print('1');
+  delay(500);
+  Serial.print('0');
+  delay(500);
+}
+`,
+  boardRx: `// Receiver board: reads serial (RX, pin 0) and lights its LED on pin 13 with '1'.
+void setup() {
+  pinMode(13, OUTPUT);
+  Serial.begin(9600);
+}
+
+void loop() {
+  if (Serial.available() > 0) {
+    char c = Serial.read();
+    digitalWrite(13, c == '1' ? HIGH : LOW);
+    Serial.print("received ");
+    Serial.println(c);
+  }
+}
+`,
+  plotter: `// Serial plotter: two named series separated by a comma. Open the Plotter tab.
+float angle = 0;
+
+void setup() {
+  Serial.begin(9600);
+}
+
+void loop() {
+  Serial.print("sine:");
+  Serial.print(sin(angle));
+  Serial.print(",cosine:");
+  Serial.println(cos(angle));
+  angle = angle + 0.1;
+  delay(20);
 }
 `,
   empty: `void setup() {
@@ -621,6 +791,48 @@ export const EXAMPLES: { id: string; name: CKey; build: () => CircuitDoc }[] = [
     b.wire(b.pin(led, 'k'), b.pin(rled, 'p1'), 9);
     b.wire(b.pin(rled, 'p2'), b.pin(bat, 'neg'), 0, [[37, 18], [42, 18]]);
     b.wire(b.pin(bat, 'neg'), gnd, 0, [[42, 20], [11, 20]]);
+    return b.doc();
+  } },
+  { id: 'lcd', name: 'ex_lcd', build: () => {
+    // LCD on the board's top header: RS → D12, E → D11, D4…D7 → D5…D2; VSS, R/W, V0 and K to GND; VDD and A to 5 V.
+    const b = new B();
+    const u = b.add('ev1', UNO_X, UNO_Y, { code: sketches().lcd, program: 'code' });
+    const l = b.add('lcd', 4, 17, { size: '16x2', backlight: 'blue' });
+    const P = (id: string) => b.pin(l, id), U = (id: string) => b.pin(u, id);
+    b.wire(P('rs'), U('D12'), 2, [[P('rs')[0], 19.5], [U('D12')[0], 19.5]]);
+    b.wire(P('e'), U('D11'), 3, [[P('e')[0], 20.2], [U('D11')[0], 20.2]]);
+    (['d4', 'd5', 'd6', 'd7'] as const).forEach((d, i) => { const q = U(`D${5 - i}`); b.wire(P(d), q, 4 + i, [[P(d)[0], 18 + 0.6 * i], [q[0], 18 + 0.6 * i]]); });
+    b.wire(P('vss'), U('GND'), 0, [[P('vss')[0], 21.4], [U('GND')[0], 21.4]]);
+    b.wire(P('rw'), P('vss'), 0, [[P('rw')[0], 18.2], [P('vss')[0], 18.2]]);
+    b.wire(P('v0'), P('vss'), 0, [[P('v0')[0], 17.6], [P('vss')[0], 17.6]]);
+    b.wire(P('blk'), U('GND'), 0, [[P('blk')[0], 21], [U('GND')[0] + 0.5, 21], [U('GND')[0] + 0.5, 21.4]]);
+    b.wire(P('vdd'), U('5V'), 1, [[P('vdd')[0], 16.2 + 0.4], [0.6, 16.6], [0.6, 44], [U('5V')[0], 44]]);
+    b.wire(P('bla'), P('vdd'), 1, [[P('bla')[0], 17.2], [P('bla')[0] + 0.6, 17.2], [P('bla')[0] + 0.6, 16.6], [P('vdd')[0], 16.6]]);
+    return b.doc();
+  } },
+  { id: 'sonar', name: 'ex_sonar', build: () => {
+    const b = new B();
+    const u = b.add('ev1', UNO_X, UNO_Y, { code: sketches().sonar, program: 'code' });
+    const so = b.add('ultrasonic', 14, 14, { dist: 30 });
+    const P = (id: string) => b.pin(so, id), U = (id: string) => b.pin(u, id);
+    b.wire(P('trig'), U('D10'), 4, [[P('trig')[0], 18], [U('D10')[0], 18]]);
+    b.wire(P('echo'), U('D9'), 6, [[P('echo')[0], 19], [U('D9')[0], 19]]);
+    b.wire(P('gnd'), U('GND'), 0, [[P('gnd')[0], 20.5], [U('GND')[0], 20.5]]);
+    b.wire(P('vcc'), U('5V'), 1, [[P('vcc')[0], 16], [0.6, 16], [0.6, 44], [U('5V')[0], 44]]);
+    return b.doc();
+  } },
+  { id: 'boards', name: 'ex_boards', build: () => {
+    // Two boards: TX (D1) of the first to RX (D0) of the second, grounds joined.
+    const b = new B();
+    const a = b.add('ev1', UNO_X, UNO_Y, { code: sketches().boardTx, program: 'code' });
+    const r = b.add('ev1', UNO_X + 32, UNO_Y, { code: sketches().boardRx, program: 'code' });
+    b.wire(b.pin(a, 'D1'), b.pin(r, 'D0'), 2, [[b.pin(a, 'D1')[0], 18], [b.pin(r, 'D0')[0], 18]]);
+    b.wire(b.pin(a, 'GND'), b.pin(r, 'GND'), 0, [[b.pin(a, 'GND')[0], 19.5], [b.pin(r, 'GND')[0], 19.5]]);
+    return b.doc();
+  } },
+  { id: 'plotter', name: 'ex_plotter', build: () => {
+    const b = new B();
+    b.add('ev1', UNO_X, UNO_Y, { code: sketches().plotter, program: 'code' });
     return b.doc();
   } },
   { id: 'gates', name: 'ex_gates', build: () => {

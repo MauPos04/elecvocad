@@ -36,6 +36,7 @@ function build(t: Theme) {
     glow: p.glow, damaged: p.damaged,
     capCeramic: p.capCeramic, capElectrolytic: p.capElectrolytic, capStripe: p.capStripe, ferrite: p.ferrite,
     scopeScreen: p.scopeScreen, scopeGrid: p.scopeGrid, scopeTrace1: p.scopeTrace1, scopeTrace2: p.scopeTrace2,
+    lcdBlueLit: p.lcdBlueLit, lcdBlueDim: p.lcdBlueDim, lcdBlueInk: p.lcdBlueInk, lcdGreenLit: p.lcdGreenLit, lcdGreenDim: p.lcdGreenDim, lcdGreenInk: p.lcdGreenInk,
   };
 }
 

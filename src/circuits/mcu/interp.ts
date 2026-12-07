@@ -35,6 +35,8 @@ interface Frame { L: unknown[]; ret: number }
 type Ev = (f: Frame) => number;
 interface CE { ty: Ty; ev: Ev; str?: (f: Frame) => string; lv?: { get: Ev; set: (f: Frame, v: number) => void }; arr?: { len: number; get: (f: Frame) => number[] }; servo?: (f: Frame) => ServoObj }
 interface ServoObj { pin: number; angle: number }
+/** LiquidCrystal object: bus pins and the shadow of the controller registers the library keeps. */
+interface LcdObj { rs: number; rw: number; en: number; d: number[]; fn: number; ctl: number; mode: number; offs: number[]; rows: number }
 const enum C { Normal = 0, Break = 1, Continue = 2, Return = 3 }
 interface CS { sync?: (f: Frame) => C; gen?: (f: Frame) => Gen<C> }
 
@@ -74,7 +76,10 @@ export const UNSUPPORTED_CALLS = new Set(['attachInterrupt', 'detachInterrupt', 
 export const SUPPORTED_FUNCTIONS = ['pinMode', 'digitalWrite', 'digitalRead', 'analogRead', 'analogWrite', 'delay', 'delayMicroseconds', 'millis', 'micros', 'map', 'constrain',
   'min', 'max', 'abs', 'pow', 'sqrt', 'sq', 'sin', 'cos', 'tan', 'floor', 'ceil', 'round', 'fabs', 'random', 'randomSeed', 'tone', 'noTone', 'pulseIn', 'shiftOut', 'shiftIn', 'bitRead', 'bitSet',
   'bitClear', 'bitWrite', 'lowByte', 'highByte', 'analogReference', 'F', 'Serial.begin', 'Serial.print', 'Serial.println', 'Serial.write', 'Serial.available', 'Serial.read',
-  'Serial.peek', 'Serial.flush', 'Serial.end', 'Servo.attach', 'Servo.write', 'Servo.writeMicroseconds', 'Servo.read', 'Servo.attached', 'Servo.detach'];
+  'Serial.peek', 'Serial.flush', 'Serial.end', 'Servo.attach', 'Servo.write', 'Servo.writeMicroseconds', 'Servo.read', 'Servo.attached', 'Servo.detach',
+  'LiquidCrystal.begin', 'LiquidCrystal.clear', 'LiquidCrystal.home', 'LiquidCrystal.setCursor', 'LiquidCrystal.print', 'LiquidCrystal.write', 'LiquidCrystal.cursor',
+  'LiquidCrystal.noCursor', 'LiquidCrystal.blink', 'LiquidCrystal.noBlink', 'LiquidCrystal.display', 'LiquidCrystal.noDisplay', 'LiquidCrystal.scrollDisplayLeft',
+  'LiquidCrystal.scrollDisplayRight', 'LiquidCrystal.leftToRight', 'LiquidCrystal.rightToLeft', 'LiquidCrystal.autoscroll', 'LiquidCrystal.noAutoscroll', 'LiquidCrystal.createChar'];
 
 interface VarInfo { g: boolean; idx: number; ty: Ty; isConst: boolean; arr?: number }
 interface FnInfo { decl: FuncDecl; nslots: number; gen?: (args: number[] | unknown[]) => Gen<number> }
@@ -119,7 +124,7 @@ export function compileSketch(src: string): CompiledSketch {
 
   // ---------- expressions ----------
   function num(e: CE, line: number): Ev {
-    if (e.ty === 'str' || e.ty === 'servo' || e.arr) throw new CompileError('badOperand', line);
+    if (e.ty === 'str' || e.ty === 'servo' || e.ty === 'lcd' || e.arr) throw new CompileError('badOperand', line);
     if (e.ty === 'void') throw new CompileError('voidValue', line);
     return e.ev;
   }
@@ -140,6 +145,7 @@ export function compileSketch(src: string): CompiledSketch {
         if (v) {
           const get = slotGet(v);
           if (v.ty === 'servo') return { ty: 'servo', ev: () => 0, servo: get as (f: Frame) => ServoObj };
+          if (v.ty === 'lcd') return { ty: 'lcd', ev: () => 0 };
           if (v.arr !== undefined) return { ty: v.ty, ev: () => 0, arr: { len: v.arr, get: get as (f: Frame) => number[] } };
           const set = v.g ? (_f: Frame, x: number) => { R.G[v.idx] = x; } : (f: Frame, x: number) => { f.L[v.idx] = x; };
           return { ty: v.ty, ev: get as Ev, lv: v.isConst ? undefined : { get: get as Ev, set } };
@@ -194,7 +200,7 @@ export function compileSketch(src: string): CompiledSketch {
       case 'bin': return compileBin(e.op, compileExpr(e.a), compileExpr(e.b), e.line);
       case 'assign': {
         const t = compileExpr(e.target);
-        if (!t.lv) throw new CompileError(t.ty === 'servo' || t.arr ? 'unsupported' : 'notLvalue', e.line, ['=']);
+        if (!t.lv) throw new CompileError(t.ty === 'servo' || t.ty === 'lcd' || t.arr ? 'unsupported' : 'notLvalue', e.line, ['=']);
         const { get, set } = t.lv, ty = t.ty;
         if (e.e.t === 'list') throw new CompileError('unsupported', e.line, ['{…}']);
         const rhs = compileExpr(e.e);
@@ -279,6 +285,83 @@ export function compileSketch(src: string): CompiledSketch {
     if (e.args.length < min || e.args.length > max) throw new CompileError('argCount', e.line, [e.obj ? `${e.obj}.${e.name}` : e.name, String(min === max ? min : `${min}–${max}`)]);
   }
 
+  /**
+   * LiquidCrystal on the pins: every call toggles RS, R/W, E and the data pins through the host with the timing of
+   * the controller's published initialisation and instruction times, so the panel only works if it is wired.
+   */
+  function compileLcd(e: Extract<Expr, { t: 'call' }>, lo: (f: Frame) => LcdObj): CE {
+    const H = () => R.host;
+    const A = (i: number, ty: Ty = 'i32') => conv(compileExpr(e.args[i]), ty, e.line);
+    const pulse = (o: LcdObj) => { const h = H(); h.digitalWrite(o.en, 0); h.advance(1); h.digitalWrite(o.en, 1); h.advance(1); h.digitalWrite(o.en, 0); h.advance(100); };
+    const bits = (o: LcdObj, v: number, n: number) => { for (let i = 0; i < n; i++) H().digitalWrite(o.d[i], (v >> i) & 1); pulse(o); };
+    const send = (o: LcdObj, v: number, rs: number) => {
+      const h = H();
+      h.digitalWrite(o.rs, rs);
+      if (o.rw >= 0) h.digitalWrite(o.rw, 0);
+      if (o.d.length === 8) bits(o, v, 8); else { bits(o, v >> 4, 4); bits(o, v & 15, 4); }
+    };
+    const cmd = (o: LcdObj, v: number) => send(o, v & 0xff, 0);
+    const put = (o: LcdObj, v: number) => send(o, v & 0xff, 1);
+    // Text goes out as UTF-8 bytes, like a sketch compiled from a UTF-8 source file.
+    const bytes = (t: string) => [...new TextEncoder().encode(t)];
+    const V = (ty: Ty, ev: Ev): CE => ({ ty, ev });
+    switch (e.name) {
+      case 'begin': argc(e, 2, 3); {
+        const c = A(0), r = A(1), cs = e.args[2] ? A(2) : null;
+        return V('void', (f) => {
+          const o = lo(f), h = H(), cols = c(f), rows = Math.max(1, Math.min(4, r(f)));
+          o.rows = rows; o.offs = [0x00, 0x40, cols, 0x40 + cols];
+          o.fn = (o.d.length === 8 ? 0x10 : 0) | (rows > 1 ? 0x08 : 0) | (cs && cs(f) && rows === 1 ? 0x04 : 0);
+          for (const p of [o.rs, o.en, ...o.d]) h.pinMode(p, 1);
+          if (o.rw >= 0) h.pinMode(o.rw, 1);
+          h.advance(50_000);
+          h.digitalWrite(o.rs, 0); h.digitalWrite(o.en, 0); if (o.rw >= 0) h.digitalWrite(o.rw, 0);
+          if (o.d.length === 4) { bits(o, 3, 4); h.advance(4500); bits(o, 3, 4); h.advance(4500); bits(o, 3, 4); h.advance(150); bits(o, 2, 4); }
+          else { cmd(o, 0x20 | o.fn); h.advance(4500); cmd(o, 0x20 | o.fn); h.advance(150); cmd(o, 0x20 | o.fn); }
+          cmd(o, 0x20 | o.fn);
+          o.ctl = 0x04; cmd(o, 0x08 | o.ctl);
+          cmd(o, 0x01); h.advance(2000);
+          o.mode = 0x02; cmd(o, 0x04 | o.mode);
+          return 0;
+        });
+      }
+      case 'clear': argc(e, 0); return V('void', (f) => { cmd(lo(f), 0x01); H().advance(2000); return 0; });
+      case 'home': argc(e, 0); return V('void', (f) => { cmd(lo(f), 0x02); H().advance(2000); return 0; });
+      case 'setCursor': argc(e, 2); { const c = A(0), r = A(1); return V('void', (f) => { const o = lo(f); const row = Math.max(0, Math.min(o.rows - 1, 3, r(f))); cmd(o, 0x80 | ((c(f) + o.offs[row]) & 0x7f)); return 0; }); }
+      case 'print': case 'println': {
+        argc(e, e.name === 'println' ? 0 : 1, 2);
+        const nl = e.name === 'println' ? '\r\n' : '';
+        const t = e.args.length ? textOf(compileExpr(e.args[0]), e.line, e.args[1] ? compileExpr(e.args[1]) : undefined) : () => '';
+        return V('u16', (f) => { const o = lo(f), b = bytes(t(f) + nl); for (const x of b) put(o, x); return b.length; });
+      }
+      case 'write': argc(e, 1); {
+        const x = compileExpr(e.args[0]);
+        if (x.str) { const st = x.str; return V('u16', (f) => { const o = lo(f), b = bytes(st(f)); for (const y of b) put(o, y); return b.length; }); }
+        const v = num(x, e.line);
+        return V('u16', (f) => { put(lo(f), v(f)); return 1; });
+      }
+      case 'display': case 'noDisplay': case 'cursor': case 'noCursor': case 'blink': case 'noBlink': {
+        argc(e, 0);
+        const bit = e.name.endsWith('isplay') ? 0x04 : e.name.endsWith('ursor') ? 0x02 : 0x01, on = !e.name.startsWith('no');
+        return V('void', (f) => { const o = lo(f); o.ctl = on ? o.ctl | bit : o.ctl & ~bit; cmd(o, 0x08 | o.ctl); return 0; });
+      }
+      case 'scrollDisplayLeft': argc(e, 0); return V('void', (f) => (cmd(lo(f), 0x18), 0));
+      case 'scrollDisplayRight': argc(e, 0); return V('void', (f) => (cmd(lo(f), 0x1c), 0));
+      case 'leftToRight': case 'rightToLeft': case 'autoscroll': case 'noAutoscroll': {
+        argc(e, 0);
+        const bit = e.name.endsWith('oscroll') ? 0x01 : 0x02, on = e.name === 'leftToRight' || e.name === 'autoscroll';
+        return V('void', (f) => { const o = lo(f); o.mode = on ? o.mode | bit : o.mode & ~bit; cmd(o, 0x04 | o.mode); return 0; });
+      }
+      case 'createChar': argc(e, 2); {
+        const n = A(0), m = compileExpr(e.args[1]);
+        if (!m.arr) throw new CompileError('notArray', e.line);
+        const arr = m.arr.get;
+        return V('void', (f) => { const o = lo(f), a = arr(f); cmd(o, 0x40 | ((n(f) & 7) << 3)); for (let i = 0; i < 8; i++) put(o, a[i] ?? 0); return 0; });
+      }
+      default: throw new CompileError('unsupported', e.line, [`${e.obj}.${e.name}`]);
+    }
+  }
+
   function compileCall(e: Extract<Expr, { t: 'call' }>): CE & { delay?: (f: Frame) => number } {
     const A = (i: number, ty: Ty = 'i32') => conv(compileExpr(e.args[i]), ty, e.line);
     const H = () => R.host;
@@ -303,6 +386,7 @@ export function compileSketch(src: string): CompiledSketch {
     if (e.obj) {
       const v = lookup(e.obj);
       if (!v) throw new CompileError('undeclared', e.line, [e.obj]);
+      if (v.ty === 'lcd') return compileLcd(e, slotGet(v) as (f: Frame) => LcdObj);
       if (v.ty !== 'servo') throw new CompileError('unsupported', e.line, [`${e.obj}.${e.name}`]);
       const so = slotGet(v) as (f: Frame) => ServoObj;
       switch (e.name) {
@@ -415,6 +499,19 @@ export function compileSketch(src: string): CompiledSketch {
     if (global) info.idx = globals.size;
     const store = (f: Frame, v: unknown) => { if (global) R.G[info.idx] = v; else f.L[info.idx] = v; };
     if (d.ty === 'servo') { if (d.arr || d.init) throw new CompileError('unsupported', d.line, ['Servo[]']); scope.set(d.name, info); return (f) => store(f, { pin: -1, angle: 90 }); }
+    if (d.ty === 'lcd') {
+      if (d.arr || d.init) throw new CompileError('unsupported', d.line, ['LiquidCrystal[]']);
+      const args = (d.ctor ?? []).map((x) => conv(compileExpr(x), 'i16', d.line));
+      // (rs, en, d4…d7) · (rs, rw, en, d4…d7) · (rs, en, d0…d7) · (rs, rw, en, d0…d7)
+      if (![6, 7, 10, 11].includes(args.length)) throw new CompileError('argCount', d.line, ['LiquidCrystal', '6, 7, 10, 11']);
+      const rw = args.length === 7 || args.length === 11;
+      scope.set(d.name, info);
+      return (f) => {
+        const v = args.map((a) => a(f));
+        const o: LcdObj = { rs: v[0], rw: rw ? v[1] : -1, en: v[rw ? 2 : 1], d: v.slice(rw ? 3 : 2), fn: 0, ctl: 0, mode: 0, offs: [0, 0x40, 16, 0x50], rows: 1 };
+        store(f, o);
+      };
+    }
     if (d.arr) {
       let items: Ev[] = [];
       if (d.init) {

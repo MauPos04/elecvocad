@@ -72,5 +72,5 @@ export const pinoutOf = (type: string, v: unknown): string => {
 
 /** Standard numbers of the logic and IC families, shown only as a reference in the inspector (generic names in the UI). */
 export const IC_REF: Partial<Record<string, string>> = {
-  gate_and: '74HC08', gate_or: '74HC32', gate_nand: '74HC00', gate_nor: '74HC02', gate_xor: '74HC86', gate_not: '74HC04', timer555: '555', shift595: '74HC595',
+  gate_and: '74HC08', gate_or: '74HC32', gate_nand: '74HC00', gate_nor: '74HC02', gate_xor: '74HC86', gate_not: '74HC04', timer555: '555', shift595: '74HC595', lcd: 'HD44780',
 };

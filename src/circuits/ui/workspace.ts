@@ -15,6 +15,8 @@ import type { CircuitStore } from '../store';
 import { CodeEditor } from './code-panel';
 import { drawPart, type Drawn } from './draw';
 import { buildSchematic } from './schematic';
+import { SerialPlotter } from './plotter';
+import { LCD_SIZES } from '../sim/hd44780';
 import { s } from './svg';
 import { h, download, sanitizeFileName } from '../../ui/dom';
 import { getLang } from '../../ui/i18n';
@@ -50,7 +52,13 @@ export class CircuitWorkspace {
   lastView: FrameView | null = null;
   private raf = 0;
   private lastT = 0;
-  private serialLines: string[] = [''];
+  /** Serial monitor lines and plotter of each board (the monitor shows the selected board, else the first). */
+  private serialBy = new Map<string, string[]>();
+  private plotters = new Map<string, SerialPlotter>();
+  private plotSvg!: SVGSVGElement;
+  private get serialKey(): string { return this.board()?.id ?? ''; }
+  private get serialLines(): string[] { let l = this.serialBy.get(this.serialKey); if (!l) { l = ['']; this.serialBy.set(this.serialKey, l); } return l; }
+  private plotterOf(id: string): SerialPlotter { let pl = this.plotters.get(id); if (!pl) { pl = new SerialPlotter(); this.plotters.set(id, pl); } return pl; }
   private autoscroll = true;
   private codeOpen = false;
   private code!: CodeEditor;
@@ -228,6 +236,7 @@ export class CircuitWorkspace {
     this.els.console = h('div', { class: 'cx-console', 'data-testid': 'cx-console', role: 'log' }, ct('noErrors'));
     this.els.serialOut = h('pre', { class: 'cx-serial-out', 'data-testid': 'serial-out', 'aria-live': 'polite' });
     this.els.serialState = h('div', { class: 'cx-muted', 'data-testid': 'serial-state' }, ct('serialEmpty'));
+    this.els.serialBoard = h('div', { class: 'cx-muted cx-small', 'data-testid': 'serial-board', hidden: true });
     const sIn = h('input', { class: 'cx-serial-in', 'data-testid': 'serial-input', 'aria-label': ct('send') }) as HTMLInputElement;
     const send = () => { if (this.engine && sIn.value) { const b = this.board(); if (b) this.engine.serialSend(b.id, sIn.value); sIn.value = ''; } };
     sIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') send(); });
@@ -235,25 +244,33 @@ export class CircuitWorkspace {
     auto.addEventListener('change', () => { this.autoscroll = auto.checked; });
     const tabC = h('button', { class: 'cx-tab', 'data-testid': 'tab-console', onclick: () => this.showTab('console') }, ct('console'));
     const tabS = h('button', { class: 'cx-tab on', 'data-testid': 'tab-serial', onclick: () => this.showTab('serial') }, ct('serial'));
-    this.els.tabC = tabC; this.els.tabS = tabS;
+    const tabP = h('button', { class: 'cx-tab', 'data-testid': 'tab-plotter', onclick: () => this.showTab('plotter') }, ct('plotter'));
+    this.els.tabC = tabC; this.els.tabS = tabS; this.els.tabP = tabP;
+    this.plotSvg = s('svg', { class: 'cx-plot', 'data-testid': 'plotter-svg', role: 'img', 'aria-label': ct('plotter'), preserveAspectRatio: 'none' }) as SVGSVGElement;
+    this.els.panePlot = h('div', { class: 'cx-pane', hidden: true }, this.plotSvg,
+      h('div', { class: 'cx-row' }, h('p', { class: 'cx-muted cx-small' }, ct('plotterHelp')),
+        h('button', { class: 'cx-btn', 'data-testid': 'plotter-clear', onclick: () => { this.plotterOf(this.serialKey).clear(); this.renderPlot(); } }, ct('clear'))));
     this.els.paneConsole = h('div', { class: 'cx-pane', hidden: true }, this.els.console);
-    this.els.paneSerial = h('div', { class: 'cx-pane' }, this.els.serialState, this.els.serialOut,
+    this.els.paneSerial = h('div', { class: 'cx-pane' }, this.els.serialBoard, this.els.serialState, this.els.serialOut,
       h('div', { class: 'cx-row' }, sIn, h('button', { class: 'cx-btn', 'data-testid': 'serial-send', onclick: send }, ct('send')),
-        h('button', { class: 'cx-btn', 'data-testid': 'serial-clear', onclick: () => { this.serialLines = ['']; this.renderSerial(); } }, ct('clear')),
+        h('button', { class: 'cx-btn', 'data-testid': 'serial-clear', onclick: () => { this.serialBy.set(this.serialKey, ['']); this.renderSerial(); } }, ct('clear')),
         h('label', { class: 'cx-check' }, auto, ct('autoscroll'))));
     const help = h('details', { class: 'cx-help' }, h('summary', {}, ct('supported')), h('p', {}, ct('supportedHelp')), h('p', { class: 'cx-mono' }, SUPPORTED_FUNCTIONS.join(', ')));
     this.els.code.append(
       h('div', { class: 'cx-row' }, sel, h('button', { class: 'cx-btn', 'data-testid': 'load-hex', onclick: () => hexInput.click() }, ct('loadHex')),
         h('button', { class: 'cx-btn', 'data-testid': 'clear-hex', onclick: () => this.setBoardProps({ program: 'code' }, ct('clearHex')) }, ct('clearHex')), hexInput),
       modes, this.els.progInfo, this.els.blocks, editorHost, help,
-      h('div', { class: 'cx-tabs' }, tabS, tabC), this.els.paneSerial, this.els.paneConsole);
+      h('div', { class: 'cx-tabs' }, tabS, tabP, tabC), this.els.paneSerial, this.els.panePlot, this.els.paneConsole);
   }
 
-  private showTab(t: 'console' | 'serial') {
+  private showTab(t: 'console' | 'serial' | 'plotter') {
     this.els.paneConsole.hidden = t !== 'console';
     this.els.paneSerial.hidden = t !== 'serial';
+    this.els.panePlot.hidden = t !== 'plotter';
     this.els.tabC.classList.toggle('on', t === 'console');
     this.els.tabS.classList.toggle('on', t === 'serial');
+    this.els.tabP.classList.toggle('on', t === 'plotter');
+    if (t === 'plotter') this.renderPlot();
   }
 
   // ---------------------------------------------------------------- view transform
@@ -805,8 +822,9 @@ export class CircuitWorkspace {
     this.flushCode();
     this.cancelModes();
     const eng = new SimEngine(this.store.doc);
-    this.serialLines = [''];
-    eng.onSerial = (_id, t) => this.appendSerial(t);
+    this.serialBy.clear();
+    this.plotters.clear();
+    eng.onSerial = (id, t) => this.appendSerial(id, t);
     eng.onError = (e) => { this.errors = [e]; this.renderConsole(); this.stopSim(); };
     const errs = eng.start();
     const fatal = errs.filter((x) => x.kind !== 'extraBoard');
@@ -896,6 +914,12 @@ export class CircuitWorkspace {
     this.updateAudio(v);
     const b = this.board();
     if (b && this.engine) this.els.serialState.textContent = this.engine.serialOpen(b.id) ? '' : ct('serialClosed');
+    const ids = this.engine?.boardIds ?? [];
+    this.els.serialBoard.hidden = ids.length < 2;
+    if (b && ids.length > 1) {
+      const t = `${ct('monitorOf')}: EV-1 #${ids.indexOf(b.id) + 1}`;
+      if (this.els.serialBoard.textContent !== t) { this.els.serialBoard.textContent = t; this.renderSerial(); }
+    }
     this.renderStatusSim(v);
   }
 
@@ -971,12 +995,15 @@ export class CircuitWorkspace {
 
   // ---------------------------------------------------------------- serial & console
   private lastSerialAt = -1e9;
-  private appendSerial(t: string) {
+  private appendSerial(id: string, t: string) {
     this.lastSerialAt = performance.now();
+    this.plotterOf(id).feed(t);
+    let lines = this.serialBy.get(id);
+    if (!lines) { lines = ['']; this.serialBy.set(id, lines); }
     for (const ch of t) {
       if (ch === '\r') continue;
-      if (ch === '\n') { this.serialLines.push(''); if (this.serialLines.length > 1001) this.serialLines.shift(); }
-      else this.serialLines[this.serialLines.length - 1] += ch;
+      if (ch === '\n') { lines.push(''); if (lines.length > 1001) lines.shift(); }
+      else lines[lines.length - 1] += ch;
     }
     this.renderSerial();
   }
@@ -989,7 +1016,12 @@ export class CircuitWorkspace {
       out.textContent = this.serialLines.join('\n');
       if (this.autoscroll) out.scrollTop = out.scrollHeight;
       if (!this.engine) this.els.serialState.textContent = this.serialLines.join('') ? '' : ct('serialEmpty');
+      if (!this.els.panePlot.hidden) this.renderPlotNow();
     });
+  }
+  private renderPlot() { this.renderSerial(); }
+  private renderPlotNow() {
+    this.plotterOf(this.serialKey).render(this.plotSvg, [C.scopeTrace1, C.scopeTrace2, WIRE_COLORS[1].hex, WIRE_COLORS[4].hex, WIRE_COLORS[7].hex, WIRE_COLORS[2].hex]);
   }
   get serialText() { return this.serialLines.join('\n'); }
   private renderConsole() {
@@ -1135,6 +1167,19 @@ export class CircuitWorkspace {
         sel.addEventListener('change', () => this.setProp(p.id, 'color', sel.value, ct('ledColor')));
         box.append(choice('common', ct('common'), SEG7_COMMON.map((c) => [c, ct(`common_${c}` as CKey)]), seg7Common(p.props.common), String), field(ct('ledColor'), sel),
           h('p', { class: 'cx-muted cx-small' }, ct('variantHelp')));
+        break;
+      }
+      case 'lcd':
+        box.append(choice('size', ct('lcdSize'), Object.keys(LCD_SIZES).map((k) => [k, k.replace('x', ' × ')]), String(p.props.size ?? '16x2'), String),
+          choice('backlight', ct('backlight'), [['blue', ct('bl_blue')], ['green', ct('bl_green')]], String(p.props.backlight ?? 'blue'), String),
+          h('p', { class: 'cx-small', 'data-testid': 'ic-ref' }, `${ct('icRef')}: ${IC_REF.lcd}`), h('p', { class: 'cx-muted cx-small' }, ct('lcdHelp')), h('p', { class: 'cx-muted cx-small' }, ct('variantHelp')));
+        break;
+      case 'ultrasonic': {
+        const cur = Number(this.engine?.live.get(p.id)?.dist ?? p.props.dist ?? 50);
+        const out = h('output', { 'data-testid': 'dist-out' }, `${cur} cm`);
+        const r = h('input', { type: 'range', min: 1, max: 450, step: 1, value: cur, 'data-testid': 'dist-slider', 'aria-label': ct('distance') }) as HTMLInputElement;
+        r.addEventListener('input', () => { out.textContent = `${r.value} cm`; live('dist', Number(r.value)); });
+        box.append(field(ct('distance'), h('div', { class: 'cx-row' }, r, out)), ...qty('temp', ct('airTemp'), '', -20, 50, '', true), h('p', { class: 'cx-muted cx-small' }, ct('sonarHelp')));
         break;
       }
       case 'relay':

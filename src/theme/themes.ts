@@ -93,6 +93,7 @@ const PARTS: ThemeParts = {
   instrumentBody: '#3a332b', instrumentDisplay: '#dce7d2', instrumentInk: '#1f1b16',
   capCeramic: '#d9a441', capElectrolytic: '#1f4e79', capStripe: '#dfe6ee', ferrite: '#4a4540',
   scopeScreen: '#13201a', scopeGrid: '#3d5c4b', scopeTrace1: '#f0e442', scopeTrace2: '#56b4e9',
+  lcdBlueLit: '#2b5bd6', lcdBlueDim: '#1b2c57', lcdBlueInk: '#eef4ff', lcdGreenLit: '#b4cf3c', lcdGreenDim: '#6f7d3c', lcdGreenInk: '#1f2a10',
   wireGrey: '#8c7f70',
   led: {
     red: { off: '#b9675f', on: '#ff2a1a' }, yellow: { off: '#c9b75a', on: '#ffe53b' }, green: { off: '#6e9c7a', on: '#38e070' },

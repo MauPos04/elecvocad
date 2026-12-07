@@ -1,8 +1,9 @@
 /** Original SVG drawings of every part (local grid units, 1 = 0.1 in). */
-import { BB_RAILS, BB_ROWS, BB_ROW_Y, bbColumns, bbRailXs, CATALOG, formatSi, formatValue, pinsOf as pinDefs, resistorBands, UNO_H, UNO_W } from '../catalog';
+import { BB_RAILS, BB_ROWS, BB_ROW_Y, bbColumns, bbRailXs, bodyOf, CATALOG, formatSi, formatValue, pinsOf as pinDefs, resistorBands, UNO_H, UNO_W } from '../catalog';
 import { BAND_HEX, C, LED_HEX } from '../colors';
 import type { CPart, PartType } from '../model';
 import { SCOPE_POINTS, SEG7_SEGS, type PartState } from '../sim/circuit';
+import { glyphRows, lcdSize } from '../sim/hd44780';
 import { capCan, capVolts, pinoutOf, pkgOf, relayCoil, RES_WATTS_DEFAULT, resSize, resWatts, seg7Common, wattsLabel } from '../variants';
 import { getLang } from '../../ui/i18n';
 import { s } from './svg';
@@ -479,12 +480,86 @@ function relayPart(part: CPart, g: SVGGElement): Drawn {
   };
 }
 
+/** Dot geometry of the character cells (grid units): 5 × 8 dots per cell. */
+const LCD_DOT = 0.232, LCD_DOT_SIZE = 0.2, LCD_PITCH_X = 1.4, LCD_PITCH_Y = 2.3;
+function lcdPart(part: CPart, g: SVGGElement): Drawn {
+  const [x0, y0, x1, y1] = bodyOf(part);
+  const { cols, rows } = lcdSize(part.props.size);
+  const green = String(part.props.backlight ?? 'blue') === 'green';
+  const lit = green ? C.lcdGreenLit : C.lcdBlueLit, dim = green ? C.lcdGreenDim : C.lcdBlueDim, inkCol = green ? C.lcdGreenInk : C.lcdBlueInk;
+  g.append(s('rect', { class: 'cx-body', x: x0, y: y0, width: x1 - x0, height: y1 - y0, rx: 0.3, fill: C.boardPcb, stroke: C.metalDark, 'stroke-width': 0.05 }));
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2 - 0.6;
+  const tw = cols * LCD_PITCH_X, th = rows * LCD_PITCH_Y, tx = cx - tw / 2, ty = cy - th / 2;
+  g.append(s('rect', { x: tx - 1.6, y: ty - 1.5, width: tw + 3.2, height: th + 3, rx: 0.2, fill: C.boardChip, 'pointer-events': 'none' }));
+  const glass = s('rect', { class: 'cx-lcd-glass', x: tx - 0.7, y: ty - 0.6, width: tw + 1.4, height: th + 1.2, fill: dim, 'pointer-events': 'none' });
+  g.append(glass);
+  // Faint dot matrix of every cell, and the lit dots drawn as one path.
+  let grid = '';
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) grid += `M${(tx + c * LCD_PITCH_X).toFixed(3)},${(ty + r * LCD_PITCH_Y).toFixed(3)}h${(5 * LCD_DOT).toFixed(3)}v${(8 * LCD_DOT).toFixed(3)}h${(-5 * LCD_DOT).toFixed(3)}z`;
+  g.append(s('path', { d: grid, fill: inkCol, opacity: 0.08, 'pointer-events': 'none' }));
+  const dots = s('path', { class: 'cx-lcd-dots', d: '', fill: inkCol, 'pointer-events': 'none' });
+  g.append(dots);
+  g.append(ink(x0 + 0.4, y1 - 0.9, `${cols}×${rows}`, 0.5, C.boardSilk));
+  ['VSS', 'VDD', 'V0', 'RS', 'RW', 'E', 'D0', 'D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'A', 'K'].forEach((n, i) => g.append(ink(i, -0.75, n, 0.28, C.boardSilk)));
+  pinsOf(part, g);
+  return {
+    g, update(st, running) {
+      const v = running ? st?.lcd?.view : undefined;
+      const on = !!(v && st?.lcd?.powered && v.on);
+      glass.setAttribute('fill', running && (st?.brightness ?? 0) > 0.1 ? lit : dim);
+      dots.setAttribute('opacity', String(on ? Math.max(0.05, st?.lcd?.contrast ?? 1) : 0));
+      let d = '';
+      const lines: string[] = [];
+      if (v && on) {
+        const blinkOn = Math.floor(performance.now() / 530) % 2 === 0;
+        v.codes.forEach((code, i) => {
+          const r = Math.floor(i / v.cols), c = i % v.cols, bx = tx + c * LCD_PITCH_X, by = ty + r * LCD_PITCH_Y;
+          const rowsBits = glyphRows(code, v.cgram);
+          if (i === v.cursor && v.underline) rowsBits[7] = 31;
+          if (i === v.cursor && v.blink && blinkOn) rowsBits.fill(31);
+          rowsBits.forEach((bits, yy) => { for (let xx = 0; xx < 5; xx++) if (bits & (16 >> xx)) d += `M${(bx + xx * LCD_DOT).toFixed(3)},${(by + yy * LCD_DOT).toFixed(3)}h${LCD_DOT_SIZE}v${LCD_DOT_SIZE}h-${LCD_DOT_SIZE}z`; });
+        });
+        for (let r = 0; r < v.rows; r++) lines.push(v.codes.slice(r * v.cols, (r + 1) * v.cols).map((x) => (x >= 0x20 && x <= 0x7e ? String.fromCharCode(x) : x < 8 ? String(x) : '?')).join(''));
+      }
+      dots.setAttribute('d', d);
+      g.dataset.lines = lines.join('|');
+      g.dataset.on = on ? '1' : '';
+      g.dataset.backlight = running && (st?.brightness ?? 0) > 0.1 ? '1' : '';
+    },
+  };
+}
+
+function ultrasonicPart(part: CPart, g: SVGGElement): Drawn {
+  const [x0, y0, x1, y1] = CATALOG[part.type].body;
+  g.append(s('rect', { class: 'cx-body', x: x0, y: y0, width: x1 - x0, height: y1 - y0, rx: 0.25, fill: C.boardPcb, stroke: C.metalDark, 'stroke-width': 0.05 }));
+  for (const x of [-2.6, 5.6]) {
+    g.append(s('circle', { cx: x, cy: -4.3, r: 2.9, fill: C.metal, stroke: C.metalDark, 'stroke-width': 0.08, 'pointer-events': 'none' }));
+    g.append(s('circle', { cx: x, cy: -4.3, r: 2.2, fill: C.metalDark, opacity: 0.55, 'pointer-events': 'none' }));
+  }
+  g.append(ink(-2.6, -7.5, 'T', 0.45, C.boardSilk), ink(5.6, -7.5, 'R', 0.45, C.boardSilk));
+  const dist = ink(1.5, -2.2, '', 0.5, C.boardSilk);
+  const echo = s('circle', { cx: 1.5, cy: -4.9, r: 0.3, fill: C.metalDark, 'pointer-events': 'none' });
+  g.append(dist, echo);
+  for (const q of pinDefs(part)) g.append(ink(q.at[0], -0.75, q.name, 0.28, C.boardSilk));
+  pinsOf(part, g);
+  const show = (cm: number) => { dist.textContent = `${Math.round(cm)} cm`; g.dataset.dist = String(cm); };
+  show(Number(part.props.dist ?? 50));
+  return {
+    g, update(st, running) {
+      show(st?.dist ?? Number(part.props.dist ?? 50));
+      const e = running && !!st?.echo;
+      echo.setAttribute('fill', e ? C.simWarn : C.metalDark);
+      g.dataset.echo = e ? '1' : '';
+    },
+  };
+}
+
 const DRAW: Record<PartType, (p: CPart, g: SVGGElement) => Drawn> = {
   breadboard_full: breadboard, breadboard_half: breadboard, resistor, led, led_rgb: ledRgb, diode, battery9v: battery, battery_aa: battery, coin3v: battery,
   button, switch_slide: slide, pot, ldr, tmp36, piezo, servo, motor, multimeter, ev1: uno,
   capacitor, inductor, npn: transistor, pnp: transistor, nmos: transistor, funcgen, scope,
   gate_and: chip, gate_or: chip, gate_nand: chip, gate_nor: chip, gate_xor: chip, gate_not: chip, timer555: chip, opamp: chip, shift595: chip,
-  seg7, relay: relayPart,
+  seg7, relay: relayPart, lcd: lcdPart, ultrasonic: ultrasonicPart,
 };
 
 export function drawPart(part: CPart): Drawn & { setPos?: (p: number) => void } {
