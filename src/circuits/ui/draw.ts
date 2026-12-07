@@ -1,8 +1,9 @@
 /** Original SVG drawings of every part (local grid units, 1 = 0.1 in). */
-import { BB_RAILS, BB_ROWS, BB_ROW_Y, bbColumns, bbRailXs, CATALOG, formatSi, formatValue, resistorBands, UNO_H, UNO_W } from '../catalog';
+import { BB_RAILS, BB_ROWS, BB_ROW_Y, bbColumns, bbRailXs, CATALOG, formatSi, formatValue, pinsOf as pinDefs, resistorBands, UNO_H, UNO_W } from '../catalog';
 import { BAND_HEX, C, LED_HEX } from '../colors';
 import type { CPart, PartType } from '../model';
 import { SCOPE_POINTS, type PartState } from '../sim/circuit';
+import { capCan, capVolts, pinoutOf, pkgOf, RES_WATTS_DEFAULT, resSize, resWatts, wattsLabel } from '../variants';
 import { getLang } from '../../ui/i18n';
 import { s } from './svg';
 
@@ -16,7 +17,7 @@ const ink = (x: number, y: number, text: string, size: number, fill: string) => 
 const fmt = (v: number, u: string) => formatSi(v, u, getLang());
 
 function pinsOf(part: CPart, g: SVGGElement, withLeads = true) {
-  for (const p of CATALOG[part.type].pins) g.append(pinDot(p.id, p.at[0], p.at[1], p.name));
+  for (const p of pinDefs(part)) g.append(pinDot(p.id, p.at[0], p.at[1], p.name));
   void withLeads;
 }
 
@@ -41,13 +42,18 @@ function breadboard(part: CPart, g: SVGGElement): Drawn {
 }
 
 function resistor(part: CPart, g: SVGGElement): Drawn {
-  g.append(lead(0, 0, 4, 0));
-  g.append(s('rect', { class: 'cx-body', x: 0.7, y: -0.42, width: 2.6, height: 0.84, rx: 0.36, fill: C.resistorBody, stroke: C.metalDark, 'stroke-width': 0.05 }));
+  // ¼ W is the 1.0 drawing (2.6 × 0.84 units); other ratings scale it and spread the leads (variants.ts).
+  const sz = resSize(part.props.watts), kl = sz.len / 6.3, kd = sz.dia / 2.4, span = sz.span, len = 2.6 * kl, hh = 0.42 * kd, x0 = (span - len) / 2;
+  g.append(lead(0, 0, span, 0));
+  g.append(s('rect', { class: 'cx-body', x: x0, y: -hh, width: len, height: 2 * hh, rx: 0.36 * kd, fill: C.resistorBody, stroke: C.metalDark, 'stroke-width': 0.05 }));
   const ohms = Number(part.props.ohms ?? 1000);
-  resistorBands(ohms).forEach((b, i) => g.append(s('rect', { x: 1.05 + i * 0.5 + (i === 3 ? 0.25 : 0), y: -0.42, width: 0.22, height: 0.84, fill: BAND_HEX[b], 'pointer-events': 'none' })));
-  g.append(label(2, -0.7, formatValue(ohms, 'Ω', getLang()), 0.55, C.boardInk));
+  resistorBands(ohms).forEach((b, i) => g.append(s('rect', { x: x0 + (0.35 + i * 0.5 + (i === 3 ? 0.25 : 0)) * kl, y: -hh, width: 0.22 * kl, height: 2 * hh, fill: BAND_HEX[b], 'pointer-events': 'none' })));
+  const w = resWatts(part.props.watts);
+  g.append(label(span / 2, -hh - 0.28, formatValue(ohms, 'Ω', getLang()) + (w !== RES_WATTS_DEFAULT ? ` ${wattsLabel(w)}` : ''), 0.55, C.boardInk));
+  const warn = warnBadge(x0 + len + 0.1, -hh - 0.5);
+  g.append(warn);
   pinsOf(part, g);
-  return { g, update() {} };
+  return { g, update(st, running) { warn.setAttribute('visibility', running && st?.over ? 'visible' : 'hidden'); } };
 }
 
 function warnBadge(x: number, y: number) {
@@ -258,16 +264,24 @@ function capacitor(part: CPart, g: SVGGElement): Drawn {
   const f = Number(part.props.farads ?? 10e-6);
   const electro = f >= 1e-6;
   g.append(lead(0, 0, 0, -0.6), lead(2, 0, 2, -0.6));
+  const vr = capVolts(part.props.vmax);
+  let top: number;
   if (electro) {
-    g.append(s('rect', { class: 'cx-body', x: -0.45, y: -2.8, width: 2.9, height: 2.3, rx: 0.35, fill: C.capElectrolytic, stroke: C.metalDark, 'stroke-width': 0.05 }));
-    g.append(s('rect', { x: 1.75, y: -2.8, width: 0.55, height: 2.3, fill: C.capStripe, 'pointer-events': 'none' }), label(2.02, -1.45, '−', 0.55, C.capElectrolytic));
+    // Can size from C·V (variants.ts); 10 µF 25 V (6.3 × 11 mm) is the 2.9 × 2.3 reference drawing.
+    const can = capCan(f, vr), w = 2.9 * (can.dia / 6.3), hgt = 2.3 * (can.h / 11), x = 1 - w / 2;
+    top = -0.5 - hgt;
+    g.append(s('rect', { class: 'cx-body', x, y: top, width: w, height: hgt, rx: 0.35, fill: C.capElectrolytic, stroke: C.metalDark, 'stroke-width': 0.05 }));
+    g.append(s('rect', { x: x + w - 0.7, y: top, width: 0.55, height: hgt, fill: C.capStripe, 'pointer-events': 'none' }), label(x + w - 0.43, top + hgt * 0.6, '−', 0.55, C.capElectrolytic));
     g.append(label(-0.05, 0.85, '+', 0.6, C.railPos));
   } else {
+    top = -2.55;
     g.append(s('ellipse', { class: 'cx-body', cx: 1, cy: -1.55, rx: 1.15, ry: 1, fill: C.capCeramic, stroke: C.metalDark, 'stroke-width': 0.05 }));
   }
-  g.append(label(1, electro ? -3.05 : -2.75, formatValue(f, 'F', getLang()), 0.55, C.boardInk));
+  g.append(label(1, top - 0.25, `${formatValue(f, 'F', getLang())} ${formatValue(vr, 'V', getLang())}`, 0.5, C.boardInk));
+  const warn = warnBadge(2.6, top - 0.2);
+  g.append(warn);
   pinsOf(part, g);
-  return { g, update(st, running) { g.dataset.volts = running && st?.volts !== undefined ? st.volts.toFixed(3) : ''; } };
+  return { g, update(st, running) { g.dataset.volts = running && st?.volts !== undefined ? st.volts.toFixed(3) : ''; warn.setAttribute('visibility', running && st?.over ? 'visible' : 'hidden'); } };
 }
 
 function inductor(part: CPart, g: SVGGElement): Drawn {
@@ -279,25 +293,26 @@ function inductor(part: CPart, g: SVGGElement): Drawn {
   return { g, update() {} };
 }
 
-function bjt(part: CPart, g: SVGGElement): Drawn {
-  for (let i = 0; i < 3; i++) g.append(lead(i, 0, i, -0.45));
-  g.append(s('path', { class: 'cx-body', d: 'M-0.5,-0.45 L-0.5,-1.0 A1.5,0.9 0 0 1 2.5,-1.0 L2.5,-0.45 Z', fill: C.plastic }));
-  g.append(label(1, -0.75, part.type === 'pnp' ? 'PNP' : 'NPN', 0.45, C.plasticLight));
-  ['E', 'B', 'C'].forEach((n, i) => g.append(label(i, 0.85, n, 0.45, C.boardMuted)));
-  const warn = warnBadge(2.4, -1.8);
-  g.append(warn);
-  pinsOf(part, g);
-  return { g, update(st, running) { warn.setAttribute('visibility', running && st?.over ? 'visible' : 'hidden'); g.dataset.current = running && st?.current !== undefined ? st.current.toExponential(3) : ''; } };
-}
-
-function mosfet(part: CPart, g: SVGGElement): Drawn {
-  for (let i = 0; i < 3; i++) g.append(lead(i, 0, i, -0.5));
-  g.append(s('rect', { class: 'cx-body', x: -0.8, y: -4.5, width: 3.6, height: 1.6, rx: 0.1, fill: C.metal, stroke: C.metalDark, 'stroke-width': 0.05 }),
-    s('circle', { cx: 1, cy: -3.75, r: 0.38, fill: C.metalDark, 'pointer-events': 'none' }));
-  g.append(s('rect', { class: 'cx-body', x: -0.8, y: -3, width: 3.6, height: 2.5, rx: 0.1, fill: C.plastic }));
-  g.append(label(1, -1.5, 'N-MOS', 0.5, C.plasticLight));
-  ['G', 'D', 'S'].forEach((n, i) => g.append(label(i, 0.85, n, 0.45, C.boardMuted)));
-  const warn = warnBadge(2.6, -4.7);
+/** Transistors: TO-92 (half-round, small signal) or TO-220 (metal tab, power) by `pkg`; pin letters follow `pinout`. */
+function transistor(part: CPart, g: SVGGElement): Drawn {
+  const pkg = pkgOf(part.type, part.props.pkg);
+  const name = part.type === 'pnp' ? 'PNP' : part.type === 'npn' ? 'NPN' : 'N-MOS';
+  let warn: SVGElement;
+  if (pkg === 'to92') {
+    for (let i = 0; i < 3; i++) g.append(lead(i, 0, i, -0.45));
+    g.append(s('path', { class: 'cx-body', d: 'M-0.5,-0.45 L-0.5,-1.0 A1.5,0.9 0 0 1 2.5,-1.0 L2.5,-0.45 Z', fill: C.plastic }));
+    g.append(ink(1, -0.75, name, 0.45, C.plasticLight));
+    warn = warnBadge(2.4, -1.8);
+  } else {
+    for (let i = 0; i < 3; i++) g.append(lead(i, 0, i, -0.5));
+    g.append(s('rect', { class: 'cx-body', x: -0.8, y: -4.5, width: 3.6, height: 1.6, rx: 0.1, fill: C.metal, stroke: C.metalDark, 'stroke-width': 0.05 }),
+      s('circle', { cx: 1, cy: -3.75, r: 0.38, fill: C.metalDark, 'pointer-events': 'none' }));
+    g.append(s('rect', { class: 'cx-body', x: -0.8, y: -3, width: 3.6, height: 2.5, rx: 0.1, fill: C.plastic }));
+    g.append(ink(1, -1.5, name, 0.5, C.plasticLight));
+    warn = warnBadge(2.6, -4.7);
+  }
+  pinoutOf(part.type, part.props.pinout).split('').forEach((n, i) => g.append(label(i, 0.85, n, 0.45, C.boardMuted)));
+  g.dataset.pkg = pkg;
   g.append(warn);
   pinsOf(part, g);
   return { g, update(st, running) { warn.setAttribute('visibility', running && st?.over ? 'visible' : 'hidden'); g.dataset.current = running && st?.current !== undefined ? st.current.toExponential(3) : ''; } };
@@ -391,7 +406,7 @@ function scope(part: CPart, g: SVGGElement): Drawn {
 const DRAW: Record<PartType, (p: CPart, g: SVGGElement) => Drawn> = {
   breadboard_full: breadboard, breadboard_half: breadboard, resistor, led, led_rgb: ledRgb, diode, battery9v: battery, battery_aa: battery, coin3v: battery,
   button, switch_slide: slide, pot, ldr, tmp36, piezo, servo, motor, multimeter, ev1: uno,
-  capacitor, inductor, npn: bjt, pnp: bjt, nmos: mosfet, funcgen, scope,
+  capacitor, inductor, npn: transistor, pnp: transistor, nmos: transistor, funcgen, scope,
 };
 
 export function drawPart(part: CPart): Drawn & { setPos?: (p: number) => void } {

@@ -6,7 +6,7 @@
 import type { CircuitDoc } from '../model';
 import { AnalogSolver, type AElem, type VSrc } from './analog';
 import {
-  buildCircuit, deriveResult, PIN_R_OUT, PIN_R_PULLUP, SCOPE_POINTS, tmpElement,
+  buildCircuit, deriveResult, elemPower, PIN_R_OUT, PIN_R_PULLUP, SCOPE_POINTS, tmpElement,
   type Accum, type BuiltCircuit, type CircuitInputs, type CircuitResult, type PinDrive, type PinEl, type ScopeView, type Tagged,
 } from './circuit';
 
@@ -111,6 +111,9 @@ export class TransientCircuit {
   private curSum = new Float64Array(0);
   private filt = new Float64Array(0);
   private peak = new Float64Array(0);
+  /** Energy (J) per dissipating element (R, Q, M) over the frame, and their indices. */
+  private powSum = new Float64Array(0);
+  private powIdx: number[] = [];
   private instant: CircuitResult | null = null;
 
   constructor(readonly doc: CircuitDoc, inputs: CircuitInputs = {}) { this.rebuild(inputs); }
@@ -147,6 +150,8 @@ export class TransientCircuit {
     });
     const n = elems.length;
     this.vSum = new Float64Array(b.N); this.curSum = new Float64Array(n); this.filt = new Float64Array(n); this.peak = new Float64Array(n);
+    this.powSum = new Float64Array(this.tagged.length);
+    this.powIdx = this.tagged.flatMap((t, i) => (t.e.kind === 'R' || t.e.kind === 'Q' || t.e.kind === 'M' ? [i] : []));
     this.w = 0;
     this.h = this.chooseStep();
     this.instant = null;
@@ -216,9 +221,15 @@ export class TransientCircuit {
       const f = (this.filt[i] += (cur[i] - this.filt[i]) * a);
       if (Math.abs(f) > Math.abs(this.peak[i])) this.peak[i] = f;
     }
+    for (const i of this.powIdx) this.powSum[i] += this.powerAt(i) * h;
     this.w += h;
     for (const sc of this.scopes) sc.sample(this.t, v);
     this.instant = null;
+  }
+
+  private powerAt(i: number): number {
+    const e = this.tagged[i].e, s = this.solver;
+    return elemPower(e, s.v, s.cur[i], e.kind === 'Q' ? s.baseCurrent(i) : 0);
   }
 
   /** Instantaneous voltage at a part pin (what the microcontroller reads). */
@@ -229,7 +240,7 @@ export class TransientCircuit {
 
   /** Result at the current instant (no averaging); cached until the next step. */
   current(): CircuitResult {
-    if (!this.instant) this.instant = this.derive(this.solver.v, (i) => this.solver.cur[i], (i) => this.solver.cur[i]);
+    if (!this.instant) this.instant = this.derive(this.solver.v, (i) => this.solver.cur[i], (i) => this.solver.cur[i], (i) => this.powerAt(i));
     return this.instant;
   }
 
@@ -238,8 +249,8 @@ export class TransientCircuit {
     if (this.w <= 0) return this.current();
     const w = this.w;
     const vAvg = this.vSum.map((x) => x / w);
-    const r = this.derive(vAvg, (i) => this.curSum[i] / w, (i) => this.peak[i]);
-    this.vSum.fill(0); this.curSum.fill(0); this.peak.fill(0); this.w = 0;
+    const r = this.derive(vAvg, (i) => this.curSum[i] / w, (i) => this.peak[i], (i) => this.powSum[i] / w);
+    this.vSum.fill(0); this.curSum.fill(0); this.peak.fill(0); this.powSum.fill(0); this.w = 0;
     // TMP36 power state follows the averaged supply; a change rebuilds on the next call.
     let changed = false;
     for (const p of this.b.tmpParts) {
@@ -250,9 +261,10 @@ export class TransientCircuit {
     return r;
   }
 
-  private derive(v: Float64Array, avg: (i: number) => number, max: (i: number) => number): CircuitResult {
-    const acc: Accum = { vAvg: v, curAvg: new Map(), curMax: new Map(), pinCurAvg: new Map(), pinCurMax: new Map(), scopes: new Map() };
+  private derive(v: Float64Array, avg: (i: number) => number, max: (i: number) => number, pow: (i: number) => number): CircuitResult {
+    const acc: Accum = { vAvg: v, curAvg: new Map(), curMax: new Map(), pinCurAvg: new Map(), pinCurMax: new Map(), scopes: new Map(), powAvg: new Map() };
     this.tagged.forEach((t, i) => { acc.curAvg.set(t, avg(i)); acc.curMax.set(t, max(i)); });
+    for (const i of this.powIdx) acc.powAvg!.set(this.tagged[i], pow(i));
     const off = this.tagged.length;
     this.pinTagged.forEach(([pe], k) => { acc.pinCurAvg.set(pe, avg(off + k)); acc.pinCurMax.set(pe, max(off + k)); });
     for (const sc of this.scopes) acc.scopes!.set(sc.id, sc.view());

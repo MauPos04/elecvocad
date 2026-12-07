@@ -120,3 +120,44 @@ test('new parts: palette, value entry with SI prefixes, save and reopen, English
   await expect.poll(() => scope(page).getAttribute('data-triggered'), { timeout: 20_000 }).toBe('true');
   await shot(page, 'a07-filter-english');
 });
+
+test('F2-US-27: part variants — power rating, voltage rating, package and pin order from the inspector', async ({ page }) => {
+  await openCircuits(page);
+  const place = async (type: string, x: number, y: number) => {
+    await page.getByTestId(`part-${type}`).click();
+    const p = await page.evaluate(([a, b]) => (window as any).__elecvocadCircuits.toScreen(a, b), [x, y]);
+    await page.mouse.click(p.x, p.y);
+  };
+  const last = async () => (await doc(page)).parts.at(-1);
+  await place('resistor', 6, 8);
+  await expect(page.getByTestId('watts-select')).toHaveValue('0.25');
+  await page.getByTestId('watts-select').selectOption('2');
+  await expect.poll(async () => (await last()).props.watts).toBe(2);
+  await place('capacitor', 18, 10);
+  await page.getByTestId('farads-value').fill('2200u');
+  await page.getByTestId('farads-value').press('Enter');
+  await page.getByTestId('vmax-select').selectOption('63');
+  await expect.poll(async () => (await last()).props.vmax).toBe(63);
+  await place('npn', 6, 16);
+  await page.getByTestId('pkg-select').selectOption('to220');
+  await page.getByTestId('pinout-select').selectOption('BCE');
+  await expect.poll(async () => { const p = await last(); return `${p.props.pkg}/${p.props.pinout}`; }).toBe('to220/BCE');
+  await expect(page.locator('[data-type=npn]').first()).toHaveAttribute('data-pkg', 'to220');
+  await place('nmos', 14, 18);
+  await page.getByTestId('pkg-select').selectOption('to92');
+  await expect(page.locator('[data-type=nmos]').first()).toHaveAttribute('data-pkg', 'to92');
+  await expect(page.getByText(/hoja de datos/).first()).toBeVisible();
+  await page.getByTestId('cx-fit').click();
+  await shot(page, 'a09-variantes-claro');
+  await page.getByTestId('cx-scheme-dark').click();
+  await shot(page, 'a10-variantes-noche');
+  await page.getByTestId('circuit-view-3d').click();
+  await page.waitForTimeout(600);
+  await shot(page, 'a11-variantes-3d');
+  await page.getByTestId('circuit-view-2d').click();
+  // Saved with the project.
+  await page.waitForTimeout(800);
+  await page.reload();
+  await page.waitForFunction(() => (window as any).__elecvocad?.ready === true && !!(window as any).__elecvocadCircuits?.ws);
+  await expect.poll(async () => (await doc(page)).parts.map((x: { props: Record<string, unknown> }) => x.props.watts ?? x.props.vmax ?? x.props.pkg).join(',')).toBe('2,63,to220,to92');
+});

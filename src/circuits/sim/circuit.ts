@@ -4,6 +4,7 @@
  * part shows (LED brightness, meter reading, servo angle…) plus educational alerts.
  */
 import { CATALOG, LED_VF, partPins, unoPinNumber, type LedColor } from '../catalog';
+import { BJT_PKG, capVolts, MOS_PKG, pkgOf, resWatts } from '../variants';
 import type { CircuitDoc, CPart } from '../model';
 import { ptKey } from '../model';
 import { buildNetlist, isBreadboard, type Netlist } from './netlist';
@@ -33,14 +34,16 @@ export interface CircuitInputs {
   live?: ReadonlyMap<string, Record<string, number | string>>;
 }
 
-export type AlertKind = 'short' | 'unconnected' | 'wireOpen' | 'ledOver' | 'ledDamaged' | 'polarity' | 'pinOver' | 'floating' | 'ohmPowered' | 'noSupply' | 'capReverse' | 'overCurrent';
-export interface Alert { kind: AlertKind; partId: string; pins?: string[]; value?: number; wires?: string[] }
+export type AlertKind = 'short' | 'unconnected' | 'wireOpen' | 'ledOver' | 'ledDamaged' | 'polarity' | 'pinOver' | 'floating' | 'ohmPowered' | 'noSupply' | 'capReverse' | 'overCurrent' | 'overPower' | 'overVoltage';
+export interface Alert { kind: AlertKind; partId: string; pins?: string[]; value?: number; wires?: string[]; /** Rated value the alert compares against (W, V, A). */ limit?: number }
 
 export interface PartState {
   brightness?: number; current?: number; damaged?: boolean; over?: boolean;
   rgb?: [number, number, number];
   reading?: { value: number; unit: 'V' | 'A' | 'Ω'; ol?: boolean };
   angle?: number; speed?: number; freq?: number; pressed?: boolean; volts?: number; tx?: boolean;
+  /** Mean dissipated power (W): resistors and transistors. */
+  power?: number;
   /** Oscilloscope screen (only while the time-domain simulation runs). */
   scope?: ScopeView;
   /** Signal generator settings in effect (they can change during the simulation). */
@@ -64,10 +67,7 @@ export const SCOPE_POINTS = 500;
 /** Part types that need the time-domain (analog) solver; circuits without them keep the 1.0 DC path. */
 export const ANALOG_TYPES: ReadonlySet<string> = new Set(['capacitor', 'inductor', 'npn', 'pnp', 'nmos', 'funcgen', 'scope']);
 export const needsAnalog = (doc: CircuitDoc) => doc.parts.some((p) => ANALOG_TYPES.has(p.type));
-/** Maximum recommended currents for the transistor alerts (generic small-signal BJT, logic-level power MOSFET). */
-export const BJT_I_MAX = 0.6;
-export const MOS_I_MAX = 5;
-export const MOS_K = 0.5;
+/** Transistor limits and the MOSFET k depend on the package: see `BJT_PKG` / `MOS_PKG` in variants.ts. */
 export const MOS_LAMBDA = 0.01;
 export const FUNCGEN_R = 50;
 
@@ -126,6 +126,18 @@ export interface Accum {
   pinCurAvg: Map<PinEl, number>;
   pinCurMax: Map<PinEl, number>;
   scopes?: Map<string, ScopeView>;
+  /** Mean power (W) dissipated by resistors and transistors over the frame. */
+  powAvg?: Map<Tagged, number>;
+}
+
+/** Instantaneous power (W) of an element that dissipates heat (R, Q, M); 0 for the others. `ib` is the base current of a Q. */
+export function elemPower(e: AElem, v: ArrayLike<number>, i: number, ib = 0): number {
+  switch (e.kind) {
+    case 'R': return i * i * e.ohms;
+    case 'Q': return Math.abs((v[e.c] - v[e.e]) * i + (v[e.b] - v[e.e]) * ib);
+    case 'M': return Math.abs((v[e.d] - v[e.s]) * i);
+    default: return 0;
+  }
 }
 
 export function buildCircuit(doc: CircuitDoc, inputs: CircuitInputs = {}): BuiltCircuit {
@@ -180,7 +192,7 @@ export function buildCircuit(doc: CircuitDoc, inputs: CircuitInputs = {}): Built
       case 'npn': case 'pnp':
         base.push({ part: p.id, role: 'q', e: { kind: 'Q', c: pn(p, 'c'), b: pn(p, 'b'), e: pn(p, 'e'), pnp: p.type === 'pnp', beta: Math.min(1000, Math.max(10, num(prop(p, live, 'beta'), 100))) } });
         break;
-      case 'nmos': base.push({ part: p.id, role: 'm', e: { kind: 'M', d: pn(p, 'd'), g: pn(p, 'g'), s: pn(p, 's'), vth: Math.min(10, Math.max(0.3, num(prop(p, live, 'vth'), 2))), k: MOS_K, lambda: MOS_LAMBDA } }); break;
+      case 'nmos': base.push({ part: p.id, role: 'm', e: { kind: 'M', d: pn(p, 'd'), g: pn(p, 'g'), s: pn(p, 's'), vth: Math.min(10, Math.max(0.3, num(prop(p, live, 'vth'), 2))), k: MOS_PKG[pkgOf('nmos', p.props.pkg)].k, lambda: MOS_LAMBDA } }); break;
       case 'funcgen': {
         const pos = pn(p, 'pos'), neg = pn(p, 'neg');
         if (pos === neg) break;
@@ -233,8 +245,9 @@ export function evaluateCircuit(doc: CircuitDoc, inputs: CircuitInputs = {}): Ci
   const duties = [...new Set(pinEls.filter((x) => x.drive.mode === 'out' && x.drive.duty !== undefined && x.drive.duty > 0 && x.drive.duty < 1).map((x) => x.drive.duty!))].sort((a, b) => a - b);
   const bounds = [0, ...duties, 1];
 
-  const acc: Accum = { vAvg: new Float64Array(N), curAvg: new Map(), curMax: new Map(), pinCurAvg: new Map(), pinCurMax: new Map() };
+  const acc: Accum = { vAvg: new Float64Array(N), curAvg: new Map(), curMax: new Map(), pinCurAvg: new Map(), pinCurMax: new Map(), powAvg: new Map() };
   const { vAvg, curAvg, curMax, pinCurAvg, pinCurMax } = acc;
+  const powAvg = acc.powAvg!;
   const tmpPowered = new Map<string, boolean>(tmpParts.map((p) => [p.id, true]));
 
   for (let s = 0; s < bounds.length - 1; s++) {
@@ -268,6 +281,7 @@ export function evaluateCircuit(doc: CircuitDoc, inputs: CircuitInputs = {}): Ci
       const c = sol.current(t.e);
       curAvg.set(t, (curAvg.get(t) ?? 0) + w * c);
       if (Math.abs(c) > Math.abs(curMax.get(t) ?? 0)) curMax.set(t, c);
+      if (t.e.kind === 'R') powAvg.set(t, (powAvg.get(t) ?? 0) + w * elemPower(t.e, sol.v, c));
     }
     for (const [pe, e] of pinTagged) {
       const c = sol.current(e);
@@ -292,6 +306,7 @@ export function deriveResult(doc: CircuitDoc, inputs: CircuitInputs, b: BuiltCir
   const curOf = (id: string, role: string) => { const t = byPart.get(id)?.find((x) => x.role === role); return t ? curAvg.get(t) ?? 0 : 0; };
   const maxOf = (id: string, role: string) => { const t = byPart.get(id)?.find((x) => x.role === role); return t ? curMax.get(t) ?? 0 : 0; };
   const vd = (p: CPart, a: string, b: string) => vAvg[pn(p, a)] - vAvg[pn(p, b)];
+  const powOf = (id: string, role: string) => { const t = byPart.get(id)?.find((x) => x.role === role); return t ? acc.powAvg?.get(t) ?? 0 : 0; };
 
   for (const p of doc.parts) {
     const live = inputs.live;
@@ -318,7 +333,12 @@ export function deriveResult(doc: CircuitDoc, inputs: CircuitInputs, b: BuiltCir
         break;
       }
       case 'diode': st(p.id).current = curOf(p.id, 'd'); break;
-      case 'resistor': st(p.id).current = curOf(p.id, 'r'); break;
+      case 'resistor': {
+        const s = st(p.id), w = powOf(p.id, 'r'), rated = resWatts(p.props.watts);
+        s.current = curOf(p.id, 'r'); s.power = w;
+        if (w > rated) { s.over = true; alerts.push({ kind: 'overPower', partId: p.id, value: w, limit: rated }); }
+        break;
+      }
       case 'battery9v': case 'battery_aa': case 'coin3v': {
         const i = curOf(p.id, 'src');
         st(p.id).current = i;
@@ -364,7 +384,9 @@ export function deriveResult(doc: CircuitDoc, inputs: CircuitInputs, b: BuiltCir
         const s = st(p.id);
         s.current = curOf(p.id, 'c');
         s.volts = vd(p, 'p1', 'p2');
-        if (num(prop(p, live, 'farads'), 10e-6) >= 1e-6 && s.volts < -0.5) alerts.push({ kind: 'capReverse', partId: p.id, value: s.volts });
+        if (num(prop(p, live, 'farads'), 10e-6) >= 1e-6 && s.volts < -0.5) { s.over = true; alerts.push({ kind: 'capReverse', partId: p.id, value: s.volts }); }
+        const vr = capVolts(p.props.vmax);
+        if (Math.abs(s.volts) > vr) { s.over = true; alerts.push({ kind: 'overVoltage', partId: p.id, value: Math.abs(s.volts), limit: vr }); }
         break;
       }
       case 'inductor': st(p.id).current = curOf(p.id, 'l'); break;
@@ -372,8 +394,11 @@ export function deriveResult(doc: CircuitDoc, inputs: CircuitInputs, b: BuiltCir
         const role = p.type === 'nmos' ? 'm' : 'q';
         const s = st(p.id);
         s.current = curOf(p.id, role);
-        const imax = Math.abs(maxOf(p.id, role)), lim = p.type === 'nmos' ? MOS_I_MAX : BJT_I_MAX;
-        if (imax > lim) { s.over = true; alerts.push({ kind: 'overCurrent', partId: p.id, value: imax }); }
+        const pkg = pkgOf(p.type, p.props.pkg), lim = p.type === 'nmos' ? MOS_PKG[pkg] : BJT_PKG[pkg];
+        const imax = Math.abs(maxOf(p.id, role)), w = powOf(p.id, role);
+        s.power = w;
+        if (imax > lim.imax) { s.over = true; alerts.push({ kind: 'overCurrent', partId: p.id, value: imax, limit: lim.imax }); }
+        else if (w > lim.pmax) { s.over = true; alerts.push({ kind: 'overPower', partId: p.id, value: w, limit: lim.pmax }); }
         break;
       }
       case 'funcgen': {

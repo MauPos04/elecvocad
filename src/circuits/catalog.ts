@@ -1,6 +1,7 @@
 /** Part catalogue: pins (local grid coordinates), body box, defaults and search tags. All original. */
 import type { CPart, PartType, Pt, PropValue } from './model';
 import { rotatePt } from './model';
+import { capCan, capVolts, pinoutOf, pkgOf, resSize } from './variants';
 
 export interface PinDef { id: string; name: string; at: Pt }
 export interface PartDef {
@@ -74,7 +75,7 @@ export function unoPinNumber(id: string): number {
 const defs: PartDef[] = [
   { type: 'breadboard_full', category: 'breadboard', body: [-0.7, -0.8, 63.7, 16.8], pins: breadboardPins('breadboard_full'), defaults: {}, tags: 'protoboard breadboard 830' },
   { type: 'breadboard_half', category: 'breadboard', body: [-0.7, -0.8, 30.7, 16.8], pins: breadboardPins('breadboard_half'), defaults: {}, tags: 'protoboard breadboard 400 media half' },
-  { type: 'resistor', category: 'basic', body: [0.6, -0.45, 3.4, 0.45], pins: [p('p1', 0, 0, '1'), p('p2', 4, 0, '2')], defaults: { ohms: 1000 }, tags: 'resistencia resistor ohm' },
+  { type: 'resistor', category: 'basic', body: [0.6, -0.45, 3.4, 0.45], pins: [p('p1', 0, 0, '1'), p('p2', 4, 0, '2')], defaults: { ohms: 1000, watts: 0.25 }, tags: 'resistencia resistor ohm potencia vatio watt' },
   { type: 'led', category: 'output', body: [-0.5, -1.9, 1.5, -0.2], pins: [p('a', 0, 0, 'ánodo +'), p('k', 1, 0, 'cátodo −')], defaults: { color: 'red' }, tags: 'led luz light diodo' },
   { type: 'led_rgb', category: 'output', body: [-0.4, -2.2, 3.4, -0.2], pins: [p('r', 0, 0, 'R'), p('k', 1, 0, 'cátodo −'), p('g', 2, 0, 'G'), p('b', 3, 0, 'B')], defaults: {}, tags: 'led rgb color luz light' },
   { type: 'diode', category: 'basic', body: [0.6, -0.4, 2.4, 0.4], pins: [p('a', 0, 0, 'ánodo'), p('k', 3, 0, 'cátodo')], defaults: {}, tags: 'diodo diode rectificador' },
@@ -90,11 +91,11 @@ const defs: PartDef[] = [
   { type: 'servo', category: 'output', body: [0.6, -2.2, 8, 2.2], pins: [p('gnd', 0, -1, 'GND'), p('v', 0, 0, '+5V'), p('sig', 0, 1, 'señal')], defaults: {}, tags: 'servo motor 180' },
   { type: 'motor', category: 'output', body: [-1, -5, 3, -0.4], pins: [p('p1', 0, 0, '1'), p('p2', 2, 0, '2')], defaults: {}, tags: 'motor dc' },
   { type: 'multimeter', category: 'instrument', body: [-1, -9, 6, -0.4], pins: [p('pos', 0, 0, 'V/A/Ω'), p('com', 5, 0, 'COM')], defaults: { mode: 'V' }, tags: 'multimetro multimeter voltimetro amperimetro' },
-  { type: 'capacitor', category: 'basic', body: [-0.6, -2.9, 2.6, -0.2], pins: [p('p1', 0, 0, '+'), p('p2', 2, 0, '−')], defaults: { farads: 10e-6 }, tags: 'condensador capacitor capacitancia electrolitico ceramico faradio' },
+  { type: 'capacitor', category: 'basic', body: [-0.6, -2.9, 2.6, -0.2], pins: [p('p1', 0, 0, '+'), p('p2', 2, 0, '−')], defaults: { farads: 10e-6, vmax: 25 }, tags: 'condensador capacitor capacitancia electrolitico ceramico faradio' },
   { type: 'inductor', category: 'basic', body: [0.5, -0.6, 3.5, 0.6], pins: [p('p1', 0, 0, '1'), p('p2', 4, 0, '2')], defaults: { henries: 10e-3 }, tags: 'bobina inductor inductancia henrio choke' },
-  { type: 'npn', category: 'basic', body: [-0.6, -1.9, 2.6, -0.2], pins: [p('e', 0, 0, 'E'), p('b', 1, 0, 'B'), p('c', 2, 0, 'C')], defaults: { beta: 100 }, tags: 'transistor npn bjt bipolar interruptor switch' },
-  { type: 'pnp', category: 'basic', body: [-0.6, -1.9, 2.6, -0.2], pins: [p('e', 0, 0, 'E'), p('b', 1, 0, 'B'), p('c', 2, 0, 'C')], defaults: { beta: 100 }, tags: 'transistor pnp bjt bipolar interruptor switch' },
-  { type: 'nmos', category: 'basic', body: [-0.9, -4.6, 2.9, -0.2], pins: [p('g', 0, 0, 'G'), p('d', 1, 0, 'D'), p('s', 2, 0, 'S')], defaults: { vth: 2 }, tags: 'mosfet transistor canal n nmos potencia interruptor switch' },
+  { type: 'npn', category: 'basic', body: [-0.6, -1.9, 2.6, -0.2], pins: [p('e', 0, 0, 'E'), p('b', 1, 0, 'B'), p('c', 2, 0, 'C')], defaults: { beta: 100, pkg: 'to92', pinout: 'EBC' }, tags: 'transistor npn bjt bipolar interruptor switch' },
+  { type: 'pnp', category: 'basic', body: [-0.6, -1.9, 2.6, -0.2], pins: [p('e', 0, 0, 'E'), p('b', 1, 0, 'B'), p('c', 2, 0, 'C')], defaults: { beta: 100, pkg: 'to92', pinout: 'EBC' }, tags: 'transistor pnp bjt bipolar interruptor switch' },
+  { type: 'nmos', category: 'basic', body: [-0.9, -4.6, 2.9, -0.2], pins: [p('g', 0, 0, 'G'), p('d', 1, 0, 'D'), p('s', 2, 0, 'S')], defaults: { vth: 2, pkg: 'to220', pinout: 'GDS' }, tags: 'mosfet transistor canal n nmos potencia interruptor switch' },
   { type: 'funcgen', category: 'instrument', body: [-1, -7.4, 9, -0.4], pins: [p('neg', 0, 0, 'COM'), p('pos', 3, 0, '+')], defaults: { wave: 'sine', freq: 1000, amp: 2, offset: 0 }, tags: 'generador funciones señales signal generator seno cuadrada triangular onda' },
   { type: 'scope', category: 'instrument', body: [-1.4, -12.8, 16.4, -0.4], pins: [p('ch1', 0, 0, 'CH1'), p('ch2', 4, 0, 'CH2'), p('gnd', 8, 0, 'GND')], defaults: { tdiv: 1e-3 }, tags: 'osciloscopio oscilloscope scope forma onda canal' },
   {
@@ -123,13 +124,47 @@ export function pinWorld(part: CPart, pin: PinDef): [number, number] {
   return [part.x + r[0], part.y + r[1]];
 }
 
+/**
+ * Pins of this part instance: the catalogue pins, moved by the variant (resistor lead span by rated power;
+ * transistor pin order by pinout). Parts without variant properties get the catalogue pins unchanged.
+ */
+export function pinsOf(part: CPart): PinDef[] {
+  const pins = CATALOG[part.type].pins;
+  if (part.type === 'resistor') {
+    const span = resSize(part.props.watts).span;
+    return span === 4 ? pins : [pins[0], { ...pins[1], at: [span, 0] }];
+  }
+  if (part.type === 'npn' || part.type === 'pnp' || part.type === 'nmos') {
+    const order = pinoutOf(part.type, part.props.pinout).toLowerCase().split('');
+    return pins.map((q) => ({ ...q, at: [order.indexOf(q.id), 0] as Pt }));
+  }
+  return pins;
+}
+
+/** Body box of this part instance (local grid units): bigger for higher ratings and power packages. */
+export function bodyOf(part: CPart): [number, number, number, number] {
+  const b = CATALOG[part.type].body;
+  if (part.type === 'resistor') {
+    const span = resSize(part.props.watts).span;
+    return span === 4 ? b : [0.4, -0.6, span - 0.4, 0.6];
+  }
+  if (part.type === 'capacitor') {
+    const f = Number(part.props.farads ?? 10e-6);
+    if (f < 1e-6) return b;
+    const can = capCan(f, capVolts(part.props.vmax)), w = 2.9 * (can.dia / 6.3), hgt = 2.3 * (can.h / 11);
+    return [Math.min(-0.6, 1 - w / 2 - 0.15), -0.6 - hgt, Math.max(2.6, 1 + w / 2 + 0.15), -0.2];
+  }
+  if (part.type === 'npn' || part.type === 'pnp' || part.type === 'nmos') return pkgOf(part.type, part.props.pkg) === 'to220' ? [-0.9, -4.6, 2.9, -0.2] : [-0.6, -1.9, 2.6, -0.2];
+  return b;
+}
+
 export function partPins(part: CPart): { pin: PinDef; at: [number, number] }[] {
-  return CATALOG[part.type].pins.map((pin) => ({ pin, at: pinWorld(part, pin) }));
+  return pinsOf(part).map((pin) => ({ pin, at: pinWorld(part, pin) }));
 }
 
 /** World-space bounding box of a part body. */
 export function partBox(part: CPart): [number, number, number, number] {
-  const [x0, y0, x1, y1] = CATALOG[part.type].body;
+  const [x0, y0, x1, y1] = bodyOf(part);
   const a = rotatePt([x0, y0], part.rot);
   const b = rotatePt([x1, y1], part.rot);
   return [part.x + Math.min(a[0], b[0]), part.y + Math.min(a[1], b[1]), part.x + Math.max(a[0], b[0]), part.y + Math.max(a[1], b[1])];

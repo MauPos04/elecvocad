@@ -4,27 +4,32 @@
  * Dimensions are generic, drawn from common package sizes; colours come from the theme.
  */
 import { CylinderGeometry, Group, Mesh, SphereGeometry, TorusGeometry } from 'three';
-import { CATALOG } from '../../circuits/catalog';
+import { CATALOG, pinsOf } from '../../circuits/catalog';
+import { capCan, capVolts, pkgOf } from '../../circuits/variants';
 import type { CPart } from '../../circuits/model';
 import { C } from '../colors3d';
 import { PITCH } from '../layout';
 import type { BuildCtx, PartModel } from './types';
 import { box, cyl } from './util';
 
-const legs = (part: CPart, mats: BuildCtx['mats'], h: number) => CATALOG[part.type].pins.map((p) => cyl(p.at[0] * PITCH, -2, p.at[1] * PITCH, 0.3, h + 2, mats.get(C.metal, 'metal'), 8));
+const legs = (part: CPart, mats: BuildCtx['mats'], h: number) => pinsOf(part).map((p) => cyl(p.at[0] * PITCH, -2, p.at[1] * PITCH, 0.3, h + 2, mats.get(C.metal, 'metal'), 8));
 
 export function capacitorModel(part: CPart, { mats }: BuildCtx): PartModel {
   const group = new Group();
   const cx = PITCH; // between the two pins (0 and 2 steps)
-  const electrolytic = Number(part.props.farads ?? 10e-6) >= 1e-6;
+  const farads = Number(part.props.farads ?? 10e-6);
+  const electrolytic = farads >= 1e-6;
   if (electrolytic) {
+    // Can size from capacitance × rated voltage (typical radial sizes, variants.ts).
+    const { dia, h } = capCan(farads, capVolts(part.props.vmax)), r = dia / 2;
     group.add(...legs(part, mats, 2));
-    const can = cyl(cx, 2, 0, 3.15, 9, mats.get(C.capElectrolytic, 'plastic'), 24);
+    const can = cyl(cx, 2, 0, r, h, mats.get(C.capElectrolytic, 'plastic'), 24);
     can.name = 'cap-electrolytic';
+    can.userData.size = [dia, h];
     // Negative stripe on the − side (pin 2, +x).
-    const stripe = box(cx + 2.4, 2.4, -1.1, cx + 3.2, 10.8, 1.1, mats.get(C.capStripe, 'matte'));
+    const stripe = box(cx + r - 0.75, 2.4, -r * 0.35, cx + r + 0.05, 2 + h - 0.2, r * 0.35, mats.get(C.capStripe, 'matte'));
     stripe.name = 'cap-stripe';
-    const top = cyl(cx, 11, 0, 2.9, 0.12, mats.get(C.metal, 'metal'), 24);
+    const top = cyl(cx, 2 + h, 0, r - 0.25, 0.12, mats.get(C.metal, 'metal'), 24);
     group.add(can, stripe, top);
   } else {
     group.add(...legs(part, mats, 3));
@@ -53,7 +58,7 @@ export function inductorModel(_part: CPart, { mats }: BuildCtx): PartModel {
 }
 
 /** TO-92: half-cylinder body, flat face towards −z, three legs. */
-export function to92Model(_part: CPart, { mats }: BuildCtx): PartModel {
+function to92Model({ mats }: BuildCtx): PartModel {
   const group = new Group();
   for (let i = 0; i < 3; i++) group.add(cyl(i * PITCH, -2, 0, 0.25, 6, mats.get(C.metal, 'metal'), 8));
   const body = new Mesh(new CylinderGeometry(2.4, 2.4, 5, 24, 1, false, -Math.PI / 2, Math.PI), mats.get(C.plastic, 'plastic'));
@@ -64,7 +69,7 @@ export function to92Model(_part: CPart, { mats }: BuildCtx): PartModel {
 }
 
 /** TO-220: plastic body with a metal tab and hole above it, three legs. */
-export function to220Model(_part: CPart, { mats }: BuildCtx): PartModel {
+function to220Model({ mats }: BuildCtx): PartModel {
   const group = new Group();
   for (let i = 0; i < 3; i++) group.add(cyl(i * PITCH, -2, 0, 0.35, 5.5, mats.get(C.metal, 'metal'), 8));
   const body = box(PITCH - 5, 3.5, -2.2, PITCH + 5, 12.5, 2.2, mats.get(C.plastic, 'plastic'));
@@ -75,6 +80,11 @@ export function to220Model(_part: CPart, { mats }: BuildCtx): PartModel {
   hole.rotation.x = Math.PI / 2; hole.position.set(PITCH, 16, 1.8);
   group.add(body, tab, hole);
   return { group };
+}
+
+/** NPN, PNP and N-MOSFET: the model follows the package chosen in the inspector. */
+export function transistorModel(part: CPart, ctx: BuildCtx): PartModel {
+  return pkgOf(part.type, part.props.pkg) === 'to220' ? to220Model(ctx) : to92Model(ctx);
 }
 
 /** Bench instrument: dark case at the catalogue footprint with a sloped front panel and a screen (display colour). */

@@ -3,7 +3,7 @@
  * Axes: Y up (the table is y = 0); document x → X, document y (down on screen) → Z, so the top view matches the 2D canvas.
  * No three.js renderer here: everything is testable in Node.
  */
-import { CATALOG, pinWorld, type PinDef } from '../circuits/catalog';
+import { CATALOG, pinsOf, pinWorld, type PinDef } from '../circuits/catalog';
 import type { CircuitDoc, CPart, CWire, Pt, Rot } from '../circuits/model';
 import { ptKey } from '../circuits/model';
 
@@ -57,7 +57,7 @@ export function mountMap(doc: CircuitDoc): MountMap {
 export function partBase(part: CPart, map: MountMap): number {
   if (isBB(part) || part.type === 'ev1') return 0;
   let h = 0;
-  for (const pin of CATALOG[part.type].pins) h = Math.max(h, map.get(ptKey(pinWorld(part, pin))) ?? 0);
+  for (const pin of pinsOf(part)) h = Math.max(h, map.get(ptKey(pinWorld(part, pin))) ?? 0);
   return h;
 }
 
@@ -76,7 +76,7 @@ export function partPlacement(part: CPart, map: MountMap): Placement {
 
 /** World position (mm) of a part pin. */
 export function pin3D(part: CPart, pinId: string, map: MountMap): [number, number, number] {
-  const pin = CATALOG[part.type].pins.find((q) => q.id === pinId);
+  const pin = pinsOf(part).find((q) => q.id === pinId);
   if (!pin) throw new Error(`pin ${pinId} not on ${part.type}`);
   const [x, z] = toMm(pinWorld(part, pin));
   return [x, pinHeight(part, pin, map), z];
@@ -87,7 +87,7 @@ export function pointHeight(doc: CircuitDoc, p: Pt, map: MountMap): number {
   const k = ptKey(p);
   const m = map.get(k);
   if (m !== undefined) return m;
-  for (const part of doc.parts) for (const pin of CATALOG[part.type].pins) if (ptKey(pinWorld(part, pin)) === k) return pinHeight(part, pin, map);
+  for (const part of doc.parts) for (const pin of pinsOf(part)) if (ptKey(pinWorld(part, pin)) === k) return pinHeight(part, pin, map);
   return 0;
 }
 

@@ -1,5 +1,5 @@
 /** Own starter examples (layouts and code written for this project). */
-import { CATALOG, pinWorld } from './catalog';
+import { CATALOG, pinsOf, pinWorld } from './catalog';
 import type { CircuitDoc, CPart, CWire, PartType, Pt, Rot } from './model';
 import { newId } from './model';
 import type { CKey } from './i18n';
@@ -284,7 +284,7 @@ class B {
     this.parts.push(p);
     return p;
   }
-  pin(p: CPart, id: string): Pt { return pinWorld(p, CATALOG[p.type].pins.find((x) => x.id === id)!); }
+  pin(p: CPart, id: string): Pt { return pinWorld(p, pinsOf(p).find((x) => x.id === id)!); }
   wire(a: Pt, b: Pt, color: number, bends: Pt[] = []) { this.wires.push({ id: newId('w'), a, b, bends, color }); }
   /** LED with its resistor to the bottom − rail: anode column c (row e), cathode c+1. */
   ledCell(c: number, color: string, ohms: number) {
