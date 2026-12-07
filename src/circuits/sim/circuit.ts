@@ -1,0 +1,300 @@
+/**
+ * Circuit evaluation: turns the document + interactive state + microcontroller pin drives into
+ * solver elements, solves the DC operating point (averaging over PWM phases) and derives what each
+ * part shows (LED brightness, meter reading, servo angle…) plus educational alerts.
+ */
+import { CATALOG, LED_VF, partPins, unoPinNumber, type LedColor } from '../catalog';
+import type { CircuitDoc, CPart } from '../model';
+import { ptKey } from '../model';
+import { buildNetlist, isBreadboard, type Netlist } from './netlist';
+import { solveDC, type Elem } from './mna';
+
+export const LED_RS = 2;
+export const LED_I_NOMINAL = 0.02;
+export const LED_I_WARN = 0.02;
+export const LED_I_DAMAGE = 0.1;
+export const PIN_I_WARN = 0.04;
+export const SHORT_I = 10;
+const R_SRC = 1e-3;
+const R_AMMETER = 1e-3;
+const R_PULLUP = 35e3;
+
+export type PinMode = 'in' | 'pullup' | 'out';
+export interface PinDrive { mode: PinMode; level: number; duty?: number; freq?: number; pulseUs?: number }
+/** Drives per board (part id) indexed by board pin number 0–19. */
+export type McuDrives = Map<string, PinDrive[]>;
+
+export interface CircuitInputs {
+  pressed?: ReadonlySet<string>;
+  damaged?: ReadonlySet<string>;
+  drives?: McuDrives;
+  /** Live overrides of part properties during simulation (pot position, light, temperature…). */
+  live?: ReadonlyMap<string, Record<string, number | string>>;
+}
+
+export type AlertKind = 'short' | 'unconnected' | 'wireOpen' | 'ledOver' | 'ledDamaged' | 'polarity' | 'pinOver' | 'floating' | 'ohmPowered' | 'noSupply';
+export interface Alert { kind: AlertKind; partId: string; pins?: string[]; value?: number; wires?: string[] }
+
+export interface PartState {
+  brightness?: number; current?: number; damaged?: boolean; over?: boolean;
+  rgb?: [number, number, number];
+  reading?: { value: number; unit: 'V' | 'A' | 'Ω'; ol?: boolean };
+  angle?: number; speed?: number; freq?: number; pressed?: boolean; volts?: number; tx?: boolean;
+}
+
+export interface CircuitResult {
+  netlist: Netlist;
+  /** Average voltage of each net. */
+  v: Float64Array;
+  parts: Map<string, PartState>;
+  alerts: Alert[];
+  /** LEDs that reached the damage current in this evaluation. */
+  newlyDamaged: string[];
+  pinVoltage(partId: string, pinId: string): number;
+}
+
+const prop = (p: CPart, live: CircuitInputs['live'], k: string): number | string | boolean | undefined => live?.get(p.id)?.[k] ?? p.props[k] ?? CATALOG[p.type].defaults[k];
+const num = (x: unknown, d: number) => (typeof x === 'number' && Number.isFinite(x) ? x : d);
+
+export function ldrOhms(light: number): number {
+  const l = Math.min(100, Math.max(0, light));
+  return 200e3 * Math.exp((-l * Math.log(200)) / 100); // 200 kΩ (dark) … 1 kΩ (bright)
+}
+export const tmp36Volts = (t: number) => 0.5 + 0.01 * t;
+export const batteryVolts = (p: CPart) => (p.type === 'battery9v' ? 9 : p.type === 'coin3v' ? 3 : 1.5 * Math.min(4, Math.max(1, Math.round(num(p.props.count, 1)))));
+
+interface Tagged { part: string; role: string; e: Elem }
+
+export function evaluateCircuit(doc: CircuitDoc, inputs: CircuitInputs = {}): CircuitResult {
+  const net = buildNetlist(doc, { pressed: inputs.pressed });
+  const N = net.netCount;
+  const alerts: Alert[] = [];
+  const pn = (p: CPart, pin: string) => net.pinNet(p.id, pin);
+
+  // Ground reference: board GND, else first battery negative, else net 0.
+  let ground = 0;
+  const board = doc.parts.find((p) => p.type === 'ev1');
+  const bat = doc.parts.find((p) => p.type.startsWith('battery') || p.type === 'coin3v');
+  if (board) ground = pn(board, 'GND'); else if (bat) ground = pn(bat, 'neg');
+  if (ground < 0) ground = 0;
+
+  // Static elements (do not depend on PWM phase).
+  const base: Tagged[] = [];
+  const shorted = new Set<string>();
+  const addSource = (p: CPart, role: string, pos: number, neg: number, volts: number, r = R_SRC) => {
+    if (pos === neg) { shorted.add(p.id); alerts.push({ kind: 'short', partId: p.id, wires: net.wiresOfNet.get(pos) ?? [] }); return; }
+    base.push({ part: p.id, role, e: { kind: 'V', p: pos, n: neg, volts, r } });
+  };
+  const tmpParts: CPart[] = [];
+  for (const p of doc.parts) {
+    const live = inputs.live;
+    switch (p.type) {
+      case 'resistor': base.push({ part: p.id, role: 'r', e: { kind: 'R', a: pn(p, 'p1'), b: pn(p, 'p2'), ohms: num(prop(p, live, 'ohms'), 1000) } }); break;
+      case 'led': if (!inputs.damaged?.has(p.id)) base.push({ part: p.id, role: 'd', e: { kind: 'D', a: pn(p, 'a'), k: pn(p, 'k'), vf: LED_VF[(prop(p, live, 'color') as LedColor) ?? 'red'] ?? 2, rs: LED_RS } }); break;
+      case 'led_rgb': if (!inputs.damaged?.has(p.id)) (['r', 'g', 'b'] as const).forEach((c) => base.push({ part: p.id, role: c, e: { kind: 'D', a: pn(p, c), k: pn(p, 'k'), vf: c === 'r' ? 2.0 : 3.0, rs: LED_RS } })); break;
+      case 'diode': base.push({ part: p.id, role: 'd', e: { kind: 'D', a: pn(p, 'a'), k: pn(p, 'k'), vf: 0.7, rs: 0.5 } }); break;
+      case 'battery9v': case 'battery_aa': case 'coin3v': addSource(p, 'src', pn(p, 'pos'), pn(p, 'neg'), batteryVolts(p)); break;
+      case 'pot': {
+        const R = num(prop(p, live, 'ohms'), 10000), pos = Math.min(1, Math.max(0, num(prop(p, live, 'pos'), 0.5)));
+        base.push({ part: p.id, role: 'rl', e: { kind: 'R', a: pn(p, 'l'), b: pn(p, 'w'), ohms: Math.max(R * pos, 1e-3) } });
+        base.push({ part: p.id, role: 'rr', e: { kind: 'R', a: pn(p, 'w'), b: pn(p, 'r'), ohms: Math.max(R * (1 - pos), 1e-3) } });
+        break;
+      }
+      case 'ldr': base.push({ part: p.id, role: 'r', e: { kind: 'R', a: pn(p, 'p1'), b: pn(p, 'p2'), ohms: ldrOhms(num(prop(p, live, 'light'), 50)) } }); break;
+      case 'tmp36': tmpParts.push(p); base.push({ part: p.id, role: 'load', e: { kind: 'R', a: pn(p, 'vs'), b: pn(p, 'gnd'), ohms: 100e3 } }); break;
+      case 'piezo': base.push({ part: p.id, role: 'r', e: { kind: 'R', a: pn(p, 'pos'), b: pn(p, 'neg'), ohms: 10e3 } }); break;
+      case 'servo': base.push({ part: p.id, role: 'load', e: { kind: 'R', a: pn(p, 'v'), b: pn(p, 'gnd'), ohms: 1e3 } }); break;
+      case 'motor': base.push({ part: p.id, role: 'r', e: { kind: 'R', a: pn(p, 'p1'), b: pn(p, 'p2'), ohms: 25 } }); break;
+      case 'multimeter': if (prop(p, live, 'mode') === 'A') base.push({ part: p.id, role: 'amm', e: { kind: 'R', a: pn(p, 'pos'), b: pn(p, 'com'), ohms: R_AMMETER } }); break;
+      case 'ev1': {
+        const g = pn(p, 'GND');
+        addSource(p, '5v', pn(p, '5V'), g, 5);
+        if (!shorted.has(p.id)) addSource(p, '3v3', pn(p, '3V3'), g, 3.3);
+        break;
+      }
+      default: break;
+    }
+  }
+
+  // Board pins (depend on PWM phase).
+  interface PinEl { part: string; pin: number; pinId: string; node: number; gnd: number; drive: PinDrive }
+  const pinEls: PinEl[] = [];
+  for (const p of doc.parts) {
+    if (p.type !== 'ev1') continue;
+    const drives = inputs.drives?.get(p.id);
+    if (!drives) continue;
+    for (const { pin } of partPins(p)) {
+      const n = unoPinNumber(pin.id);
+      if (n < 0 || !drives[n]) continue;
+      pinEls.push({ part: p.id, pin: n, pinId: pin.id, node: pn(p, pin.id), gnd: pn(p, 'GND'), drive: drives[n] });
+    }
+  }
+  const duties = [...new Set(pinEls.filter((x) => x.drive.mode === 'out' && x.drive.duty !== undefined && x.drive.duty > 0 && x.drive.duty < 1).map((x) => x.drive.duty!))].sort((a, b) => a - b);
+  const bounds = [0, ...duties, 1];
+
+  const vAvg = new Float64Array(N);
+  const curAvg = new Map<Tagged, number>();
+  const curMax = new Map<Tagged, number>();
+  const pinCurAvg = new Map<PinEl, number>();
+  const pinCurMax = new Map<PinEl, number>();
+  const tmpPowered = new Map<string, boolean>(tmpParts.map((p) => [p.id, true]));
+
+  for (let s = 0; s < bounds.length - 1; s++) {
+    const w = bounds[s + 1] - bounds[s];
+    if (w <= 0) continue;
+    const mid = (bounds[s] + bounds[s + 1]) / 2;
+    const pinTagged: [PinEl, Elem][] = [];
+    for (const pe of pinEls) {
+      const d = pe.drive;
+      if (d.mode === 'out') {
+        const high = d.duty !== undefined && d.duty > 0 && d.duty < 1 ? d.duty > mid : (d.duty ?? d.level) >= 0.5;
+        if (pe.node !== pe.gnd) pinTagged.push([pe, { kind: 'V', p: pe.node, n: pe.gnd, volts: high ? 5 : 0, r: R_SRC }]);
+      } else if (d.mode === 'pullup' && pe.node !== pe.gnd) pinTagged.push([pe, { kind: 'V', p: pe.node, n: pe.gnd, volts: 5, r: R_PULLUP }]);
+    }
+    // TMP36 output depends on whether it is powered: iterate (at most 3 passes).
+    let sol;
+    let tmpEls: Tagged[] = [];
+    for (let pass = 0; pass < 3; pass++) {
+      tmpEls = tmpParts.filter((p) => tmpPowered.get(p.id) && pn(p, 'vout') !== pn(p, 'gnd')).map((p) => ({
+        part: p.id, role: 'out', e: { kind: 'V' as const, p: pn(p, 'vout'), n: pn(p, 'gnd'), volts: tmp36Volts(num(prop(p, inputs.live, 'temp'), 25)), r: 1 },
+      }));
+      sol = solveDC(N, [...base.map((t) => t.e), ...tmpEls.map((t) => t.e), ...pinTagged.map((x) => x[1])], ground);
+      let changed = false;
+      for (const p of tmpParts) {
+        const on = sol.v[pn(p, 'vs')] - sol.v[pn(p, 'gnd')] >= 2.7;
+        if (on !== tmpPowered.get(p.id)) { tmpPowered.set(p.id, on); changed = true; }
+      }
+      if (!changed) break;
+    }
+    if (!sol) continue;
+    for (let i = 0; i < N; i++) vAvg[i] += w * sol.v[i];
+    for (const t of [...base, ...tmpEls]) {
+      const c = sol.current(t.e);
+      curAvg.set(t, (curAvg.get(t) ?? 0) + w * c);
+      if (Math.abs(c) > Math.abs(curMax.get(t) ?? 0)) curMax.set(t, c);
+    }
+    for (const [pe, e] of pinTagged) {
+      const c = sol.current(e);
+      pinCurAvg.set(pe, (pinCurAvg.get(pe) ?? 0) + w * c);
+      if (Math.abs(c) > Math.abs(pinCurMax.get(pe) ?? 0)) pinCurMax.set(pe, c);
+    }
+  }
+
+  const parts = new Map<string, PartState>();
+  const st = (id: string) => { let s = parts.get(id); if (!s) { s = {}; parts.set(id, s); } return s; };
+  const newlyDamaged: string[] = [];
+  const byPart = new Map<string, Tagged[]>();
+  for (const t of base) byPart.set(t.part, [...(byPart.get(t.part) ?? []), t]);
+  const curOf = (id: string, role: string) => { const t = byPart.get(id)?.find((x) => x.role === role); return t ? curAvg.get(t) ?? 0 : 0; };
+  const maxOf = (id: string, role: string) => { const t = byPart.get(id)?.find((x) => x.role === role); return t ? curMax.get(t) ?? 0 : 0; };
+  const vd = (p: CPart, a: string, b: string) => vAvg[pn(p, a)] - vAvg[pn(p, b)];
+
+  for (const p of doc.parts) {
+    const live = inputs.live;
+    switch (p.type) {
+      case 'led': {
+        const s = st(p.id);
+        if (inputs.damaged?.has(p.id)) { s.damaged = true; s.brightness = 0; s.current = 0; break; }
+        const i = curOf(p.id, 'd'), imax = maxOf(p.id, 'd');
+        s.current = i;
+        s.brightness = Math.max(0, Math.min(1, i / LED_I_NOMINAL));
+        if (imax >= LED_I_DAMAGE) { newlyDamaged.push(p.id); s.damaged = true; s.brightness = 0; alerts.push({ kind: 'ledDamaged', partId: p.id, value: imax }); }
+        else if (i > LED_I_WARN) { s.over = true; alerts.push({ kind: 'ledOver', partId: p.id, value: i }); }
+        if (vd(p, 'a', 'k') < -0.5) alerts.push({ kind: 'polarity', partId: p.id });
+        break;
+      }
+      case 'led_rgb': {
+        const s = st(p.id);
+        if (inputs.damaged?.has(p.id)) { s.damaged = true; s.rgb = [0, 0, 0]; break; }
+        const ch = (['r', 'g', 'b'] as const).map((c) => curOf(p.id, c));
+        s.rgb = ch.map((i) => Math.max(0, Math.min(1, i / LED_I_NOMINAL))) as [number, number, number];
+        const imax = Math.max(...(['r', 'g', 'b'] as const).map((c) => maxOf(p.id, c)));
+        if (imax >= LED_I_DAMAGE) { newlyDamaged.push(p.id); s.damaged = true; s.rgb = [0, 0, 0]; alerts.push({ kind: 'ledDamaged', partId: p.id, value: imax }); }
+        else if (Math.max(...ch) > LED_I_WARN) alerts.push({ kind: 'ledOver', partId: p.id, value: Math.max(...ch) });
+        break;
+      }
+      case 'diode': st(p.id).current = curOf(p.id, 'd'); break;
+      case 'resistor': st(p.id).current = curOf(p.id, 'r'); break;
+      case 'battery9v': case 'battery_aa': case 'coin3v': {
+        const i = curOf(p.id, 'src');
+        st(p.id).current = i;
+        if (!shorted.has(p.id) && Math.abs(maxOf(p.id, 'src')) > SHORT_I) alerts.push({ kind: 'short', partId: p.id });
+        break;
+      }
+      case 'ev1': {
+        if (!shorted.has(p.id) && (Math.abs(maxOf(p.id, '5v')) > SHORT_I || Math.abs(maxOf(p.id, '3v3')) > SHORT_I)) alerts.push({ kind: 'short', partId: p.id });
+        break;
+      }
+      case 'motor': { const v = vd(p, 'p1', 'p2'); st(p.id).speed = Math.abs(v) < 0.2 ? 0 : v / 9; st(p.id).volts = v; break; }
+      case 'piezo': {
+        let f = 0;
+        for (const pe of pinEls) if (pe.drive.freq && (pe.node === pn(p, 'pos') || pe.node === pn(p, 'neg'))) f = pe.drive.freq;
+        st(p.id).freq = f && Math.abs(vd(p, 'pos', 'neg')) > 0.5 ? f : 0;
+        break;
+      }
+      case 'servo': {
+        const powered = vd(p, 'v', 'gnd') >= 4;
+        let us = 0;
+        for (const pe of pinEls) if (pe.drive.pulseUs && pe.node === pn(p, 'sig')) us = pe.drive.pulseUs;
+        const s = st(p.id);
+        s.angle = (prop(p, live, 'angle') as number | undefined) ?? 90;
+        if (powered && us > 0) s.angle = Math.max(0, Math.min(180, ((us - 544) / (2400 - 544)) * 180));
+        break;
+      }
+      case 'multimeter': {
+        const mode = prop(p, live, 'mode');
+        const s = st(p.id);
+        if (mode === 'A') {
+          const i = curOf(p.id, 'amm');
+          s.reading = { value: i, unit: 'A' };
+          if (Math.abs(maxOf(p.id, 'amm')) > SHORT_I) alerts.push({ kind: 'short', partId: p.id });
+        } else if (mode === 'R') {
+          const vdiff = vd(p, 'pos', 'com');
+          if (Math.abs(vdiff) > 1e-3) { s.reading = { value: NaN, unit: 'Ω' }; alerts.push({ kind: 'ohmPowered', partId: p.id }); }
+          else { const r = measureOhms(doc, net, p, inputs); s.reading = { value: r, unit: 'Ω', ol: !(r < 1e8) }; }
+        } else s.reading = { value: vd(p, 'pos', 'com'), unit: 'V' };
+        break;
+      }
+      case 'button': st(p.id).pressed = !!inputs.pressed?.has(p.id); break;
+      default: break;
+    }
+  }
+  for (const [pe, c] of pinCurMax) if (Math.abs(c) > PIN_I_WARN) alerts.push({ kind: 'pinOver', partId: pe.part, pins: [pe.pinId], value: Math.abs(pinCurAvg.get(pe) ?? c) });
+
+  // Unconnected pins (components only) and wire ends that touch nothing.
+  const pinPoints = new Set<string>();
+  for (const p of doc.parts) for (const { at } of partPins(p)) pinPoints.add(ptKey(at));
+  for (const p of doc.parts) {
+    if (isBreadboard(p) || p.type === 'ev1') continue;
+    const loose = partPins(p).filter(({ pin }) => net.componentPins[pn(p, pin.id)] < 2).map(({ pin }) => pin.id);
+    if (loose.length) alerts.push({ kind: 'unconnected', partId: p.id, pins: loose });
+  }
+  for (const w of doc.wires) if (!pinPoints.has(ptKey(w.a)) || !pinPoints.has(ptKey(w.b))) alerts.push({ kind: 'wireOpen', partId: w.id });
+
+  return {
+    netlist: net, v: vAvg, parts, alerts, newlyDamaged,
+    pinVoltage: (partId, pinId) => { const n = net.pinNet(partId, pinId); return n >= 0 ? vAvg[n] : 0; },
+  };
+}
+
+/** Ohmmeter: inject 1 mA between the probes into the passive part of the network (sources removed). */
+function measureOhms(doc: CircuitDoc, net: Netlist, meter: CPart, inputs: CircuitInputs): number {
+  const a = net.pinNet(meter.id, 'pos'), b = net.pinNet(meter.id, 'com');
+  if (a === b) return 0;
+  const els: Elem[] = [];
+  const pn = (p: CPart, pin: string) => net.pinNet(p.id, pin);
+  for (const p of doc.parts) {
+    if (p.id === meter.id) continue;
+    if (p.type === 'resistor') els.push({ kind: 'R', a: pn(p, 'p1'), b: pn(p, 'p2'), ohms: num(p.props.ohms, 1000) });
+    else if (p.type === 'pot') {
+      const R = num(p.props.ohms, 10000), pos = num(inputs.live?.get(p.id)?.pos ?? p.props.pos, 0.5);
+      els.push({ kind: 'R', a: pn(p, 'l'), b: pn(p, 'w'), ohms: Math.max(R * pos, 1e-3) }, { kind: 'R', a: pn(p, 'w'), b: pn(p, 'r'), ohms: Math.max(R * (1 - pos), 1e-3) });
+    } else if (p.type === 'ldr') els.push({ kind: 'R', a: pn(p, 'p1'), b: pn(p, 'p2'), ohms: ldrOhms(num(inputs.live?.get(p.id)?.light ?? p.props.light, 50)) });
+    else if (p.type === 'motor') els.push({ kind: 'R', a: pn(p, 'p1'), b: pn(p, 'p2'), ohms: 25 });
+    else if (p.type === 'piezo') els.push({ kind: 'R', a: pn(p, 'pos'), b: pn(p, 'neg'), ohms: 10e3 });
+    else if (p.type === 'multimeter' && p.props.mode === 'A') els.push({ kind: 'R', a: pn(p, 'pos'), b: pn(p, 'com'), ohms: R_AMMETER });
+  }
+  els.push({ kind: 'I', p: a, n: b, amps: 1e-3 });
+  const sol = solveDC(net.netCount, els, b);
+  return (sol.v[a] - sol.v[b]) / 1e-3;
+}

@@ -1,0 +1,36 @@
+# Elecvocad
+
+> Open-source, browser-only 3D modeling and beginner electronics. No account, no server. The simulated board is the EV-1, pin- and sketch-compatible with Arduino Uno. Apache-2.0.
+
+Agents should start with `AGENTS.md`, then `STATUS.md` and `docs/METHODOLOGY.md`. Detailed acceptance evidence lives in `docs/ACCEPTANCE.md` and `docs/ACCEPTANCE-PHASE2.md`.
+
+Arduino is a trademark of Arduino SA. Elecvocad is not affiliated with, associated with, authorized by, or endorsed by Arduino SA. Elecvocad is an independent project; the non-affiliation notice for the 3D editor that inspired it is in `README.md`.
+
+## Start here
+
+- [AGENTS.md](AGENTS.md): standing rules, stack, commands, hard constraints
+- [STATUS.md](STATUS.md): what works and what is still open
+- [ROADMAP.md](ROADMAP.md): planned work with stable IDs
+- [docs/METHODOLOGY.md](docs/METHODOLOGY.md): how to pick a task, update specs, and record decisions
+- [RESEARCH.md](RESEARCH.md): why this documentation layout was chosen
+
+## Specs
+
+- [specs/README.md](specs/README.md): index of living feature specs
+- [specs/001-3d-editor/spec.md](specs/001-3d-editor/spec.md): 3D editor behavior
+- [specs/002-circuits/spec.md](specs/002-circuits/spec.md): circuits and EV-1
+- [specs/003-design-system/spec.md](specs/003-design-system/spec.md): Taller de cobre visual system
+
+## Architecture and acceptance
+
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): system shape and data model
+- [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md): 152 phase-1 criteria and evidence
+- [docs/ACCEPTANCE-PHASE2.md](docs/ACCEPTANCE-PHASE2.md): 104 circuit criteria and evidence
+- [docs/COMPLIANCE.md](docs/COMPLIANCE.md): licenses, trademarks, secrets
+- [docs/FIRMWARE-COMPILE.md](docs/FIRMWARE-COMPILE.md): interpreter and `.hex` decision
+- [docs/decisions/README.md](docs/decisions/README.md): architecture decision records
+
+## Human onboarding
+
+- [README.md](README.md): product overview and quick start
+- [CONTRIBUTING.md](CONTRIBUTING.md): contribution notes

@@ -1,0 +1,19 @@
+# Architecture decision records
+
+Decisions that matter are recorded here using a short [MADR](https://adr.github.io/madr/) template. Filenames are `NNNN-short-title.md`.
+
+Status is one of: proposed, accepted, deprecated, superseded by ADR-NNNN.
+
+Do not delete an accepted ADR. If the choice changes, add a new record that supersedes it. Agents must read the relevant ADR before changing the area it covers.
+
+| ID | Title | Status |
+|---|---|---|
+| [0001](0001-apache-2.0-license.md) | Apache-2.0 license | accepted |
+| [0002](0002-product-name-elecvocad.md) | Product name Elecvocad | accepted |
+| [0003](0003-csg-manifold-3d.md) | CSG engine: vendored manifold-3d | accepted |
+| [0004](0004-ev-1-board-and-docs.md) | EV-1 board; Arduino only in docs | accepted |
+| [0005](0005-firmware-interpreter-and-hex.md) | Interpreter + `.hex` / avr8js for 1.0 | accepted |
+| [0006](0006-same-app-one-project-file.md) | Same app, one project file | accepted |
+| [0007](0007-taller-de-cobre-and-muesca.md) | Taller de cobre and Muesca logo | accepted |
+| [0008](0008-scope-1.0-and-interaction.md) | 1.0 scope, 1.1 backlog, body drag | accepted |
+| [0009](0009-agent-handoff-methodology.md) | Spec-anchored hybrid for agent handoff | accepted |

@@ -1,0 +1,263 @@
+{
+  "when": "2026-12-07T08:38:27.133Z",
+  "viewport": [
+    960,
+    600
+  ],
+  "canvas": [
+    432,
+    489
+  ],
+  "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Safari/537.36",
+  "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+  "rows": [
+    {
+      "shapes": 0,
+      "onOrbit": {
+        "frames": 60,
+        "meanMs": 11.91,
+        "medianMs": 11.7,
+        "p95Ms": 14.9,
+        "fps": 85.47,
+        "shadows": true,
+        "casters": 0
+      },
+      "onEdit": {
+        "frames": 60,
+        "meanMs": 11.42,
+        "medianMs": 11,
+        "p95Ms": 13.3,
+        "fps": 90.91,
+        "shadows": true,
+        "casters": 0
+      },
+      "off": {
+        "frames": 60,
+        "meanMs": 8.49,
+        "medianMs": 8.3,
+        "p95Ms": 10.3,
+        "fps": 120.48,
+        "shadows": false,
+        "casters": 0
+      },
+      "rafFpsShadowsOn": 8.4
+    },
+    {
+      "shapes": 25,
+      "onOrbit": {
+        "frames": 60,
+        "meanMs": 14.55,
+        "medianMs": 14.8,
+        "p95Ms": 17.5,
+        "fps": 67.57,
+        "shadows": true,
+        "casters": 25
+      },
+      "onEdit": {
+        "frames": 60,
+        "meanMs": 18.71,
+        "medianMs": 18.25,
+        "p95Ms": 22.5,
+        "fps": 54.79,
+        "shadows": true,
+        "casters": 25
+      },
+      "off": {
+        "frames": 60,
+        "meanMs": 10.27,
+        "medianMs": 10.2,
+        "p95Ms": 12.8,
+        "fps": 98.04,
+        "shadows": false,
+        "casters": 25
+      },
+      "rafFpsShadowsOn": 47.5
+    },
+    {
+      "shapes": 50,
+      "onOrbit": {
+        "frames": 60,
+        "meanMs": 16.23,
+        "medianMs": 16,
+        "p95Ms": 19.8,
+        "fps": 62.5,
+        "shadows": true,
+        "casters": 50
+      },
+      "onEdit": {
+        "frames": 60,
+        "meanMs": 23.39,
+        "medianMs": 22.8,
+        "p95Ms": 27.9,
+        "fps": 43.86,
+        "shadows": true,
+        "casters": 50
+      },
+      "off": {
+        "frames": 60,
+        "meanMs": 13.05,
+        "medianMs": 12.8,
+        "p95Ms": 14.8,
+        "fps": 78.12,
+        "shadows": false,
+        "casters": 50
+      },
+      "rafFpsShadowsOn": 46.3
+    },
+    {
+      "shapes": 75,
+      "onOrbit": {
+        "frames": 60,
+        "meanMs": 20.52,
+        "medianMs": 20.15,
+        "p95Ms": 23.7,
+        "fps": 49.63,
+        "shadows": true,
+        "casters": 75
+      },
+      "onEdit": {
+        "frames": 60,
+        "meanMs": 26.49,
+        "medianMs": 26.4,
+        "p95Ms": 30.4,
+        "fps": 37.88,
+        "shadows": true,
+        "casters": 75
+      },
+      "off": {
+        "frames": 60,
+        "meanMs": 20.37,
+        "medianMs": 17.7,
+        "p95Ms": 49,
+        "fps": 56.5,
+        "shadows": false,
+        "casters": 75
+      },
+      "rafFpsShadowsOn": 30.1
+    },
+    {
+      "shapes": 100,
+      "onOrbit": {
+        "frames": 60,
+        "meanMs": 30.11,
+        "medianMs": 28,
+        "p95Ms": 43.3,
+        "fps": 35.71,
+        "shadows": true,
+        "casters": 100
+      },
+      "onEdit": {
+        "frames": 60,
+        "meanMs": 33.62,
+        "medianMs": 33.2,
+        "p95Ms": 40.2,
+        "fps": 30.12,
+        "shadows": true,
+        "casters": 100
+      },
+      "off": {
+        "frames": 60,
+        "meanMs": 23.54,
+        "medianMs": 22.1,
+        "p95Ms": 43.1,
+        "fps": 45.25,
+        "shadows": false,
+        "casters": 100
+      },
+      "rafFpsShadowsOn": 38.5
+    },
+    {
+      "shapes": 125,
+      "onOrbit": {
+        "frames": 60,
+        "meanMs": 28.65,
+        "medianMs": 27.85,
+        "p95Ms": 34.3,
+        "fps": 35.91,
+        "shadows": true,
+        "casters": 125
+      },
+      "onEdit": {
+        "frames": 60,
+        "meanMs": 35.65,
+        "medianMs": 35.15,
+        "p95Ms": 40.7,
+        "fps": 28.45,
+        "shadows": true,
+        "casters": 125
+      },
+      "off": {
+        "frames": 60,
+        "meanMs": 26.81,
+        "medianMs": 25.5,
+        "p95Ms": 36.8,
+        "fps": 39.22,
+        "shadows": false,
+        "casters": 125
+      },
+      "rafFpsShadowsOn": 30.1
+    },
+    {
+      "shapes": 150,
+      "onOrbit": {
+        "frames": 60,
+        "meanMs": 39.46,
+        "medianMs": 37.55,
+        "p95Ms": 56.8,
+        "fps": 26.63,
+        "shadows": true,
+        "casters": 150
+      },
+      "onEdit": {
+        "frames": 60,
+        "meanMs": 43.03,
+        "medianMs": 41.9,
+        "p95Ms": 51,
+        "fps": 23.87,
+        "shadows": true,
+        "casters": 150
+      },
+      "off": {
+        "frames": 60,
+        "meanMs": 27.35,
+        "medianMs": 26.25,
+        "p95Ms": 35.4,
+        "fps": 38.1,
+        "shadows": false,
+        "casters": 150
+      },
+      "rafFpsShadowsOn": 31.7
+    },
+    {
+      "shapes": 200,
+      "onOrbit": {
+        "frames": 60,
+        "meanMs": 52.27,
+        "medianMs": 51.25,
+        "p95Ms": 72.7,
+        "fps": 19.51,
+        "shadows": true,
+        "casters": 200
+      },
+      "onEdit": {
+        "frames": 60,
+        "meanMs": 68.53,
+        "medianMs": 68,
+        "p95Ms": 93.1,
+        "fps": 14.71,
+        "shadows": true,
+        "casters": 200
+      },
+      "off": {
+        "frames": 60,
+        "meanMs": 40.52,
+        "medianMs": 39.95,
+        "p95Ms": 58.8,
+        "fps": 25.03,
+        "shadows": false,
+        "casters": 200
+      },
+      "rafFpsShadowsOn": 23.7
+    }
+  ]
+}

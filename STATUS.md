@@ -1,0 +1,50 @@
+# STATUS
+
+Living snapshot of the repository. Rewrite the current-state sections when they change. Do not append a diary here. Last reviewed: **2026-12-07** (1.0 release candidate).
+
+## Snapshot
+
+| Item | State |
+|---|---|
+| Release | **1.0.0 release candidate** on `master` (local tag `v1.0.0-rc1`). Final independent QA on the exact commit is still pending before publishing. |
+| Public remote | Not created yet. Publish **only** `master` (`git push origin master`), never `--all`; other local branches are work in progress. |
+| App version | `1.0.0` in `package.json` and `src/config.ts` |
+| License | Apache-2.0, NOTICE holder "The Elecvocad Authors" |
+| CI | `.github/workflows/ci.yml`: `npm run check`, CSG performance smoke, build, Playwright e2e (Chromium) |
+| Demo | `.github/workflows/pages.yml` deploys `master` to GitHub Pages (`BASE_PATH=/<repo>/`) once Pages is enabled with source "GitHub Actions" |
+
+## What works on `master`
+
+**3D editor.** Sixteen primitives (including a parametric gear), workplane and ruler, gizmos, body-drag move, Alt+drag copy, solid/hole grouping with manifold CSG, align, mirror, repeat, notes, local library and "My parts", import STL/OBJ/SVG, export STL/OBJ/glTF/SVG, view cube, real 3D catalogue thumbnails, sectioned inspector, Spanish/English UI. 152 criteria: 129 met, 18 partial, 5 not met. See [specs/001-3d-editor](specs/001-3d-editor/spec.md) and [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md).
+
+**Circuits.** Mode switch, breadboards, EV-1, the 1.0 parts catalogue (including multimeter, temperature sensor and DC motor), DC simulation and alerts, interpreter + `.hex` (avr8js), Blockly (blocks / blocks + text / text), serial monitor, eight examples (also reachable from the Circuits tab of the 3D catalogue), `.ino` and CSV export, brand gate. 104 criteria: 64 automated, 34 manual/partial, 6 in 1.1. See [specs/002-circuits](specs/002-circuits/spec.md) and [docs/ACCEPTANCE-PHASE2.md](docs/ACCEPTANCE-PHASE2.md).
+
+**Design system.** Taller de cobre is the default theme, with a night scheme and a light/night/system control; optional Clásico, Plano and Bloques palettes. Every colour (UI, 3D scene, circuits, Blockly, CodeMirror) comes from `src/theme/`; WCAG AA pairs are unit-tested. Self-hosted Inter and IBM Plex Mono (OFL-1.1). Official Muesca logo kit in `public/brand/`. See [specs/003-design-system](specs/003-design-system/spec.md), [docs/THEMING.md](docs/THEMING.md), [docs/BRANDING.md](docs/BRANDING.md).
+
+**Compliance and hardening.** `npm run check` = typecheck + unit tests + licenses + compliance (brand words, secrets, personal data, whole history) + `check:brand` + `check:theme`. Production builds use a CSP without `'unsafe-eval'`/`'unsafe-inline'` in `script-src` (only `'wasm-unsafe-eval'` for the CSG engine) and do not expose the `window.__elecvocad` / `window.__elecvocadCircuits` test hooks. gitleaks over the full history and the working tree is clean. CODE_OF_CONDUCT (Contributor Covenant 2.1) and SECURITY (GitHub private vulnerability reporting, 1.0.x supported) are in place.
+
+## What is pending before publishing 1.0
+
+1. Independent QA on the exact release commit (re-run `npm run check`, e2e and the compliance scans on that SHA).
+2. Create the public GitHub repository, push `master` only, optionally push the `v1.0.0` tag, enable Pages (source: GitHub Actions).
+3. Optional: a formal trademark search for the name and logo (SIC/USPTO/WIPO) if the project wants to register them; only a visual check was done.
+
+## 1.1 backlog (not 1.0)
+
+Oscilloscope (F2-US-13.1, 13.2), serial plotter (F2-US-16.6), schematic view (F2-US-20.3), two EV-1 boards simulated at once (F2-US-14.5), notes on the circuit canvas (F2-US-22.1), LCD 16×2, large STL import (500k triangles in ≤ 10 s, F1-US-21.8), dedicated touch mode, CSG on a worker, formal fps measurements. After 1.0: micro:bit; optional avr-gcc WASM as a separate package (phase 2.2); 3D-shape codeblocks. Details and IDs: [ROADMAP.md](ROADMAP.md).
+
+## Known issues
+
+* Several F1 rows remain **partial** or **not met** (see `specs/001-3d-editor/tasks.md`); accepted for 1.0 and documented. Cruise (Could) is not planned.
+* Large STL import takes on the order of half a minute at 500k triangles (F1-US-21.8 → 1.1).
+* Only Chromium is covered by automated tests; Firefox and WebKit are untested (F2-US-19.3 cross-browser file check is manual).
+* "New → Circuit" is not yet in the project dialog (F2-US-01.1); circuits open from the [3D design | Circuit] switch and from the catalogue's Circuits tab.
+* Only the first EV-1 board is simulated; extra boards show a notice (F2-US-14.5 → 1.1).
+* Contact shadows auto-disable above 80 shapes; GPU cost on a real laptop with 200 shapes was not independently re-measured.
+* The main JS chunk is about 1.7 MB (≈ 0.5 MB gzip); Blockly is a separate lazy chunk. Code splitting of the 3D editor is not done.
+* Thumbnail rendering is paced on software rasterizers (SwiftShader) and paused while the circuit workspace is open.
+
+## Next
+
+1. Independent QA on the release SHA, then publish `master` (see `ROADMAP.md` P-107).
+2. Start 1.1 (`ROADMAP.md`), beginning with circuit-canvas notes and two boards.

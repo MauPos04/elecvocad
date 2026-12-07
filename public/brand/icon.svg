@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-labelledby="t">
+  <title id="t">Elecvocad</title>
+  <rect width="64" height="64" rx="14" fill="#1F1B16"/>
+  <g transform="translate(32 32)">
+  <path d="M0 -22.5L19.49 -11.25L9.74 -5.62L0 -11.25L-9.74 -5.62L-19.49 -11.25Z" fill="#e08a5c"/>
+  <path d="M-19.49 -11.25L-9.74 -5.62L-9.74 3.83L0 9.45L0 22.5L-19.49 11.25Z" fill="#C4683A"/>
+  <path d="M19.49 -11.25L9.74 -5.62L9.74 3.83L0 9.45L0 22.5L19.49 11.25Z" fill="#A4502A"/>
+  <path d="M0 -1.8L9.74 3.83L0 9.45L-9.74 3.83Z" fill="#e08a5c"/>
+  <path d="M0 -11.25L-9.74 -5.62L-9.74 3.83L0 -1.8Z" fill="#A4502A"/>
+  <path d="M0 -11.25L9.74 -5.62L9.74 3.83L0 -1.8Z" fill="#C4683A"/>
+  <path d="M-19.49 -11.25L-9.74 -5.62L0 -11.25L9.74 -5.62" fill="none" stroke="#1F1B16" stroke-width="0.72" stroke-linejoin="miter" stroke-linecap="butt"/>
+  <path d="M-9.74 3.83L0 9.45L9.74 3.83L0 -1.8L-9.74 3.83" fill="none" stroke="#1F1B16" stroke-width="0.72" stroke-linejoin="miter" stroke-linecap="butt"/>
+  <path d="M-9.74 -5.62L-9.74 3.83" fill="none" stroke="#1F1B16" stroke-width="0.72" stroke-linejoin="miter" stroke-linecap="butt"/>
+  <path d="M0 -11.25L0 -1.8" fill="none" stroke="#1F1B16" stroke-width="0.72" stroke-linejoin="miter" stroke-linecap="butt"/>
+  <path d="M9.74 -5.62L9.74 3.83" fill="none" stroke="#1F1B16" stroke-width="0.72" stroke-linejoin="miter" stroke-linecap="butt"/>
+  <path d="M0 9.45L0 22.5" fill="none" stroke="#1F1B16" stroke-width="0.72" stroke-linejoin="miter" stroke-linecap="butt"/>
+  <path d="M-1.36 0.11L1.56 1.8L1.56 4.95L4.68 6.75L4.68 10.8" fill="none" stroke="#F6F3EE" stroke-width="2.19" stroke-linejoin="miter" stroke-linecap="butt"/>
+  <path d="M6.33 14.68L3.02 16.59L3.02 12.77L6.33 10.86Z" fill="#F6F3EE"/>
+  <path d="M6.33 16.14L7.6 15.41L7.6 13.95" fill="none" stroke="#2F6FD6" stroke-width="1.01" stroke-linejoin="miter"/>
+  <path d="M3.02 18.06L1.75 18.79L1.75 17.33" fill="none" stroke="#2F6FD6" stroke-width="1.01" stroke-linejoin="miter"/>
+  <path d="M3.02 11.31L1.75 12.04L1.75 13.5" fill="none" stroke="#2F6FD6" stroke-width="1.01" stroke-linejoin="miter"/>
+  <path d="M6.33 9.39L7.6 8.66L7.6 10.12" fill="none" stroke="#2F6FD6" stroke-width="1.01" stroke-linejoin="miter"/>
+  </g>
+</svg>

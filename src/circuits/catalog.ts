@@ -1,0 +1,162 @@
+/** Part catalogue: pins (local grid coordinates), body box, defaults and search tags. All original. */
+import type { CPart, PartType, Pt, PropValue } from './model';
+import { rotatePt } from './model';
+
+export interface PinDef { id: string; name: string; at: Pt }
+export interface PartDef {
+  type: PartType;
+  category: 'basic' | 'power' | 'input' | 'output' | 'board' | 'instrument' | 'breadboard';
+  /** Body rectangle in local coordinates: [x0, y0, x1, y1]. */
+  body: [number, number, number, number];
+  pins: PinDef[];
+  defaults: Record<string, PropValue>;
+  tags: string;
+}
+
+const p = (id: string, x: number, y: number, name = id): PinDef => ({ id, name, at: [x, y] });
+
+export const LED_COLORS = ['red', 'yellow', 'green', 'blue', 'white'] as const;
+export type LedColor = (typeof LED_COLORS)[number];
+/** Forward voltage per LED colour (product default from the circuits spec). */
+export const LED_VF: Record<LedColor, number> = { red: 2.0, yellow: 2.1, green: 2.2, blue: 3.0, white: 3.0 };
+
+/** Breadboard geometry: rows a–e at y=3..7, f–j at y=9..13; rails at y=0,1 (top) and 15,16 (bottom). */
+export const BB_ROWS = 'abcdefghij';
+export const BB_ROW_Y = [3, 4, 5, 6, 7, 9, 10, 11, 12, 13];
+export const BB_RAILS = [
+  { id: 'tp', y: 0, sign: '+' }, { id: 'tn', y: 1, sign: '-' },
+  { id: 'bp', y: 15, sign: '+' }, { id: 'bn', y: 16, sign: '-' },
+] as const;
+export function bbColumns(type: PartType) { return type === 'breadboard_full' ? 63 : 30; }
+/** Rail hole x positions: groups of 5 separated by one gap (50 holes full, 25 half). */
+export function bbRailXs(type: PartType): number[] {
+  const groups = type === 'breadboard_full' ? 10 : 5;
+  const off = type === 'breadboard_full' ? 3 : 2;
+  const xs: number[] = [];
+  for (let g = 0; g < groups; g++) for (let k = 0; k < 5; k++) xs.push(off + g * 6 + k);
+  return xs;
+}
+
+function breadboardPins(type: PartType): PinDef[] {
+  const pins: PinDef[] = [];
+  const cols = bbColumns(type);
+  for (let c = 1; c <= cols; c++) BB_ROWS.split('').forEach((r, i) => pins.push(p(`${c}${r}`, c, BB_ROW_Y[i])));
+  for (const rail of BB_RAILS) bbRailXs(type).forEach((x, i) => pins.push(p(`${rail.id}${i + 1}`, x, rail.y, `${rail.sign}${i + 1}`)));
+  return pins;
+}
+
+/** Strips of internally connected holes (pin ids). */
+export function breadboardStrips(type: PartType): string[][] {
+  const strips: string[][] = [];
+  for (let c = 1; c <= bbColumns(type); c++) {
+    strips.push(['a', 'b', 'c', 'd', 'e'].map((r) => `${c}${r}`));
+    strips.push(['f', 'g', 'h', 'i', 'j'].map((r) => `${c}${r}`));
+  }
+  const n = bbRailXs(type).length;
+  for (const rail of BB_RAILS) strips.push(Array.from({ length: n }, (_, i) => `${rail.id}${i + 1}`));
+  return strips;
+}
+
+/** EV-1 board header layout (ATmega328P, pin-compatible with the common 328P development-board layout) (0.1 in pitch). */
+const UNO_TOP: [string, number][] = [['SCL', 6], ['SDA', 7], ['AREF', 8], ['GND', 9], ['D13', 10], ['D12', 11], ['D11', 12], ['D10', 13], ['D9', 14], ['D8', 15],
+  ['D7', 17], ['D6', 18], ['D5', 19], ['D4', 20], ['D3', 21], ['D2', 22], ['D1', 23], ['D0', 24]];
+const UNO_BOTTOM: [string, number][] = [['IOREF', 8], ['RST', 9], ['3V3', 10], ['5V', 11], ['GND2', 12], ['GND3', 13], ['VIN', 14],
+  ['A0', 17], ['A1', 18], ['A2', 19], ['A3', 20], ['A4', 21], ['A5', 22]];
+export const UNO_W = 27;
+export const UNO_H = 20;
+/** Board pin number (0–19, D0–D13 then A0–A5) for a pin id, or -1. */
+export function unoPinNumber(id: string): number {
+  if (/^D\d+$/.test(id)) return Number(id.slice(1));
+  if (/^A[0-5]$/.test(id)) return 14 + Number(id.slice(1));
+  return -1;
+}
+
+const defs: PartDef[] = [
+  { type: 'breadboard_full', category: 'breadboard', body: [-0.7, -0.8, 63.7, 16.8], pins: breadboardPins('breadboard_full'), defaults: {}, tags: 'protoboard breadboard 830' },
+  { type: 'breadboard_half', category: 'breadboard', body: [-0.7, -0.8, 30.7, 16.8], pins: breadboardPins('breadboard_half'), defaults: {}, tags: 'protoboard breadboard 400 media half' },
+  { type: 'resistor', category: 'basic', body: [0.6, -0.45, 3.4, 0.45], pins: [p('p1', 0, 0, '1'), p('p2', 4, 0, '2')], defaults: { ohms: 1000 }, tags: 'resistencia resistor ohm' },
+  { type: 'led', category: 'output', body: [-0.5, -1.9, 1.5, -0.2], pins: [p('a', 0, 0, 'ánodo +'), p('k', 1, 0, 'cátodo −')], defaults: { color: 'red' }, tags: 'led luz light diodo' },
+  { type: 'led_rgb', category: 'output', body: [-0.4, -2.2, 3.4, -0.2], pins: [p('r', 0, 0, 'R'), p('k', 1, 0, 'cátodo −'), p('g', 2, 0, 'G'), p('b', 3, 0, 'B')], defaults: {}, tags: 'led rgb color luz light' },
+  { type: 'diode', category: 'basic', body: [0.6, -0.4, 2.4, 0.4], pins: [p('a', 0, 0, 'ánodo'), p('k', 3, 0, 'cátodo')], defaults: {}, tags: 'diodo diode rectificador' },
+  { type: 'battery9v', category: 'power', body: [-1, -7, 3, -0.4], pins: [p('pos', 0, 0, '+'), p('neg', 2, 0, '−')], defaults: {}, tags: 'pila bateria battery 9v' },
+  { type: 'battery_aa', category: 'power', body: [-1, -6, 4, -0.4], pins: [p('pos', 0, 0, '+'), p('neg', 3, 0, '−')], defaults: { count: 1 }, tags: 'pila aa portapilas battery 1.5v' },
+  { type: 'coin3v', category: 'power', body: [-0.8, -3.6, 2.8, -0.4], pins: [p('pos', 0, 0, '+'), p('neg', 2, 0, '−')], defaults: {}, tags: 'pila boton coin cr2032 3v' },
+  { type: 'button', category: 'input', body: [-0.4, -0.4, 2.4, 2.4], pins: [p('1a', 0, 0), p('2a', 2, 0), p('1b', 0, 2), p('2b', 2, 2)], defaults: {}, tags: 'pulsador boton button push' },
+  { type: 'switch_slide', category: 'input', body: [-0.5, -1.6, 2.5, -0.2], pins: [p('l', 0, 0, '1'), p('c', 1, 0, 'común'), p('r', 2, 0, '2')], defaults: { pos: 'l' }, tags: 'interruptor deslizante switch slide' },
+  { type: 'pot', category: 'input', body: [-0.6, -2.8, 2.6, -0.2], pins: [p('l', 0, 0, '1'), p('w', 1, 0, 'cursor'), p('r', 2, 0, '2')], defaults: { ohms: 10000, pos: 0.5 }, tags: 'potenciometro potentiometer knob' },
+  { type: 'ldr', category: 'input', body: [-0.2, -1.6, 2.2, -0.2], pins: [p('p1', 0, 0, '1'), p('p2', 2, 0, '2')], defaults: { light: 50 }, tags: 'fotorresistencia ldr luz light sensor' },
+  { type: 'tmp36', category: 'input', body: [-0.5, -1.8, 2.5, -0.2], pins: [p('vs', 0, 0, '+Vs'), p('vout', 1, 0, 'Vout'), p('gnd', 2, 0, 'GND')], defaults: { temp: 25 }, tags: 'sensor temperatura temperature tmp36' },
+  { type: 'piezo', category: 'output', body: [-0.8, -3.4, 2.8, -0.2], pins: [p('pos', 0, 0, '+'), p('neg', 2, 0, '−')], defaults: {}, tags: 'zumbador piezo buzzer sonido' },
+  { type: 'servo', category: 'output', body: [0.6, -2.2, 8, 2.2], pins: [p('gnd', 0, -1, 'GND'), p('v', 0, 0, '+5V'), p('sig', 0, 1, 'señal')], defaults: {}, tags: 'servo motor 180' },
+  { type: 'motor', category: 'output', body: [-1, -5, 3, -0.4], pins: [p('p1', 0, 0, '1'), p('p2', 2, 0, '2')], defaults: {}, tags: 'motor dc' },
+  { type: 'multimeter', category: 'instrument', body: [-1, -9, 6, -0.4], pins: [p('pos', 0, 0, 'V/A/Ω'), p('com', 5, 0, 'COM')], defaults: { mode: 'V' }, tags: 'multimetro multimeter voltimetro amperimetro' },
+  {
+    type: 'ev1', category: 'board', body: [0, 0, UNO_W, UNO_H],
+    pins: [...UNO_TOP.map(([id, x]) => p(id, x, 0, id)), ...UNO_BOTTOM.map(([id, x]) => p(id, x, UNO_H, id.startsWith('GND') ? 'GND' : id))],
+    defaults: { code: '', program: 'code' }, tags: 'ev-1 ev1 placa microcontrolador atmega328p board programable',
+  },
+];
+
+export const CATALOG: Record<PartType, PartDef> = Object.fromEntries(defs.map((d) => [d.type, d])) as Record<PartType, PartDef>;
+export const PALETTE_ORDER: PartType[] = ['breadboard_full', 'breadboard_half', 'resistor', 'led', 'led_rgb', 'diode', 'button', 'switch_slide', 'pot', 'ldr', 'tmp36',
+  'piezo', 'servo', 'motor', 'battery9v', 'battery_aa', 'coin3v', 'ev1', 'multimeter'];
+
+export function pinWorld(part: CPart, pin: PinDef): [number, number] {
+  const r = rotatePt(pin.at, part.rot);
+  return [part.x + r[0], part.y + r[1]];
+}
+
+export function partPins(part: CPart): { pin: PinDef; at: [number, number] }[] {
+  return CATALOG[part.type].pins.map((pin) => ({ pin, at: pinWorld(part, pin) }));
+}
+
+/** World-space bounding box of a part body. */
+export function partBox(part: CPart): [number, number, number, number] {
+  const [x0, y0, x1, y1] = CATALOG[part.type].body;
+  const a = rotatePt([x0, y0], part.rot);
+  const b = rotatePt([x1, y1], part.rot);
+  return [part.x + Math.min(a[0], b[0]), part.y + Math.min(a[1], b[1]), part.x + Math.max(a[0], b[0]), part.y + Math.max(a[1], b[1])];
+}
+
+/** Parse a resistance typed by the user: "220", "4,7k", "4.7 kΩ", "1M". Returns ohms or null. */
+export function parseOhms(text: string, unit: 'Ω' | 'kΩ' | 'MΩ' = 'Ω'): number | null {
+  const m = text.trim().replace(',', '.').match(/^(\d+(?:\.\d+)?|\.\d+)\s*([kKmM]?)\s*(?:Ω|ohm|ohms)?$/);
+  if (!m) return null;
+  let v = Number(m[1]);
+  const pre = m[2] ? m[2].toLowerCase() : (unit === 'kΩ' ? 'k' : unit === 'MΩ' ? 'm' : '');
+  if (pre === 'k') v *= 1e3;
+  if (pre === 'm') v *= 1e6;
+  v = Math.round(v * 1000) / 1000;
+  return v >= 1 && v <= 10e6 ? v : null;
+}
+
+/** Format a value with SI prefix and 3 significant digits ("13,5 mA"). */
+export function formatSi(v: number, unit: string, lang: 'es' | 'en' = 'es'): string {
+  if (!Number.isFinite(v)) return '—';
+  const a = Math.abs(v);
+  const pref: [number, string][] = [[1e6, 'M'], [1e3, 'k'], [1, ''], [1e-3, 'm'], [1e-6, 'µ'], [1e-9, 'n']];
+  let [div, sym] = pref.find(([d]) => a >= d * 0.9995) ?? [1e-9, 'n'];
+  if (a === 0) { div = 1; sym = ''; }
+  const x = v / div;
+  const ax = Math.abs(x);
+  const s = (ax >= 100 ? x.toFixed(0) : ax >= 10 ? x.toFixed(1) : x.toFixed(2));
+  return `${lang === 'es' ? s.replace('.', ',') : s} ${sym}${unit}`;
+}
+
+/** Component value label without trailing zeros ("1 kΩ", "4,7 kΩ", "220 Ω"). */
+export function formatValue(v: number, unit: string, lang: 'es' | 'en' = 'es'): string {
+  return formatSi(v, unit, lang).replace(/([.,]\d*?)0+(?= )/, '$1').replace(/[.,](?= )/, '');
+}
+
+/** Resistor colour bands (4-band code: digit, digit, multiplier, ±5 % gold). */
+export const BAND_NAMES = ['black', 'brown', 'red', 'orange', 'yellow', 'green', 'blue', 'violet', 'grey', 'white'] as const;
+export function resistorBands(ohms: number): string[] {
+  if (ohms < 10) {
+    const d = Math.round(ohms * 10);
+    return [BAND_NAMES[Math.floor(d / 10) % 10], BAND_NAMES[d % 10], 'gold', 'gold'];
+  }
+  const exp = Math.floor(Math.log10(ohms)) - 1;
+  const two = Math.round(ohms / 10 ** exp);
+  const [d1, d2] = two >= 100 ? [9, 9] : [Math.floor(two / 10), two % 10];
+  return [BAND_NAMES[d1], BAND_NAMES[d2], BAND_NAMES[Math.min(9, Math.max(0, exp))], 'gold'];
+}

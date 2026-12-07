@@ -1,0 +1,6 @@
+---
+description: Elecvocad standing rules. Always apply.
+alwaysApply: true
+---
+
+Follow `AGENTS.md` at the repository root as the single source of standing instructions. Before starting work, read `docs/METHODOLOGY.md`, `STATUS.md`, and the relevant `specs/*/tasks.md`. Do not restate or weaken those rules here.

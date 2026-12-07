@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" role="img" aria-labelledby="t">
+  <title id="t">Elecvocad</title>
+  <rect width="32" height="32" rx="6" fill="#1F1B16"/>
+  <g transform="translate(16 16)">
+  <path d="M0 -14.8L12.82 -7.4L6.41 -3.7L0 -7.4L-6.41 -3.7L-12.82 -7.4Z" fill="#e08a5c"/>
+  <path d="M-12.82 -7.4L-6.41 -3.7L-6.41 2.52L0 6.22L0 14.8L-12.82 7.4Z" fill="#C4683A"/>
+  <path d="M12.82 -7.4L6.41 -3.7L6.41 2.52L0 6.22L0 14.8L12.82 7.4Z" fill="#A4502A"/>
+  <path d="M0 -1.18L6.41 2.52L0 6.22L-6.41 2.52Z" fill="#e08a5c"/>
+  <path d="M0 -7.4L-6.41 -3.7L-6.41 2.52L0 -1.18Z" fill="#A4502A"/>
+  <path d="M0 -7.4L6.41 -3.7L6.41 2.52L0 -1.18Z" fill="#C4683A"/>
+  <path d="M-12.82 -7.4L-6.41 -3.7L0 -7.4L6.41 -3.7" fill="none" stroke="#1F1B16" stroke-width="1.42" stroke-linejoin="miter" stroke-linecap="butt"/>
+  <path d="M-6.41 2.52L0 6.22L6.41 2.52L0 -1.18L-6.41 2.52" fill="none" stroke="#1F1B16" stroke-width="1.42" stroke-linejoin="miter" stroke-linecap="butt"/>
+  <path d="M-6.41 -3.7L-6.41 2.52" fill="none" stroke="#1F1B16" stroke-width="1.42" stroke-linejoin="miter" stroke-linecap="butt"/>
+  <path d="M0 -7.4L0 -1.18" fill="none" stroke="#1F1B16" stroke-width="1.42" stroke-linejoin="miter" stroke-linecap="butt"/>
+  <path d="M6.41 -3.7L6.41 2.52" fill="none" stroke="#1F1B16" stroke-width="1.42" stroke-linejoin="miter" stroke-linecap="butt"/>
+  <path d="M0 6.22L0 14.8" fill="none" stroke="#1F1B16" stroke-width="1.42" stroke-linejoin="miter" stroke-linecap="butt"/>
+  <path d="M-0.9 0.07L1.03 1.18L1.03 3.26L3.08 4.44L3.08 7.1" fill="none" stroke="#F6F3EE" stroke-width="2.69" stroke-linejoin="miter" stroke-linecap="butt"/>
+  <path d="M4.82 10.03L1.33 12.05L1.33 8.02L4.82 6.01Z" fill="#2F6FD6"/>
+  </g>
+</svg>

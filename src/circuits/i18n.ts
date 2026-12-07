@@ -1,0 +1,108 @@
+/** Circuits workspace strings (Spanish default, English). All texts are original. */
+import { getLang } from '../ui/i18n';
+
+const es = {
+  mode3d: 'Diseño 3D', modeCircuit: 'Circuito', modeSwitch: 'Tipo de editor', schemeLabel: 'Apariencia', schemeLight: 'Claro', schemeNight: 'Noche', schemeSystem: 'Sistema',
+  parts: 'Piezas', searchParts: 'Buscar pieza…', noResults: 'Sin resultados', examples: 'Ejemplos',
+  cat_breadboard: 'Protoboards', cat_basic: 'Básicos', cat_power: 'Alimentación', cat_input: 'Entrada', cat_output: 'Salida', cat_board: 'Microcontrolador', cat_instrument: 'Instrumentos',
+  undo: 'Deshacer', redo: 'Rehacer', rotate: 'Rotar (R)', duplicate: 'Duplicar (Ctrl+D)', delete: 'Borrar (Supr)', newCircuit: 'Circuito nuevo', confirmNew: '¿Vaciar el circuito? Puedes deshacerlo con Ctrl+Z.',
+  start: 'Iniciar', stop: 'Detener', startHint: 'Iniciar/detener la simulación (Ctrl+Enter)', code: 'Código', codeHint: 'Panel de código (Ctrl+Shift+K)', fit: 'Encuadrar (F)', zoomIn: 'Acercar', zoomOut: 'Alejar',
+  export: 'Exportar', exportIno: 'Código .ino', exportCsv: 'Lista de componentes (CSV)', bom: 'Lista de componentes', bomEmpty: 'No hay componentes',
+  blocksHeader: 'Generado desde bloques (solo lectura en modo Bloques)', modeBlocks: 'Bloques', modeBlocksText: 'Bloques + Texto', modeText: 'Texto', editMode: 'Modo de edición', blocksLoading: 'Cargando bloques…', confirmToText: 'Pasar a Texto es de una vía: el código quedará como texto editable y los cambios no volverán a los bloques. ¿Continuar?', confirmToBlocks: 'Volver a Bloques descarta el texto actual y regenera el código desde los bloques. ¿Continuar?', blocksArea: 'Editor de bloques',
+  inspector: 'Inspector', check: 'Comprobación', checkOk: 'Sin problemas detectados antes de simular.', emptySel: 'Selecciona una pieza o un cable para ver sus propiedades.', multiSel: 'elementos seleccionados',
+  emptyCanvas: 'Arrastra una protoboard y piezas desde el panel, o empieza con un ejemplo', placing: 'Haz clic en el lienzo para colocar la pieza (Esc cancela)',
+  wiring: 'Haz clic en otro terminal para terminar el cable; clic en vacío añade un codo; Esc cancela',
+  lockedSim: 'Detén la simulación para editar', simulating: 'Simulando', stopped: 'Detenida', alertsN: 'avisos', partsN: 'piezas', wiresN: 'cables', zoom: 'Zoom',
+  value: 'Valor', unit: 'Unidad', color: 'Color', wireColor: 'Color del cable', ledColor: 'Color del LED', cells: 'Pilas AA', position: 'Posición del cursor', light: 'Luz', temperature: 'Temperatura',
+  mode: 'Modo', volts: 'Voltios (V)', amps: 'Amperios (A)', ohms: 'Ohmios (Ω)', pressHint: 'Mantén pulsado el botón con el ratón durante la simulación', toggle: 'Cambiar posición', slideLeft: 'Contacto 1', slideRight: 'Contacto 2',
+  invalidOhms: 'Valor fuera de rango (1 Ω – 10 MΩ)', pins: 'Terminales', program: 'Programa', programCode: 'Código (intérprete)', programHex: 'Archivo .hex',
+  loadHex: 'Cargar firmware (.hex)', hexLoaded: '.hex cargado', clearHex: 'Volver al código', noBoard: 'Añade una placa EV-1 al circuito para programarla.',
+  console: 'Consola', serial: 'Monitor serie', send: 'Enviar', clear: 'Limpiar', autoscroll: 'Desplazamiento automático', serialEmpty: 'Inicia la simulación para ver datos', serialClosed: 'Sin puerto abierto (falta Serial.begin)',
+  noErrors: 'Sin errores', compileFailed: 'No se pudo compilar: la simulación no arrancó', line: 'Línea', supported: 'Funciones soportadas',
+  supportedHelp: 'El simulador ejecuta un subconjunto de C/C++ para sketches .ino (lista abajo). Para programas con otras librerías, compila en tu equipo para ATmega328P a 16 MHz y carga el .hex.',
+  mute: 'Silenciar sonido', unmute: 'Activar sonido', saved: 'Guardado', alertTitle: 'Aviso',
+  a_short: 'Cortocircuito: los terminales de la fuente están unidos sin resistencia. Quita el cable o la conexión directa.',
+  a_unconnected: 'Terminal sin conectar: {0}. Conéctalo a un orificio con otra pieza o a un cable.',
+  a_wireOpen: 'Cable con un extremo suelto: no forma parte de ninguna conexión.',
+  a_ledOver: 'Corriente alta en el LED: {0} (recomendado 20 mA). Usa una resistencia mayor.',
+  a_ledDamaged: 'LED dañado: pasaron {0}. Añade una resistencia en serie (p. ej. 220 Ω) y vuelve a iniciar.',
+  a_polarity: 'LED al revés: el cátodo (pata corta, lado plano) debe ir hacia GND o −.',
+  a_pinOver: 'Corriente excesiva en el pin {0}: {1} (máximo recomendado 40 mA).',
+  a_floating: 'Pin {0} flotante: está en INPUT sin conexión y su lectura no es fiable. Usa INPUT_PULLUP o una resistencia.',
+  a_ohmPowered: 'No se puede medir resistencia en un circuito con tensión. Desconecta la alimentación.',
+  e_expected: 'Se esperaba «{0}» (se encontró «{1}»)', e_undeclared: '«{0}» no está declarado en este ámbito', e_unsupported: '«{0}» no está soportado por el simulador',
+  e_unsupportedInclude: 'La librería <{0}> no está disponible en el simulador (usa un .hex)', e_needInclude: 'Falta #include <{0}>', e_noSetup: 'Falta la función setup()', e_noLoop: 'Falta la función loop()',
+  e_argCount: '«{0}» espera {1} argumento(s)', e_badChar: 'Carácter no válido «{0}»', e_unterminatedString: 'Texto sin cerrar (falta la comilla)', e_unterminatedComment: 'Comentario sin cerrar',
+  e_notLvalue: 'No se puede asignar a esta expresión', e_redeclared: '«{0}» ya está declarado', e_notArray: 'No es un array', e_badOperand: 'Operación no válida para este tipo',
+  e_voidValue: 'Una función void no devuelve valor', e_expectedType: 'Se esperaba un tipo', e_expectedName: 'Se esperaba un nombre (se encontró «{0}»)', e_unexpected: 'Símbolo inesperado «{0}»',
+  e_unknownType: '«{0}» no es un tipo conocido', e_badNumber: 'Número no válido', e_noBody: 'La función «{0}» se declaró pero no se definió', e_returnValue: '«{0}» debe devolver un valor',
+  e_returnVoid: '«{0}» es void y no puede devolver un valor', e_badType: 'Tipo no válido para «{0}»', e_badArray: 'Tamaño de array no válido en «{0}»', e_tooManyInit: 'Demasiados valores iniciales en «{0}»',
+  e_tooLong: 'Bucle demasiado largo dentro de una función usada en una expresión', e_hexError: 'Archivo .hex no válido: {0}', e_extraBoard: 'Solo se simula una placa por circuito en esta versión',
+  ex_led: 'LED con pila', ex_series: 'Serie y paralelo', ex_blink: 'Parpadeo', ex_traffic: 'Semáforo', ex_button: 'Pulsador', ex_pot: 'Potenciómetro → LED', ex_servo: 'Servo', ex_melody: 'Melodía',
+  disclaimer: 'Simulación educativa simplificada (DC + digital): no certifica el comportamiento del hardware real.',
+};
+type Dict = typeof es;
+const en: Dict = {
+  mode3d: '3D design', modeCircuit: 'Circuit', modeSwitch: 'Editor type', schemeLabel: 'Appearance', schemeLight: 'Light', schemeNight: 'Night', schemeSystem: 'System',
+  parts: 'Parts', searchParts: 'Search parts…', noResults: 'No results', examples: 'Examples',
+  cat_breadboard: 'Breadboards', cat_basic: 'Basic', cat_power: 'Power', cat_input: 'Input', cat_output: 'Output', cat_board: 'Microcontroller', cat_instrument: 'Instruments',
+  undo: 'Undo', redo: 'Redo', rotate: 'Rotate (R)', duplicate: 'Duplicate (Ctrl+D)', delete: 'Delete (Del)', newCircuit: 'New circuit', confirmNew: 'Clear the circuit? You can undo with Ctrl+Z.',
+  start: 'Start', stop: 'Stop', startHint: 'Start/stop the simulation (Ctrl+Enter)', code: 'Code', codeHint: 'Code panel (Ctrl+Shift+K)', fit: 'Fit (F)', zoomIn: 'Zoom in', zoomOut: 'Zoom out',
+  export: 'Export', exportIno: '.ino code', exportCsv: 'Parts list (CSV)', bom: 'Parts list', bomEmpty: 'No parts',
+  blocksHeader: 'Generated from blocks (read-only in Blocks mode)', modeBlocks: 'Blocks', modeBlocksText: 'Blocks + Text', modeText: 'Text', editMode: 'Editing mode', blocksLoading: 'Loading blocks…', confirmToText: 'Switching to Text is one-way: the code becomes editable text and changes will not go back to the blocks. Continue?', confirmToBlocks: 'Going back to Blocks discards the current text and regenerates the code from the blocks. Continue?', blocksArea: 'Block editor',
+  inspector: 'Inspector', check: 'Check', checkOk: 'No problems found before simulating.', emptySel: 'Select a part or a wire to see its properties.', multiSel: 'items selected',
+  emptyCanvas: 'Drag a breadboard and parts from the panel, or start from an example', placing: 'Click the canvas to place the part (Esc cancels)',
+  wiring: 'Click another terminal to finish the wire; click empty space to add a bend; Esc cancels',
+  lockedSim: 'Stop the simulation to edit', simulating: 'Simulating', stopped: 'Stopped', alertsN: 'alerts', partsN: 'parts', wiresN: 'wires', zoom: 'Zoom',
+  value: 'Value', unit: 'Unit', color: 'Colour', wireColor: 'Wire colour', ledColor: 'LED colour', cells: 'AA cells', position: 'Wiper position', light: 'Light', temperature: 'Temperature',
+  mode: 'Mode', volts: 'Volts (V)', amps: 'Amps (A)', ohms: 'Ohms (Ω)', pressHint: 'Hold the button down with the mouse while simulating', toggle: 'Toggle', slideLeft: 'Contact 1', slideRight: 'Contact 2',
+  invalidOhms: 'Value out of range (1 Ω – 10 MΩ)', pins: 'Terminals', program: 'Program', programCode: 'Code (interpreter)', programHex: '.hex file',
+  loadHex: 'Load firmware (.hex)', hexLoaded: '.hex loaded', clearHex: 'Back to code', noBoard: 'Add an EV-1 board to the circuit to program it.',
+  console: 'Console', serial: 'Serial monitor', send: 'Send', clear: 'Clear', autoscroll: 'Auto-scroll', serialEmpty: 'Start the simulation to see data', serialClosed: 'No port open (Serial.begin missing)',
+  noErrors: 'No errors', compileFailed: 'Could not compile: the simulation did not start', line: 'Line', supported: 'Supported functions',
+  supportedHelp: 'The simulator runs a C/C++ subset for .ino sketches (list below). For programs using other libraries, compile on your computer for an ATmega328P at 16 MHz and load the .hex.',
+  mute: 'Mute sound', unmute: 'Unmute sound', saved: 'Saved', alertTitle: 'Alert',
+  a_short: 'Short circuit: the source terminals are joined with no resistance. Remove the wire or direct connection.',
+  a_unconnected: 'Unconnected terminal: {0}. Connect it to a hole shared with another part, or to a wire.',
+  a_wireOpen: 'Wire with a loose end: it is not part of any connection.',
+  a_ledOver: 'High LED current: {0} (20 mA recommended). Use a larger resistor.',
+  a_ledDamaged: 'LED damaged: {0} flowed. Add a series resistor (e.g. 220 Ω) and start again.',
+  a_polarity: 'LED reversed: the cathode (short leg, flat side) must go to GND or −.',
+  a_pinOver: 'Excessive current on pin {0}: {1} (40 mA recommended maximum).',
+  a_floating: 'Pin {0} is floating: it is an INPUT with nothing connected, so its reading is unreliable. Use INPUT_PULLUP or a resistor.',
+  a_ohmPowered: 'Resistance cannot be measured on a powered circuit. Disconnect the power.',
+  e_expected: 'Expected "{0}" (found "{1}")', e_undeclared: '"{0}" was not declared in this scope', e_unsupported: '"{0}" is not supported by the simulator',
+  e_unsupportedInclude: 'Library <{0}> is not available in the simulator (use a .hex)', e_needInclude: 'Missing #include <{0}>', e_noSetup: 'Missing setup() function', e_noLoop: 'Missing loop() function',
+  e_argCount: '"{0}" expects {1} argument(s)', e_badChar: 'Invalid character "{0}"', e_unterminatedString: 'Unterminated string (missing quote)', e_unterminatedComment: 'Unterminated comment',
+  e_notLvalue: 'Cannot assign to this expression', e_redeclared: '"{0}" is already declared', e_notArray: 'Not an array', e_badOperand: 'Invalid operation for this type',
+  e_voidValue: 'A void function returns no value', e_expectedType: 'Expected a type', e_expectedName: 'Expected a name (found "{0}")', e_unexpected: 'Unexpected symbol "{0}"',
+  e_unknownType: '"{0}" is not a known type', e_badNumber: 'Invalid number', e_noBody: 'Function "{0}" is declared but not defined', e_returnValue: '"{0}" must return a value',
+  e_returnVoid: '"{0}" is void and cannot return a value', e_badType: 'Invalid type for "{0}"', e_badArray: 'Invalid array size in "{0}"', e_tooManyInit: 'Too many initial values in "{0}"',
+  e_tooLong: 'Loop too long inside a function used in an expression', e_hexError: 'Invalid .hex file: {0}', e_extraBoard: 'Only one board per circuit is simulated in this version',
+  ex_led: 'LED and battery', ex_series: 'Series and parallel', ex_blink: 'Blink', ex_traffic: 'Traffic light', ex_button: 'Push button', ex_pot: 'Potentiometer → LED', ex_servo: 'Servo', ex_melody: 'Melody',
+  disclaimer: 'Simplified educational simulation (DC + digital): it does not certify real hardware behaviour.',
+};
+
+export type CKey = keyof Dict;
+export function ct(key: CKey, ...args: (string | number)[]): string {
+  const s = (getLang() === 'en' ? en : es)[key] ?? key;
+  return s.replace(/\{(\d)\}/g, (_, i) => String(args[Number(i)] ?? ''));
+}
+export function errText(key: string, args: string[]): string {
+  const k = `e_${key}` as CKey;
+  return k in es ? ct(k, ...args) : key;
+}
+
+const PART_NAMES: Record<'es' | 'en', Record<string, string>> = {
+  es: { breadboard_full: 'Protoboard 830', breadboard_half: 'Protoboard 400', resistor: 'Resistencia', led: 'LED', led_rgb: 'LED RGB', diode: 'Diodo', battery9v: 'Pila 9 V', battery_aa: 'Portapilas AA',
+    coin3v: 'Pila de botón 3 V', button: 'Pulsador', switch_slide: 'Interruptor deslizante', pot: 'Potenciómetro', ldr: 'Fotorresistencia (LDR)', tmp36: 'Sensor de temperatura', piezo: 'Zumbador piezo',
+    servo: 'Servo 180°', motor: 'Motor DC', multimeter: 'Multímetro', ev1: 'Placa EV-1 (ATmega328P)' },
+  en: { breadboard_full: 'Breadboard 830', breadboard_half: 'Breadboard 400', resistor: 'Resistor', led: 'LED', led_rgb: 'RGB LED', diode: 'Diode', battery9v: '9 V battery', battery_aa: 'AA holder',
+    coin3v: '3 V coin cell', button: 'Push button', switch_slide: 'Slide switch', pot: 'Potentiometer', ldr: 'Photoresistor (LDR)', tmp36: 'Temperature sensor', piezo: 'Piezo buzzer',
+    servo: 'Servo 180°', motor: 'DC motor', multimeter: 'Multimeter', ev1: 'EV-1 board (ATmega328P)' },
+};
+export const partName = (type: string) => PART_NAMES[getLang()][type] ?? type;
+const LED_NAMES: Record<'es' | 'en', Record<string, string>> = {
+  es: { red: 'rojo', yellow: 'amarillo', green: 'verde', blue: 'azul', white: 'blanco' }, en: { red: 'red', yellow: 'yellow', green: 'green', blue: 'blue', white: 'white' },
+};
+export const ledName = (c: string) => LED_NAMES[getLang()][c] ?? c;

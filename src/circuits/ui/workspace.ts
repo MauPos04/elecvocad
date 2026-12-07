@@ -1,0 +1,1104 @@
+/** Circuits workspace: palette, SVG canvas, inspector, code drawer, serial monitor and simulation loop. */
+import { CATALOG, LED_COLORS, PALETTE_ORDER, parseOhms, partBox, partPins, formatSi, formatValue } from '../catalog';
+import { C, WIRE_COLORS } from '../colors';
+import { EXAMPLES, SKETCHES } from '../examples';
+import { ct, errText, ledName, partName, type CKey } from '../i18n';
+import type { CircuitDoc, CPart, CWire, PartType, Pt, Rot } from '../model';
+import { newId, ptKey, samePt } from '../model';
+import { isBreadboard, stripOf } from '../sim/netlist';
+import { SimEngine, type BoardError, type FrameView } from '../sim/engine';
+import { evaluateCircuit, type Alert } from '../sim/circuit';
+import { SUPPORTED_FUNCTIONS } from '../mcu/interp';
+import type { CircuitStore } from '../store';
+import { CodeEditor } from './code-panel';
+import { drawPart, type Drawn } from './draw';
+import { s } from './svg';
+import { h, download, sanitizeFileName } from '../../ui/dom';
+import { getLang } from '../../ui/i18n';
+
+type DragState =
+  | { kind: 'parts'; ids: string[]; start: Pt; dx: number; dy: number; ends: { wire: string; end: 'a' | 'b' }[]; moved: boolean }
+  | { kind: 'pan'; sx: number; sy: number; tx: number; ty: number }
+  | { kind: 'wireEnd'; wire: string; end: 'a' | 'b' | number; moved: boolean }
+  | { kind: 'press'; id: string };
+
+const SNAP = (v: number) => Math.round(v);
+const CATS = ['breadboard', 'basic', 'power', 'input', 'output', 'board', 'instrument'] as const;
+
+export class CircuitWorkspace {
+  readonly el: HTMLElement;
+  private svg!: SVGSVGElement;
+  private world!: SVGGElement;
+  private partsLayer!: SVGGElement;
+  private wiresLayer!: SVGGElement;
+  private overlay!: SVGGElement;
+  private drawn = new Map<string, Drawn & { setPos?: (p: number) => void }>();
+  private els: Record<string, HTMLElement> = {};
+  private view = { s: 16, tx: 60, ty: 50 };
+  private placing: PartType | null = null;
+  private ghost: SVGGElement | null = null;
+  private wiring: { from: Pt; bends: Pt[]; drag: boolean; moved: boolean; sx: number; sy: number } | null = null;
+  private drag: DragState | null = null;
+  private mouseWorld: Pt = [0, 0];
+  engine: SimEngine | null = null;
+  lastView: FrameView | null = null;
+  private raf = 0;
+  private lastT = 0;
+  private serialLines: string[] = [''];
+  private autoscroll = true;
+  private codeOpen = false;
+  private code!: CodeEditor;
+  private codeTimer = 0;
+  private errors: BoardError[] = [];
+  private muted = false;
+  private audio: { ctx: AudioContext; osc: OscillatorNode; gain: GainNode } | null = null;
+  private visible = false;
+  onSaved: (() => void) | null = null;
+
+  constructor(readonly store: CircuitStore) {
+    this.el = h('div', { class: 'cx-root', 'data-testid': 'circuits' });
+    this.build();
+    this.unsub = store.subscribe((why) => { if (why === 'doc') { this.renderDoc(); this.syncCode(); } this.renderSel(); this.renderInspector(); this.renderStatus(); });
+    window.addEventListener('keydown', this.keyH, true);
+    window.addEventListener('keyup', this.keyUpH, true);
+    window.addEventListener('pointerup', this.upH);
+
+    this.renderDoc();
+    this.renderInspector();
+    this.renderStatus();
+  }
+  private spaceDown = false;
+  private unsub: () => void;
+  private keyH = (e: KeyboardEvent) => this.onKey(e);
+  private keyUpH = (e: KeyboardEvent) => { if (this.visible && e.key === ' ') this.spaceDown = false; };
+  private upH = (e: PointerEvent) => this.onUp(e);
+  dispose() {
+    this.stopSim();
+    this.unsub();
+    window.removeEventListener('keydown', this.keyH, true);
+    window.removeEventListener('keyup', this.keyUpH, true);
+    window.removeEventListener('pointerup', this.upH);
+    this.audio?.ctx.close().catch(() => undefined);
+    this.el.remove();
+  }
+
+  setVisible(v: boolean) {
+    this.visible = v;
+    this.el.hidden = !v;
+    if (v) { this.syncCode(); requestAnimationFrame(() => { if (!this.store.doc.parts.length) this.fit(); }); }
+  }
+  get isVisible() { return this.visible; }
+  /** The theme or scheme changed: repaint everything that was drawn with literal colours (grid, parts, wires). */
+  refreshTheme() {
+    this.el.querySelectorAll('#cx-grid circle').forEach((c) => c.setAttribute('fill', C.canvasGrid));
+    this.renderDoc();
+  }
+  get running() { return !!this.engine; }
+
+  // ---------------------------------------------------------------- layout
+  private build() {
+    const btn = (id: string, label: string, title: string, onclick: () => void, extra: Record<string, string> = {}) =>
+      h('button', { class: 'cx-btn', 'data-testid': `cx-${id}`, title, 'aria-label': title, onclick, ...extra }, label);
+    const exportMenu = h('details', { class: 'cx-menu' },
+      h('summary', { class: 'cx-btn', 'data-testid': 'cx-export' }, ct('export') + ' ▾'),
+      h('div', { class: 'cx-menu-pop' },
+        h('button', { 'data-testid': 'cx-export-ino', onclick: () => this.exportIno() }, ct('exportIno')),
+        h('button', { 'data-testid': 'cx-export-csv', onclick: () => this.exportCsv() }, ct('exportCsv')),
+        h('button', { 'data-testid': 'cx-bom', onclick: () => this.showBom() }, ct('bom'))));
+    this.els.start = btn('start', `▶ ${ct('start')}`, ct('startHint'), () => this.toggleSim(), { class: 'cx-btn cx-primary' });
+    this.els.time = h('span', { class: 'cx-time', 'data-testid': 'cx-time' }, '00:00,0');
+    this.els.saved = h('span', { class: 'cx-saved', 'data-testid': 'cx-saved' }, `● ${ct('saved')}`);
+    const muteBtn = btn('mute', '🔊', ct('mute'), () => { this.muted = !this.muted; muteBtn.textContent = this.muted ? '🔇' : '🔊'; muteBtn.title = ct(this.muted ? 'unmute' : 'mute'); this.updateAudio(); });
+    const toolbar = h('header', { class: 'cx-toolbar' },
+      btn('undo', '↶', ct('undo'), () => this.undo()), btn('redo', '↷', ct('redo'), () => this.redo()),
+      h('span', { class: 'cx-sep' }),
+      btn('rotate', '⟳', ct('rotate'), () => this.rotateSel()), btn('duplicate', '⧉', ct('duplicate'), () => this.duplicateSel()), btn('delete', '🗑', ct('delete'), () => this.deleteSel()),
+      h('span', { class: 'cx-sep' }),
+      btn('new', ct('newCircuit'), ct('newCircuit'), () => this.newCircuit()),
+      exportMenu, this.els.saved,
+      h('span', { class: 'cx-grow' }),
+      btn('fit', '⤢', ct('fit'), () => this.fit()), btn('zoom-out', '−', ct('zoomOut'), () => this.zoomBy(1 / 1.25)), btn('zoom-in', '+', ct('zoomIn'), () => this.zoomBy(1.25)),
+      muteBtn,
+      btn('code-toggle', `</> ${ct('code')}`, ct('codeHint'), () => this.toggleCode()),
+      this.els.start, this.els.time);
+
+    // Palette
+    const search = h('input', { class: 'cx-search', type: 'search', placeholder: ct('searchParts'), 'aria-label': ct('searchParts'), 'data-testid': 'cx-search' }) as HTMLInputElement;
+    const list = h('div', { class: 'cx-plist' });
+    const fill = () => {
+      const q = search.value.trim().toLowerCase();
+      list.replaceChildren();
+      let n = 0;
+      for (const cat of CATS) {
+        const types = PALETTE_ORDER.filter((t) => CATALOG[t].category === cat && (!q || `${partName(t)} ${CATALOG[t].tags}`.toLowerCase().includes(q)));
+        if (!types.length) continue;
+        list.append(h('h3', {}, ct(`cat_${cat}` as CKey)));
+        for (const t of types) {
+          n++;
+          const b = h('button', { class: 'cx-pitem', 'data-testid': `part-${t}`, draggable: 'true', title: partName(t), onclick: () => this.startPlacing(t) }, h('span', { class: 'cx-pdot', 'data-cat': cat }), partName(t));
+          b.addEventListener('dragstart', (e) => { e.dataTransfer?.setData('text/x-elecvocad-part', t); });
+          list.append(b);
+        }
+      }
+      if (!n) list.append(h('p', { class: 'cx-muted' }, ct('noResults')));
+    };
+    search.addEventListener('input', fill);
+    fill();
+    const exList = h('div', { class: 'cx-plist' }, ...EXAMPLES.map((ex) => h('button', { class: 'cx-pitem', 'data-testid': `example-${ex.id}`, onclick: () => this.insertExample(ex.id) }, h('span', { class: 'cx-pdot', 'data-cat': 'example' }), ct(ex.name))));
+    const palette = h('aside', { class: 'cx-panel cx-left', 'aria-label': ct('parts') }, h('h2', {}, ct('parts')), search, list, h('h2', {}, ct('examples')), exList);
+
+    // Canvas
+    this.svg = s('svg', { class: 'cx-svg', 'data-testid': 'cx-canvas', tabindex: 0, role: 'application', 'aria-label': ct('modeCircuit') });
+    const defs = s('defs', {}, s('pattern', { id: 'cx-grid', width: 1, height: 1, patternUnits: 'userSpaceOnUse' }, s('circle', { cx: 0, cy: 0, r: 0.06, fill: C.canvasGrid })));
+    this.world = s('g', {});
+    this.world.append(s('rect', { x: -2000, y: -2000, width: 4000, height: 4000, fill: 'url(#cx-grid)', class: 'cx-bg' }));
+    this.partsLayer = s('g', {}); this.wiresLayer = s('g', {}); this.overlay = s('g', {});
+    this.world.append(this.partsLayer, this.wiresLayer, this.overlay);
+    this.svg.append(defs, this.world);
+    this.els.hint = h('div', { class: 'cx-hint', 'data-testid': 'cx-hint' });
+    this.els.tip = h('div', { class: 'cx-tip', 'data-testid': 'cx-tip', hidden: true });
+    const canvas = h('div', { class: 'cx-canvas' }, this.svg as unknown as Node, this.els.hint, this.els.tip);
+    canvas.addEventListener('dragover', (e) => e.preventDefault());
+    canvas.addEventListener('drop', (e) => { const t = e.dataTransfer?.getData('text/x-elecvocad-part') as PartType; if (t && CATALOG[t]) { e.preventDefault(); this.placeAt(t, this.toWorld(e.clientX, e.clientY)); } });
+    this.bindCanvas();
+
+    // Inspector + code drawer
+    this.els.inspector = h('aside', { class: 'cx-panel cx-right', 'data-testid': 'cx-inspector', 'aria-label': ct('inspector') });
+    this.els.code = h('section', { class: 'cx-code', 'data-testid': 'cx-code', hidden: true });
+    this.buildCode();
+
+    this.els.status = h('footer', { class: 'cx-status', 'data-testid': 'cx-status' });
+    this.els.toast = h('div', { class: 'cx-toast', role: 'status', 'data-testid': 'cx-toast' });
+    this.el.append(toolbar, h('div', { class: 'cx-main' }, palette, canvas, this.els.inspector, this.els.code), this.els.status, this.els.toast);
+    this.applyView();
+  }
+
+  private buildCode() {
+    const sel = h('select', { 'data-testid': 'code-examples', 'aria-label': ct('examples') }, h('option', { value: '' }, `${ct('examples')}…`),
+      ...(['blink', 'button', 'pot', 'servo', 'traffic', 'melody'] as const).map((k) => h('option', { value: k }, ct(`ex_${k}` as CKey)))) as HTMLSelectElement;
+    sel.addEventListener('change', () => { const k = sel.value as keyof typeof SKETCHES; sel.value = ''; if (k) this.setBoardProps({ code: SKETCHES[k], program: 'code', editMode: 'text' }, ct('code')); });
+    const hexInput = h('input', { type: 'file', accept: '.hex,.ihx,text/plain', hidden: true, 'data-testid': 'hex-input' }) as HTMLInputElement;
+    hexInput.addEventListener('change', async () => {
+      const f = hexInput.files?.[0];
+      hexInput.value = '';
+      if (!f) return;
+      const text = await f.text();
+      this.setBoardProps({ hex: text, program: 'hex', hexName: f.name }, ct('loadHex'));
+      this.toast(`${ct('hexLoaded')}: ${f.name}`);
+    });
+    this.els.progInfo = h('div', { class: 'cx-proginfo', 'data-testid': 'prog-info' });
+    const modes = h('div', { class: 'cx-seg cx-editmode', role: 'radiogroup', 'aria-label': ct('editMode') },
+      ...(['blocks', 'blocksText', 'text'] as const).map((m) => h('button', { 'data-testid': `code-mode-${m}`, 'data-mode': m, role: 'radio', onclick: () => void this.setEditMode(m) },
+        ct(m === 'blocks' ? 'modeBlocks' : m === 'blocksText' ? 'modeBlocksText' : 'modeText'))));
+    this.els.modes = modes;
+    this.els.blocks = h('div', { class: 'cx-blocks', 'data-testid': 'blocks-area', 'aria-label': ct('blocksArea'), hidden: true });
+    const editorHost = h('div', { class: 'cx-editor' });
+    this.els.editorHost = editorHost;
+    this.code = new CodeEditor(editorHost, (t) => this.onCodeTyped(t), ct('code'));
+    this.els.console = h('div', { class: 'cx-console', 'data-testid': 'cx-console', role: 'log' }, ct('noErrors'));
+    this.els.serialOut = h('pre', { class: 'cx-serial-out', 'data-testid': 'serial-out', 'aria-live': 'polite' });
+    this.els.serialState = h('div', { class: 'cx-muted', 'data-testid': 'serial-state' }, ct('serialEmpty'));
+    const sIn = h('input', { class: 'cx-serial-in', 'data-testid': 'serial-input', 'aria-label': ct('send') }) as HTMLInputElement;
+    const send = () => { if (this.engine && sIn.value) { const b = this.board(); if (b) this.engine.serialSend(b.id, sIn.value); sIn.value = ''; } };
+    sIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') send(); });
+    const auto = h('input', { type: 'checkbox', checked: true, 'data-testid': 'serial-autoscroll' }) as HTMLInputElement;
+    auto.addEventListener('change', () => { this.autoscroll = auto.checked; });
+    const tabC = h('button', { class: 'cx-tab', 'data-testid': 'tab-console', onclick: () => this.showTab('console') }, ct('console'));
+    const tabS = h('button', { class: 'cx-tab on', 'data-testid': 'tab-serial', onclick: () => this.showTab('serial') }, ct('serial'));
+    this.els.tabC = tabC; this.els.tabS = tabS;
+    this.els.paneConsole = h('div', { class: 'cx-pane', hidden: true }, this.els.console);
+    this.els.paneSerial = h('div', { class: 'cx-pane' }, this.els.serialState, this.els.serialOut,
+      h('div', { class: 'cx-row' }, sIn, h('button', { class: 'cx-btn', 'data-testid': 'serial-send', onclick: send }, ct('send')),
+        h('button', { class: 'cx-btn', 'data-testid': 'serial-clear', onclick: () => { this.serialLines = ['']; this.renderSerial(); } }, ct('clear')),
+        h('label', { class: 'cx-check' }, auto, ct('autoscroll'))));
+    const help = h('details', { class: 'cx-help' }, h('summary', {}, ct('supported')), h('p', {}, ct('supportedHelp')), h('p', { class: 'cx-mono' }, SUPPORTED_FUNCTIONS.join(', ')));
+    this.els.code.append(
+      h('div', { class: 'cx-row' }, sel, h('button', { class: 'cx-btn', 'data-testid': 'load-hex', onclick: () => hexInput.click() }, ct('loadHex')),
+        h('button', { class: 'cx-btn', 'data-testid': 'clear-hex', onclick: () => this.setBoardProps({ program: 'code' }, ct('clearHex')) }, ct('clearHex')), hexInput),
+      modes, this.els.progInfo, this.els.blocks, editorHost, help,
+      h('div', { class: 'cx-tabs' }, tabS, tabC), this.els.paneSerial, this.els.paneConsole);
+  }
+
+  private showTab(t: 'console' | 'serial') {
+    this.els.paneConsole.hidden = t !== 'console';
+    this.els.paneSerial.hidden = t !== 'serial';
+    this.els.tabC.classList.toggle('on', t === 'console');
+    this.els.tabS.classList.toggle('on', t === 'serial');
+  }
+
+  // ---------------------------------------------------------------- view transform
+  private applyView() { this.world.setAttribute('transform', `translate(${this.view.tx},${this.view.ty}) scale(${this.view.s})`); this.renderStatus(); }
+  toWorld(cx: number, cy: number): Pt {
+    const r = this.svg.getBoundingClientRect();
+    return [(cx - r.left - this.view.tx) / this.view.s, (cy - r.top - this.view.ty) / this.view.s];
+  }
+  toScreen(x: number, y: number): { x: number; y: number } {
+    const r = this.svg.getBoundingClientRect();
+    return { x: r.left + this.view.tx + x * this.view.s, y: r.top + this.view.ty + y * this.view.s };
+  }
+  get zoomPct() { return Math.round((this.view.s / 16) * 100); }
+  zoomBy(f: number, cx?: number, cy?: number) {
+    const r = this.svg.getBoundingClientRect();
+    const px = cx ?? r.left + r.width / 2, py = cy ?? r.top + r.height / 2;
+    const [wx, wy] = this.toWorld(px, py);
+    this.view.s = Math.min(16 * 8, Math.max(16 * 0.1, this.view.s * f));
+    this.view.tx = px - r.left - wx * this.view.s;
+    this.view.ty = py - r.top - wy * this.view.s;
+    this.applyView();
+  }
+  fit() {
+    const r = this.svg.getBoundingClientRect();
+    const parts = this.store.doc.parts;
+    if (!parts.length || !r.width) { this.view = { s: 16, tx: r.width / 2 || 60, ty: r.height / 2 || 50 }; this.applyView(); return; }
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const p of parts) { const b = partBox(p); x0 = Math.min(x0, b[0]); y0 = Math.min(y0, b[1]); x1 = Math.max(x1, b[2]); y1 = Math.max(y1, b[3]); }
+    for (const w of this.store.doc.wires) for (const q of [w.a, w.b, ...w.bends]) { x0 = Math.min(x0, q[0]); y0 = Math.min(y0, q[1]); x1 = Math.max(x1, q[0]); y1 = Math.max(y1, q[1]); }
+    const m = 3;
+    const sc = Math.min(16 * 8, Math.max(1.6, Math.min(r.width / (x1 - x0 + 2 * m), r.height / (y1 - y0 + 2 * m))));
+    this.view = { s: sc, tx: r.width / 2 - ((x0 + x1) / 2) * sc, ty: r.height / 2 - ((y0 + y1) / 2) * sc };
+    this.applyView();
+  }
+
+  // ---------------------------------------------------------------- rendering
+  private renderDoc() {
+    const doc = this.store.doc;
+    this.partsLayer.replaceChildren();
+    this.drawn.clear();
+    const order = [...doc.parts].sort((a, b) => Number(isBreadboard(b)) - Number(isBreadboard(a)));
+    for (const p of order) { const d = drawPart(p); this.drawn.set(p.id, d); this.partsLayer.append(d.g); }
+    this.renderWires(doc);
+    this.renderSel();
+    this.els.hint.textContent = this.placing ? ct('placing') : this.wiring ? ct('wiring') : doc.parts.length ? '' : ct('emptyCanvas');
+    this.els.hint.hidden = !this.els.hint.textContent;
+    if (this.lastView && this.engine) this.paintSim(this.lastView);
+  }
+
+  private wirePath(w: { a: Pt; b: Pt; bends: Pt[] }) { return [w.a, ...w.bends, w.b].map((p, i) => `${i ? 'L' : 'M'}${p[0]},${p[1]}`).join(' '); }
+
+  private renderWires(doc: CircuitDoc, shorts: Set<string> = new Set()) {
+    this.wiresLayer.replaceChildren();
+    for (const w of doc.wires) {
+      const col = WIRE_COLORS[w.color % 10].hex;
+      const sel = this.store.sel.wires.includes(w.id);
+      const g = s('g', { class: `cx-wire${sel ? ' sel' : ''}${shorts.has(w.id) ? ' short' : ''}`, 'data-wire': w.id, 'data-color': w.color });
+      const d = this.wirePath(w);
+      g.append(s('path', { d, fill: 'none', stroke: 'transparent', 'stroke-width': 0.7, class: 'cx-wire-hit' }));
+      g.append(s('path', { d, fill: 'none', stroke: C.wireHalo, 'stroke-width': sel ? 0.5 : 0.42, 'stroke-linejoin': 'round', 'stroke-linecap': 'round', 'pointer-events': 'none', opacity: 0.85 }));
+      g.append(s('path', { d, fill: 'none', stroke: sel ? C.select : C.wireBorder, 'stroke-width': sel ? 0.42 : 0.34, 'stroke-linejoin': 'round', 'stroke-linecap': 'round', 'pointer-events': 'none' }));
+      g.append(s('path', { class: 'cx-wire-core', d, fill: 'none', stroke: col, 'stroke-width': 0.22, 'stroke-linejoin': 'round', 'stroke-linecap': 'round', 'pointer-events': 'none' }));
+      if (sel) {
+        g.append(s('circle', { class: 'cx-wend', 'data-end': 'a', cx: w.a[0], cy: w.a[1], r: 0.32, fill: C.surface, stroke: C.select, 'stroke-width': 0.1 }));
+        g.append(s('circle', { class: 'cx-wend', 'data-end': 'b', cx: w.b[0], cy: w.b[1], r: 0.32, fill: C.surface, stroke: C.select, 'stroke-width': 0.1 }));
+        w.bends.forEach((q, i) => g.append(s('circle', { class: 'cx-wend', 'data-end': String(i), cx: q[0], cy: q[1], r: 0.25, fill: C.select })));
+      }
+      this.wiresLayer.append(g);
+    }
+    if (this.wiring) {
+      const pts = [this.wiring.from, ...this.wiring.bends, this.snapToPin(this.mouseWorld)];
+      this.wiresLayer.append(s('path', { d: pts.map((p, i) => `${i ? 'L' : 'M'}${p[0]},${p[1]}`).join(' '), fill: 'none', stroke: C.select, 'stroke-width': 0.2, 'stroke-dasharray': '0.4 0.3', 'pointer-events': 'none', 'data-testid': 'wire-preview' }));
+    }
+  }
+
+  private renderSel() {
+    const sel = new Set(this.store.sel.parts);
+    for (const [id, d] of this.drawn) d.g.classList.toggle('sel', sel.has(id));
+    for (const g of this.wiresLayer.querySelectorAll<SVGGElement>('[data-wire]')) {
+      const on = this.store.sel.wires.includes(g.dataset.wire!);
+      if (on !== g.classList.contains('sel')) { this.renderWires(this.store.doc); break; }
+    }
+  }
+
+  // ---------------------------------------------------------------- canvas interaction
+  private bindCanvas() {
+    const svg = this.svg;
+    svg.addEventListener('contextmenu', (e) => e.preventDefault());
+    svg.addEventListener('wheel', (e) => { e.preventDefault(); this.zoomBy(e.deltaY < 0 ? 1.15 : 1 / 1.15, e.clientX, e.clientY); }, { passive: false });
+    svg.addEventListener('pointermove', (e) => this.onMove(e));
+    svg.addEventListener('pointerdown', (e) => this.onDown(e));
+    svg.addEventListener('dblclick', (e) => this.onDbl(e));
+    svg.addEventListener('pointerover', (e) => this.onHover(e));
+    svg.addEventListener('pointerleave', () => { this.els.tip.hidden = true; this.clearHighlight(); });
+  }
+
+  /** Pin under a screen point, even when a wire end lies on top of it. */
+  private pinUnder(cx: number, cy: number) {
+    for (const el of document.elementsFromPoint(cx, cy)) { if (el.classList.contains('cx-pin')) return this.pinAt(el); if (el === this.svg) break; }
+    return null;
+  }
+  private pinAt(target: EventTarget | null): { part: CPart; pinId: string; at: Pt } | null {
+    const el = (target as Element | null)?.closest?.('.cx-pin');
+    const pg = el?.closest('[data-part]') as SVGGElement | null;
+    if (!el || !pg) return null;
+    const part = this.store.doc.parts.find((p) => p.id === pg.dataset.part);
+    if (!part) return null;
+    const pinId = (el as SVGElement).dataset.pin!;
+    const at = partPins(part).find((x) => x.pin.id === pinId)?.at;
+    return at ? { part, pinId, at } : null;
+  }
+
+  /** All terminal points (pins + holes) for snapping wire ends. */
+  private snapToPin(p: Pt): Pt {
+    const q: Pt = [SNAP(p[0]), SNAP(p[1])];
+    return q;
+  }
+
+  private onHover(e: PointerEvent) {
+    const pin = this.pinAt(e.target);
+    this.clearHighlight();
+    if (!pin) { this.els.tip.hidden = true; return; }
+    const name = CATALOG[pin.part.type].pins.find((x) => x.id === pin.pinId)?.name ?? pin.pinId;
+    this.els.tip.textContent = name;
+    this.els.tip.hidden = false;
+    const r = this.svg.getBoundingClientRect();
+    this.els.tip.style.left = `${e.clientX - r.left + 12}px`;
+    this.els.tip.style.top = `${e.clientY - r.top - 26}px`;
+    if (isBreadboard(pin.part)) {
+      const g = this.drawn.get(pin.part.id)!.g;
+      for (const id of stripOf(pin.part, pin.pinId)) g.querySelector(`[data-pin="${id}"]`)?.classList.add('hl');
+    } else (e.target as Element).classList.add('hl');
+  }
+  private clearHighlight() { this.svg.querySelectorAll('.hl').forEach((x) => x.classList.remove('hl')); }
+
+  private onDown(e: PointerEvent) {
+    this.svg.focus();
+    const w = this.toWorld(e.clientX, e.clientY);
+    this.mouseWorld = w;
+    if (e.button === 1 || e.button === 2 || this.spaceDown) { this.drag = { kind: 'pan', sx: e.clientX, sy: e.clientY, tx: this.view.tx, ty: this.view.ty }; return; }
+    if (this.placing) { this.placeAt(this.placing, w); return; }
+    const onEnd = !!(e.target as Element).closest?.('.cx-wend');
+    const pin = onEnd && !this.wiring ? null : this.pinUnder(e.clientX, e.clientY);
+    if (this.wiring) {
+      if (pin) this.finishWire(pin.at);
+      else { this.wiring.bends.push([SNAP(w[0]), SNAP(w[1])]); this.renderWires(this.store.doc); }
+      return;
+    }
+    const wireEl = (e.target as Element).closest?.('[data-wire]') as SVGGElement | null;
+    const endEl = (e.target as Element).closest?.('.cx-wend') as SVGElement | null;
+    const partEl = (e.target as Element).closest?.('[data-part]') as SVGGElement | null;
+    if (this.running) {
+      if (partEl) this.simInteract(partEl.dataset.part!, true, e);
+      return;
+    }
+    if (endEl && wireEl) {
+      const end = endEl.dataset.end!;
+      this.drag = { kind: 'wireEnd', wire: wireEl.dataset.wire!, end: end === 'a' || end === 'b' ? end : Number(end), moved: false };
+      return;
+    }
+    if (pin) {
+      this.wiring = { from: pin.at, bends: [], drag: true, moved: false, sx: e.clientX, sy: e.clientY };
+      this.renderDoc();
+      return;
+    }
+    if (wireEl) {
+      const id = wireEl.dataset.wire!;
+      this.store.select(e.shiftKey ? { parts: this.store.sel.parts, wires: [...this.store.sel.wires, id] } : { parts: [], wires: [id] });
+      return;
+    }
+    if (partEl) {
+      const id = partEl.dataset.part!;
+      let sel = this.store.sel.parts;
+      if (e.shiftKey) sel = sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id];
+      else if (!sel.includes(id)) sel = [id];
+      this.store.select({ parts: sel, wires: e.shiftKey ? this.store.sel.wires : [] });
+      if (sel.includes(id)) this.beginPartDrag(sel, w);
+      return;
+    }
+    this.store.select({ parts: [], wires: [] });
+    this.drag = { kind: 'pan', sx: e.clientX, sy: e.clientY, tx: this.view.tx, ty: this.view.ty };
+  }
+
+  private beginPartDrag(ids: string[], start: Pt) {
+    const doc = this.store.doc;
+    const moving = new Set(ids);
+    // A breadboard carries the parts plugged into it.
+    for (const id of ids) {
+      const bb = doc.parts.find((p) => p.id === id);
+      if (!bb || !isBreadboard(bb)) continue;
+      const holes = new Set(partPins(bb).map((x) => ptKey(x.at)));
+      for (const p of doc.parts) if (!isBreadboard(p) && partPins(p).every((x) => holes.has(ptKey(x.at)))) moving.add(p.id);
+    }
+    const pts = new Set<string>();
+    for (const p of doc.parts) if (moving.has(p.id)) for (const x of partPins(p)) pts.add(ptKey(x.at));
+    const ends: { wire: string; end: 'a' | 'b' }[] = [];
+    for (const wv of doc.wires) { if (pts.has(ptKey(wv.a))) ends.push({ wire: wv.id, end: 'a' }); if (pts.has(ptKey(wv.b))) ends.push({ wire: wv.id, end: 'b' }); }
+    this.drag = { kind: 'parts', ids: [...moving], start, dx: 0, dy: 0, ends, moved: false };
+  }
+
+  private onMove(e: PointerEvent) {
+    const w = this.toWorld(e.clientX, e.clientY);
+    this.mouseWorld = w;
+    if (this.placing && this.ghost) { this.ghost.setAttribute('transform', `translate(${SNAP(w[0])},${SNAP(w[1])})`); return; }
+    if (this.wiring) { if (Math.hypot(e.clientX - this.wiring.sx, e.clientY - this.wiring.sy) > 4) this.wiring.moved = true; this.renderWires(this.store.doc); return; }
+    const d = this.drag;
+    if (!d) return;
+    if (d.kind === 'pan') { this.view.tx = d.tx + e.clientX - d.sx; this.view.ty = d.ty + e.clientY - d.sy; this.applyView(); return; }
+    if (d.kind === 'parts') {
+      const dx = SNAP(w[0] - d.start[0]), dy = SNAP(w[1] - d.start[1]);
+      if (dx === d.dx && dy === d.dy) return;
+      d.dx = dx; d.dy = dy; d.moved = true;
+      const doc = this.store.doc;
+      for (const id of d.ids) { const p = doc.parts.find((x) => x.id === id)!; this.drawn.get(id)?.g.setAttribute('transform', `translate(${p.x + dx},${p.y + dy}) rotate(${p.rot})`); }
+      this.renderWires(this.movedDoc(d));
+      return;
+    }
+    if (d.kind === 'wireEnd') {
+      d.moved = true;
+      const q: Pt = [SNAP(w[0]), SNAP(w[1])];
+      this.renderWires(this.withWireEnd(this.store.doc, d.wire, d.end, q));
+    }
+  }
+
+  private movedDoc(d: Extract<DragState, { kind: 'parts' }>): CircuitDoc {
+    const doc = this.store.doc;
+    const ids = new Set(d.ids);
+    const ends = new Map<string, Set<string>>();
+    for (const x of d.ends) ends.set(x.wire, new Set([...(ends.get(x.wire) ?? []), x.end]));
+    return {
+      ...doc,
+      parts: doc.parts.map((p) => (ids.has(p.id) ? { ...p, x: p.x + d.dx, y: p.y + d.dy } : p)),
+      wires: doc.wires.map((w) => {
+        const e = ends.get(w.id);
+        if (!e) return w;
+        const both = e.has('a') && e.has('b');
+        return { ...w, a: e.has('a') ? [w.a[0] + d.dx, w.a[1] + d.dy] : w.a, b: e.has('b') ? [w.b[0] + d.dx, w.b[1] + d.dy] : w.b, bends: both ? w.bends.map((q) => [q[0] + d.dx, q[1] + d.dy] as Pt) : w.bends };
+      }),
+    };
+  }
+  private withWireEnd(doc: CircuitDoc, id: string, end: 'a' | 'b' | number, q: Pt): CircuitDoc {
+    return { ...doc, wires: doc.wires.map((w) => (w.id !== id ? w : typeof end === 'number' ? { ...w, bends: w.bends.map((b, i) => (i === end ? q : b)) } : { ...w, [end]: q })) };
+  }
+
+  private onUp(e: PointerEvent) {
+    if (this.wiring && this.wiring.drag) {
+      const pin = this.pinUnder(e.clientX, e.clientY);
+      if (pin && !samePt(pin.at, this.wiring.from)) { this.finishWire(pin.at); return; }
+      if (!pin && this.wiring.moved && (e.target as Element)?.closest?.('.cx-svg')) { const w = this.toWorld(e.clientX, e.clientY); this.finishWire([SNAP(w[0]), SNAP(w[1])]); return; }
+      this.wiring.drag = false; // click mode: wait for the next click
+      this.renderDoc();
+      return;
+    }
+    const d = this.drag;
+    this.drag = null;
+    if (!d) return;
+    if (d.kind === 'press') { this.simInteract(d.id, false, e); return; }
+    if (d.kind === 'parts' && d.moved) { const next = this.movedDoc(d); this.store.run(ct('position'), () => next); return; }
+    if (d.kind === 'parts') return;
+    if (d.kind === 'wireEnd' && d.moved) {
+      const w = this.toWorld(e.clientX, e.clientY);
+      const pin = this.pinUnder(e.clientX, e.clientY);
+      const q: Pt = pin ? pin.at : [SNAP(w[0]), SNAP(w[1])];
+      const wire = this.store.doc.wires.find((x) => x.id === d.wire)!;
+      const other = d.end === 'a' ? wire.b : d.end === 'b' ? wire.a : null;
+      if (other && samePt(other, q)) { this.renderWires(this.store.doc); return; }
+      this.store.run(ct('wireColor'), (doc) => this.withWireEnd(doc, d.wire, d.end, q));
+    }
+  }
+
+  private onDbl(e: MouseEvent) {
+    if (this.running) return;
+    const wireEl = (e.target as Element).closest?.('[data-wire]') as SVGGElement | null;
+    if (!wireEl) return;
+    const id = wireEl.dataset.wire!;
+    const w = this.toWorld(e.clientX, e.clientY);
+    const q: Pt = [SNAP(w[0]), SNAP(w[1])];
+    this.store.run('bend', (doc) => ({ ...doc, wires: doc.wires.map((x) => {
+      if (x.id !== id) return x;
+      const pts = [x.a, ...x.bends, x.b];
+      let best = 0, bd = Infinity;
+      for (let i = 0; i < pts.length - 1; i++) { const m: Pt = [(pts[i][0] + pts[i + 1][0]) / 2, (pts[i][1] + pts[i + 1][1]) / 2]; const dd = Math.hypot(m[0] - q[0], m[1] - q[1]); if (dd < bd) { bd = dd; best = i; } }
+      const bends = [...x.bends]; bends.splice(best, 0, q);
+      return { ...x, bends };
+    }) }), { sel: { parts: [], wires: [id] } });
+  }
+
+  private finishWire(to: Pt) {
+    const wv = this.wiring!;
+    this.wiring = null;
+    if (samePt(to, wv.from) && !wv.bends.length) { this.renderDoc(); return; }
+    const w: CWire = { id: newId('w'), a: wv.from, b: to, bends: wv.bends, color: this.autoColor(wv.from, to) };
+    this.store.run(ct('wireColor'), (d) => ({ ...d, wires: [...d.wires, w] }), { sel: { parts: [], wires: [w.id] } });
+    this.renderDoc();
+  }
+  /** Red for 5 V / +, black for GND / −, otherwise cycle through the remaining colours. */
+  private autoColor(a: Pt, b: Pt): number {
+    for (const p of this.store.doc.parts) for (const x of partPins(p)) {
+      if (!samePt(x.at, a) && !samePt(x.at, b)) continue;
+      const id = x.pin.id;
+      if (/^(GND|neg|com|tn|bn|gnd)/.test(id)) return 0;
+      if (/^(5V|pos|tp|bp|VIN)$/.test(id) || /^(tp|bp)\d+$/.test(id)) return 1;
+    }
+    return [2, 4, 5, 3, 6, 7][this.store.doc.wires.length % 6];
+  }
+
+  // ---------------------------------------------------------------- editing commands
+  private guard(): boolean { if (this.running) { this.toast(ct('lockedSim')); return false; } return true; }
+  startPlacing(t: PartType) {
+    if (!this.guard()) return;
+    this.cancelModes();
+    this.placing = t;
+    const g = drawPart({ id: 'ghost', type: t, x: 0, y: 0, rot: 0, props: { ...CATALOG[t].defaults } }).g;
+    g.setAttribute('opacity', '0.55');
+    g.setAttribute('pointer-events', 'none');
+    this.ghost = g;
+    this.overlay.append(g);
+    this.svg.classList.add('placing');
+    this.renderDoc();
+  }
+  placeAt(t: PartType, w: Pt) {
+    if (!this.guard()) return;
+    const props: CPart['props'] = { ...CATALOG[t].defaults };
+    if (t === 'ev1') props.code = SKETCHES.blink;
+    const p: CPart = { id: newId('p'), type: t, x: SNAP(w[0]), y: SNAP(w[1]), rot: 0, props };
+    this.cancelModes();
+    this.store.run(partName(t), (d) => ({ ...d, parts: [...d.parts, p] }), { sel: { parts: [p.id], wires: [] } });
+  }
+  private cancelModes() {
+    this.placing = null;
+    this.ghost?.remove(); this.ghost = null;
+    this.svg.classList.remove('placing');
+    if (this.wiring) { this.wiring = null; this.renderDoc(); }
+  }
+  rotateSel() {
+    if (!this.guard()) return;
+    const ids = new Set(this.store.sel.parts);
+    if (!ids.size) return;
+    this.store.run(ct('rotate'), (d) => ({ ...d, parts: d.parts.map((p) => (ids.has(p.id) ? { ...p, rot: (((p.rot + 90) % 360) as Rot) } : p)) }));
+  }
+  deleteSel() {
+    if (!this.guard()) return;
+    const ids = new Set(this.store.sel.parts), wids = new Set(this.store.sel.wires);
+    if (!ids.size && !wids.size) return;
+    const doc = this.store.doc;
+    const pts = new Set<string>();
+    for (const p of doc.parts) if (ids.has(p.id) && !isBreadboard(p)) for (const x of partPins(p)) pts.add(ptKey(x.at));
+    // Wires of a deleted component go with it (unless the end is also on a breadboard hole that stays).
+    const holes = new Set<string>();
+    for (const p of doc.parts) if (!ids.has(p.id) && isBreadboard(p)) for (const x of partPins(p)) holes.add(ptKey(x.at));
+    for (const w of doc.wires) for (const e of [w.a, w.b]) if (pts.has(ptKey(e)) && !holes.has(ptKey(e))) wids.add(w.id);
+    this.store.run(ct('delete'), (d) => ({ ...d, parts: d.parts.filter((p) => !ids.has(p.id)), wires: d.wires.filter((w) => !wids.has(w.id)) }), { sel: { parts: [], wires: [] } });
+  }
+  duplicateSel() {
+    if (!this.guard()) return;
+    const ids = new Set(this.store.sel.parts);
+    if (!ids.size) return;
+    const copies = this.store.doc.parts.filter((p) => ids.has(p.id)).map((p) => ({ ...p, id: newId('p'), x: p.x + 2, y: p.y + 2, props: { ...p.props } }));
+    this.store.run(ct('duplicate'), (d) => ({ ...d, parts: [...d.parts, ...copies] }), { sel: { parts: copies.map((c) => c.id), wires: [] } });
+  }
+  newCircuit() {
+    if (!this.guard()) return;
+    if (this.store.doc.parts.length && !window.confirm(ct('confirmNew'))) return;
+    this.store.run(ct('newCircuit'), () => ({ v: 1, parts: [], wires: [] }), { sel: { parts: [], wires: [] } });
+    this.fit();
+  }
+  insertExample(id: string) {
+    if (!this.guard()) return;
+    const ex = EXAMPLES.find((x) => x.id === id);
+    if (!ex) return;
+    const doc = ex.build();
+    let dx = 0;
+    if (this.store.doc.parts.length) dx = Math.ceil(Math.max(...this.store.doc.parts.map((p) => partBox(p)[2]))) + 6 - Math.floor(Math.min(...doc.parts.map((p) => partBox(p)[0])));
+    const parts = doc.parts.map((p) => ({ ...p, x: p.x + dx }));
+    const wires = doc.wires.map((w) => ({ ...w, a: [w.a[0] + dx, w.a[1]] as Pt, b: [w.b[0] + dx, w.b[1]] as Pt, bends: w.bends.map((q) => [q[0] + dx, q[1]] as Pt) }));
+    this.store.run(ct(ex.name), (d) => ({ ...d, parts: [...d.parts, ...parts], wires: [...d.wires, ...wires] }), { sel: { parts: [], wires: [] } });
+    this.fit();
+  }
+  private setProp(id: string, key: string, v: string | number | boolean, label: string, merge = false) {
+    this.store.run(label, (d) => ({ ...d, parts: d.parts.map((p) => (p.id === id ? { ...p, props: { ...p.props, [key]: v } } : p)) }), { merge });
+  }
+  private setWireColor(c: number) {
+    const ids = new Set(this.store.sel.wires);
+    if (!ids.size) return;
+    this.store.run(ct('wireColor'), (d) => ({ ...d, wires: d.wires.map((w) => (ids.has(w.id) ? { ...w, color: c } : w)) }));
+  }
+  undo() { if (!this.guard()) return; const l = this.store.undo(); if (l) this.toast(`${ct('undo')}: ${l}`); }
+  redo() { if (!this.guard()) return; const l = this.store.redo(); if (l) this.toast(`${ct('redo')}: ${l}`); }
+
+  // ---------------------------------------------------------------- board program
+  board(): CPart | undefined { const sel = this.store.doc.parts.find((p) => p.type === 'ev1' && this.store.sel.parts.includes(p.id)); return sel ?? this.store.doc.parts.find((p) => p.type === 'ev1'); }
+  private setBoardProps(props: Record<string, string>, label: string) {
+    const b = this.board();
+    if (!b) { this.toast(ct('noBoard')); return; }
+    if (!this.guard()) return;
+    this.store.run(label, (d) => ({ ...d, parts: d.parts.map((p) => (p.id === b.id ? { ...p, props: { ...p.props, ...props } } : p)) }));
+  }
+  private editMode(b = this.board()): 'blocks' | 'blocksText' | 'text' {
+    const m = b?.props.editMode;
+    return m === 'blocks' || m === 'blocksText' ? m : 'text';
+  }
+  private blocksEd: import('./blocks').BlocksEditor | null = null;
+  private blocksMod: typeof import('./blocks') | null = null;
+  private blocksJson = '';
+  private async loadBlocks() {
+    if (!this.blocksMod) this.blocksMod = await import('./blocks');
+    if (!this.blocksEd) {
+      this.blocksEd = this.blocksMod.createBlocksEditor(this.els.blocks, (state, code) => {
+        const b = this.board();
+        if (!b || this.editMode(b) === 'text') return;
+        const json = JSON.stringify(state);
+        if (json === this.blocksJson && code === b.props.code) return;
+        this.blocksJson = json;
+        this.store.run(ct('modeBlocks'), (d) => ({ ...d, parts: d.parts.map((p) => (p.id === b.id ? { ...p, props: { ...p.props, blocks: this.blocksJson, code } } : p)) }), { merge: true });
+      });
+      new ResizeObserver(() => this.blocksEd?.resize()).observe(this.els.blocks);
+    }
+    return this.blocksMod;
+  }
+  async setEditMode(m: 'blocks' | 'blocksText' | 'text') {
+    const b = this.board();
+    if (!b) { this.toast(ct('noBoard')); return; }
+    if (!this.guard()) return;
+    const cur = this.editMode(b);
+    if (cur === m) return;
+    if (m === 'text') {
+      if (!window.confirm(ct('confirmToText'))) return;
+      this.setBoardProps({ editMode: 'text' }, ct('modeText'));
+      return;
+    }
+    if (cur === 'text' && !window.confirm(ct('confirmToBlocks'))) return;
+    const mod = await this.loadBlocks();
+    const state = typeof b.props.blocks === 'string' && b.props.blocks ? JSON.parse(b.props.blocks) : mod.defaultBlocks();
+    const json = JSON.stringify(state);
+    this.blocksJson = '';
+    this.setBoardProps({ editMode: m, blocks: json, code: mod.generateFromState(state), program: 'code' }, ct(m === 'blocks' ? 'modeBlocks' : 'modeBlocksText'));
+  }
+  private syncBlocks() {
+    const b = this.board();
+    const m = b ? this.editMode(b) : 'text';
+    for (const btn of this.els.modes.querySelectorAll<HTMLButtonElement>('button')) { const on = btn.dataset.mode === m; btn.classList.toggle('on', on); btn.setAttribute('aria-checked', String(on)); btn.disabled = !b || this.running; }
+    this.els.blocks.hidden = m === 'text' || !this.codeOpen;
+    this.els.editorHost.hidden = m === 'blocks';
+    this.el.dataset.editMode = m;
+    if (m === 'text' || !b || !this.codeOpen) return;
+    const json = String(b.props.blocks ?? '');
+    void this.loadBlocks().then(() => {
+      if (json && json !== this.blocksJson) { this.blocksJson = json; this.blocksEd!.load(JSON.parse(json)); }
+      this.blocksEd!.setReadOnly(this.running);
+      this.blocksEd!.resize();
+    });
+  }
+  private onCodeTyped(text: string) {
+    if (this.editMode() !== 'text') return;
+    clearTimeout(this.codeTimer);
+    this.codeTimer = window.setTimeout(() => {
+      const b = this.board();
+      if (!b || b.props.code === text) return;
+      this.store.run(ct('code'), (d) => ({ ...d, parts: d.parts.map((p) => (p.id === b.id ? { ...p, props: { ...p.props, code: text } } : p)) }), { merge: true });
+    }, 250);
+  }
+  private flushCode() {
+    if (!this.codeTimer) return;
+    clearTimeout(this.codeTimer);
+    this.codeTimer = 0;
+    const b = this.board();
+    if (b && b.props.code !== this.code.text && this.codeOpen) this.store.run(ct('code'), (d) => ({ ...d, parts: d.parts.map((p) => (p.id === b.id ? { ...p, props: { ...p.props, code: this.code.text } } : p)) }), { merge: true });
+  }
+  private syncCode() {
+    const b = this.board();
+    this.code.setText(b ? String(b.props.code ?? '') : '');
+    this.code.setReadOnly(!b || this.running || this.editMode(b) !== 'text');
+    this.syncBlocks();
+    const hex = b?.props.program === 'hex';
+    this.els.progInfo.textContent = !b ? ct('noBoard') : hex ? `${ct('program')}: ${ct('programHex')} (${String(b.props.hexName ?? '.hex')})` : `${ct('program')}: ${ct('programCode')}`;
+    this.els.progInfo.dataset.mode = hex ? 'hex' : 'code';
+  }
+  toggleCode(force?: boolean) {
+    this.codeOpen = force ?? !this.codeOpen;
+    this.els.code.hidden = !this.codeOpen;
+    this.el.classList.toggle('code-open', this.codeOpen);
+    this.syncCode();
+  }
+
+  // ---------------------------------------------------------------- simulation
+  toggleSim() { if (this.running) this.stopSim(); else this.startSim(); }
+  startSim() {
+    this.flushCode();
+    this.cancelModes();
+    const eng = new SimEngine(this.store.doc);
+    this.serialLines = [''];
+    eng.onSerial = (_id, t) => this.appendSerial(t);
+    eng.onError = (e) => { this.errors = [e]; this.renderConsole(); this.stopSim(); };
+    const errs = eng.start();
+    const fatal = errs.filter((x) => x.kind !== 'extraBoard');
+    this.errors = errs;
+    this.renderConsole();
+    if (fatal.length) {
+      this.toggleCode(true);
+      this.showTab('console');
+      this.toast(ct('compileFailed'));
+      const first = fatal[0];
+      if (first.line) this.code.markError(first.line);
+      return;
+    }
+    this.code.markError(null);
+    this.engine = eng;
+    this.el.classList.add('running');
+    this.els.start.textContent = `■ ${ct('stop')}`;
+    this.els.start.classList.add('stop');
+    this.code.setReadOnly(true);
+    this.lastT = performance.now();
+    this.lastView = eng.frame(0);
+    this.paintSim(this.lastView);
+    this.renderSerial();
+    const tick = (t: number) => {
+      if (!this.engine) return;
+      const dt = t - this.lastT;
+      this.lastT = t;
+      this.lastView = this.engine.frame(dt);
+      this.paintSim(this.lastView);
+      this.raf = requestAnimationFrame(tick);
+    };
+    this.raf = requestAnimationFrame(tick);
+    this.renderInspector();
+    this.renderStatus();
+  }
+  stopSim() {
+    cancelAnimationFrame(this.raf);
+    this.engine = null;
+    this.lastView = null;
+    this.el.classList.remove('running');
+    this.els.start.textContent = `▶ ${ct('start')}`;
+    this.els.start.classList.remove('stop');
+    for (const [, d] of this.drawn) d.update(undefined, false);
+    this.els.time.textContent = fmtTime(0);
+    this.els.time.dataset.us = '0';
+    this.overlay.replaceChildren();
+    if (this.ghost) this.overlay.append(this.ghost);
+    this.renderWires(this.store.doc);
+    this.updateAudio();
+    this.syncCode();
+    this.renderInspector();
+    this.renderStatus();
+  }
+  private simInteract(id: string, down: boolean, e: PointerEvent) {
+    const p = this.store.doc.parts.find((x) => x.id === id);
+    if (!p || !this.engine) return;
+    if (p.type === 'button') {
+      this.engine.press(id, down);
+      if (down) this.drag = { kind: 'press', id };
+      e.preventDefault();
+    } else if (p.type === 'switch_slide' && down) {
+      const cur = this.engine.live.get(id)?.pos ?? p.props.pos ?? 'l';
+      this.engine.setLive(id, 'pos', cur === 'r' ? 'l' : 'r');
+      const knob = this.drawn.get(id)?.g.querySelector('rect.cx-toggle:last-of-type');
+      knob?.setAttribute('x', cur === 'r' ? '-0.15' : '1.15');
+    } else if (down) {
+      this.store.select({ parts: [id], wires: [] });
+    }
+  }
+
+  private paintSim(v: FrameView) {
+    const doc = this.store.doc;
+    const pinOver = new Set(v.alerts.filter((a) => a.kind === 'pinOver').map((a) => a.partId));
+    for (const p of doc.parts) {
+      const d = this.drawn.get(p.id);
+      if (!d) continue;
+      if (p.type === 'ev1') d.update({ volts: v.result.pinVoltage(p.id, 'D13') / 5, over: pinOver.has(p.id), tx: performance.now() - this.lastSerialAt < 120 }, true);
+      else d.update(v.parts.get(p.id), true);
+      if (p.type === 'pot') d.setPos?.(Number(this.engine?.live.get(p.id)?.pos ?? p.props.pos ?? 0.5));
+    }
+    this.renderAlerts(v.alerts);
+    this.els.time.textContent = fmtTime(v.timeUs);
+    this.els.time.dataset.us = String(Math.round(v.timeUs));
+    this.els.status.dataset.realtime = v.realtime.toFixed(2);
+    this.updateAudio(v);
+    const b = this.board();
+    if (b && this.engine) this.els.serialState.textContent = this.engine.serialOpen(b.id) ? '' : ct('serialClosed');
+    this.renderStatusSim(v);
+  }
+
+  private alertKey = '';
+  private renderAlerts(alerts: Alert[]) {
+    const key = alerts.map((a) => `${a.kind}:${a.partId}:${a.pins?.join('.')}`).join('|');
+    if (key === this.alertKey) return;
+    this.alertKey = key;
+    this.overlay.replaceChildren();
+    if (this.ghost) this.overlay.append(this.ghost);
+    const shorts = new Set<string>();
+    const doc = this.store.doc;
+    const byPart = new Map<string, Alert[]>();
+    for (const a of alerts) { byPart.set(a.partId, [...(byPart.get(a.partId) ?? []), a]); for (const w of a.wires ?? []) shorts.add(w); }
+    for (const [id, list] of byPart) {
+      const part = doc.parts.find((p) => p.id === id);
+      const wire = doc.wires.find((w) => w.id === id);
+      let x: number, y: number;
+      if (part) { const bb = partBox(part); x = bb[2] + 0.2; y = bb[1] - 0.2; } else if (wire) { x = wire.b[0] + 0.5; y = wire.b[1] - 0.5; } else continue;
+      const danger = list.some((a) => a.kind === 'short' || a.kind === 'ledDamaged');
+      const msg = list.map((a) => this.alertText(a)).join('\n');
+      const g = s('g', { class: `cx-alert ${danger ? 'danger' : 'warn'}`, 'data-alert': list.map((a) => a.kind).join(' '), 'data-for': id, transform: `translate(${x},${y})`, role: 'button', tabindex: 0, 'aria-label': msg },
+        s('circle', { r: 0.7, fill: danger ? C.simDanger : C.simWarn }), s('text', { y: 0.32, 'font-size': 0.95, 'text-anchor': 'middle', fill: C.onPrimary, 'font-weight': 700, 'pointer-events': 'none' }, danger ? '✕' : '!'),
+        s('title', {}, msg));
+      g.addEventListener('pointerdown', (e) => { e.stopPropagation(); this.toast(msg, 6000); });
+      // Mark loose terminals.
+      for (const a of list) if (a.kind === 'unconnected' && part) for (const pid of a.pins ?? []) {
+        const at = partPins(part).find((q) => q.pin.id === pid)?.at;
+        if (at) this.overlay.append(s('circle', { cx: at[0], cy: at[1], r: 0.42, fill: 'none', stroke: C.simDisconnected, 'stroke-width': 0.1, 'stroke-dasharray': '0.2 0.12', 'pointer-events': 'none', class: 'cx-loose' }));
+      }
+      this.overlay.append(g);
+    }
+    this.renderWires(doc, shorts);
+    this.els.alertCount = this.els.alertCount ?? h('span');
+  }
+  alertText(a: Alert): string {
+    const lang = getLang();
+    const name = (id: string) => { const p = this.store.doc.parts.find((x) => x.id === id); return p ? partName(p.type) : ''; };
+    const pinNames = (a.pins ?? []).map((pid) => { const p = this.store.doc.parts.find((x) => x.id === a.partId); return p ? CATALOG[p.type].pins.find((q) => q.id === pid)?.name ?? pid : pid; }).join(', ');
+    switch (a.kind) {
+      case 'short': return ct('a_short');
+      case 'unconnected': return `${name(a.partId)}: ${ct('a_unconnected', pinNames)}`;
+      case 'wireOpen': return ct('a_wireOpen');
+      case 'ledOver': return ct('a_ledOver', formatSi(a.value ?? 0, 'A', lang));
+      case 'ledDamaged': return ct('a_ledDamaged', formatSi(a.value ?? 0, 'A', lang));
+      case 'polarity': return ct('a_polarity');
+      case 'pinOver': return ct('a_pinOver', pinNames, formatSi(a.value ?? 0, 'A', lang));
+      case 'floating': return ct('a_floating', pinNames);
+      case 'ohmPowered': return ct('a_ohmPowered');
+      default: return a.kind;
+    }
+  }
+
+  private updateAudio(v?: FrameView) {
+    let f = 0;
+    if (v && !this.muted) for (const p of this.store.doc.parts) if (p.type === 'piezo') f = Math.max(f, v.parts.get(p.id)?.freq ?? 0);
+    if (!f) { if (this.audio) this.audio.gain.gain.value = 0; return; }
+    try {
+      if (!this.audio) {
+        const ctx = new AudioContext();
+        const osc = ctx.createOscillator(), gain = ctx.createGain();
+        osc.type = 'square'; gain.gain.value = 0; osc.connect(gain).connect(ctx.destination); osc.start();
+        this.audio = { ctx, osc, gain };
+      }
+      this.audio.osc.frequency.value = f;
+      this.audio.gain.gain.value = 0.04;
+    } catch { /* audio not available */ }
+  }
+
+  // ---------------------------------------------------------------- serial & console
+  private lastSerialAt = -1e9;
+  private appendSerial(t: string) {
+    this.lastSerialAt = performance.now();
+    for (const ch of t) {
+      if (ch === '\r') continue;
+      if (ch === '\n') { this.serialLines.push(''); if (this.serialLines.length > 1001) this.serialLines.shift(); }
+      else this.serialLines[this.serialLines.length - 1] += ch;
+    }
+    this.renderSerial();
+  }
+  private serialRaf = 0;
+  private renderSerial() {
+    if (this.serialRaf) return;
+    this.serialRaf = requestAnimationFrame(() => {
+      this.serialRaf = 0;
+      const out = this.els.serialOut;
+      out.textContent = this.serialLines.join('\n');
+      if (this.autoscroll) out.scrollTop = out.scrollHeight;
+      if (!this.engine) this.els.serialState.textContent = this.serialLines.join('') ? '' : ct('serialEmpty');
+    });
+  }
+  get serialText() { return this.serialLines.join('\n'); }
+  private renderConsole() {
+    const c = this.els.console;
+    c.replaceChildren();
+    const errs = this.errors.filter((e) => e.kind !== 'extraBoard');
+    if (!this.errors.length) { c.textContent = ct('noErrors'); return; }
+    for (const e of this.errors) {
+      const msg = errText(e.key, e.args);
+      const item = h('button', { class: `cx-err ${e.kind === 'extraBoard' ? 'warn' : ''}`, 'data-testid': 'console-error', 'data-line': e.line, onclick: () => { if (e.line) { this.toggleCode(true); this.code.focusLine(e.line); } } },
+        e.line ? `${ct('line')} ${e.line}: ${msg}` : msg);
+      c.append(item);
+    }
+    if (errs.length) this.showTab('console');
+  }
+
+  // ---------------------------------------------------------------- inspector & status
+  private renderInspector() {
+    const box = this.els.inspector;
+    box.replaceChildren(h('h2', {}, ct('inspector')));
+    const { parts, wires } = this.store.sel;
+    if (parts.length + wires.length > 1) { box.append(h('p', { class: 'cx-muted' }, `${parts.length + wires.length} ${ct('multiSel')}`)); return; }
+    if (wires.length === 1) {
+      const w = this.store.doc.wires.find((x) => x.id === wires[0]);
+      if (!w) return;
+      box.append(h('label', { class: 'cx-label' }, ct('wireColor')), h('div', { class: 'cx-swatches', 'data-testid': 'wire-colors' }, ...WIRE_COLORS.map((c, i) => {
+        const b = h('button', { class: `cx-swatch${w.color === i ? ' on' : ''}`, 'data-testid': `wire-color-${i}`, title: `${i} · ${getLang() === 'en' ? c.en : c.es}`, 'aria-label': getLang() === 'en' ? c.en : c.es, onclick: () => { if (this.guard()) this.setWireColor(i); } });
+        b.style.background = c.hex;
+        return b;
+      })));
+      return;
+    }
+    const p = this.store.doc.parts.find((x) => x.id === parts[0]);
+    if (!p) { box.append(h('p', { class: 'cx-muted' }, ct('emptySel'))); this.renderCheck(box); box.append(h('p', { class: 'cx-muted cx-small' }, ct('disclaimer'))); return; }
+    box.append(h('div', { class: 'cx-pname', 'data-testid': 'inspector-name' }, partName(p.type)));
+    const running = this.running;
+    const field = (label: string, ...kids: Node[]) => h('div', { class: 'cx-field' }, h('label', {}, label), ...kids);
+    const live = (key: string, v: number | string) => { if (this.engine) this.engine.setLive(p.id, key, v); else this.setProp(p.id, key, v, ct('value'), true); };
+    switch (p.type) {
+      case 'resistor': {
+        const ohms = Number(p.props.ohms ?? 1000);
+        const [num, unit] = ohms >= 1e6 ? [ohms / 1e6, 'MΩ'] : ohms >= 1e3 ? [ohms / 1e3, 'kΩ'] : [ohms, 'Ω'];
+        const inp = h('input', { 'data-testid': 'res-value', value: String(+num.toFixed(3)).replace('.', getLang() === 'es' ? ',' : '.'), disabled: running }) as HTMLInputElement;
+        const sel = h('select', { 'data-testid': 'res-unit', disabled: running }, ...['Ω', 'kΩ', 'MΩ'].map((u) => h('option', { value: u, selected: u === unit }, u))) as HTMLSelectElement;
+        const err = h('div', { class: 'cx-error', 'data-testid': 'res-error' });
+        const apply = () => { const v = parseOhms(inp.value, sel.value as 'Ω'); if (v === null) { err.textContent = ct('invalidOhms'); return; } err.textContent = ''; this.setProp(p.id, 'ohms', v, ct('value')); };
+        inp.addEventListener('change', apply); inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') apply(); }); sel.addEventListener('change', apply);
+        box.append(field(ct('value'), h('div', { class: 'cx-row' }, inp, sel)), err);
+        break;
+      }
+      case 'led': {
+        const sel = h('select', { 'data-testid': 'led-color', disabled: running }, ...LED_COLORS.map((c) => h('option', { value: c, selected: c === p.props.color }, ledName(c)))) as HTMLSelectElement;
+        sel.addEventListener('change', () => this.setProp(p.id, 'color', sel.value, ct('ledColor')));
+        box.append(field(ct('ledColor'), sel));
+        break;
+      }
+      case 'battery_aa': {
+        const sel = h('select', { 'data-testid': 'aa-count', disabled: running }, ...[1, 2, 3, 4].map((n) => h('option', { value: n, selected: n === Number(p.props.count ?? 1) }, `${n} × 1,5 V`))) as HTMLSelectElement;
+        sel.addEventListener('change', () => this.setProp(p.id, 'count', Number(sel.value), ct('cells')));
+        box.append(field(ct('cells'), sel));
+        break;
+      }
+      case 'pot': case 'ldr': case 'tmp36': {
+        const key = p.type === 'pot' ? 'pos' : p.type === 'ldr' ? 'light' : 'temp';
+        const [min, max, step, scale] = p.type === 'pot' ? [0, 100, 1, 100] : p.type === 'ldr' ? [0, 100, 1, 1] : [-40, 125, 1, 1];
+        const cur = Number(this.engine?.live.get(p.id)?.[key] ?? p.props[key] ?? CATALOG[p.type].defaults[key]) * scale;
+        const out = h('output', { 'data-testid': `${key}-out` }, p.type === 'tmp36' ? `${cur} °C` : `${Math.round(cur)} %`);
+        const r = h('input', { type: 'range', min, max, step, value: cur, 'data-testid': `${key}-slider`, 'aria-label': ct(p.type === 'pot' ? 'position' : p.type === 'ldr' ? 'light' : 'temperature') }) as HTMLInputElement;
+        r.addEventListener('input', () => { const v = Number(r.value) / scale; out.textContent = p.type === 'tmp36' ? `${r.value} °C` : `${r.value} %`; live(key, v); if (p.type === 'pot') this.drawn.get(p.id)?.setPos?.(v); });
+        box.append(field(ct(p.type === 'pot' ? 'position' : p.type === 'ldr' ? 'light' : 'temperature'), h('div', { class: 'cx-row' }, r, out)));
+        if (p.type === 'pot') {
+          const inp = h('input', { 'data-testid': 'res-value', value: String(Number(p.props.ohms ?? 10000) / 1000).replace('.', ','), disabled: running }) as HTMLInputElement;
+          inp.addEventListener('change', () => { const v = parseOhms(inp.value, 'kΩ'); if (v !== null) this.setProp(p.id, 'ohms', v, ct('value')); });
+          box.append(field(`${ct('value')} (kΩ)`, inp));
+        }
+        break;
+      }
+      case 'switch_slide': {
+        box.append(h('button', { class: 'cx-btn', 'data-testid': 'switch-toggle', onclick: () => { const cur = this.engine?.live.get(p.id)?.pos ?? p.props.pos; live('pos', cur === 'r' ? 'l' : 'r'); this.renderInspector(); if (this.engine) this.renderDocKeepSim(); } }, ct('toggle')));
+        break;
+      }
+      case 'button': box.append(h('p', { class: 'cx-muted' }, ct('pressHint'))); break;
+      case 'multimeter': {
+        const sel = h('select', { 'data-testid': 'meter-mode', disabled: running }, ...([['V', 'volts'], ['A', 'amps'], ['R', 'ohms']] as const).map(([v, k]) => h('option', { value: v, selected: v === (p.props.mode ?? 'V') }, ct(k)))) as HTMLSelectElement;
+        sel.addEventListener('change', () => this.setProp(p.id, 'mode', sel.value, ct('mode')));
+        box.append(field(ct('mode'), sel));
+        break;
+      }
+      case 'ev1': box.append(h('button', { class: 'cx-btn', 'data-testid': 'open-code', onclick: () => this.toggleCode(true) }, `</> ${ct('code')}`)); break;
+      default: break;
+    }
+    box.append(h('div', { class: 'cx-row cx-actions' },
+      h('button', { class: 'cx-btn', disabled: running, onclick: () => this.rotateSel(), 'aria-label': ct('rotate') }, '⟳'),
+      h('button', { class: 'cx-btn', disabled: running, onclick: () => this.duplicateSel(), 'aria-label': ct('duplicate') }, '⧉'),
+      h('button', { class: 'cx-btn', disabled: running, onclick: () => this.deleteSel(), 'aria-label': ct('delete') }, '🗑')));
+  }
+  private renderDocKeepSim() { this.renderDoc(); }
+  /** «Comprobación»: static check of the assembly before simulating (same rules as the live alerts). */
+  private renderCheck(box: HTMLElement) {
+    if (this.running || !this.store.doc.parts.length) return;
+    let alerts: Alert[] = [];
+    try { alerts = evaluateCircuit(this.store.doc).alerts.filter((a) => a.kind !== 'floating' && a.kind !== 'pinOver'); } catch { return; }
+    const list = h('ul', { class: 'cx-check-list', 'data-testid': 'cx-check' });
+    if (!alerts.length) list.append(h('li', { class: 'ok' }, `✓ ${ct('checkOk')}`));
+    for (const a of alerts) {
+      const danger = a.kind === 'short' || a.kind === 'ledDamaged';
+      list.append(h('li', { class: danger ? 'danger' : 'warn', 'data-kind': a.kind }, h('button', { onclick: () => this.store.select({ parts: this.store.doc.parts.some((p) => p.id === a.partId) ? [a.partId] : [], wires: a.wires ?? [] }) }, `${danger ? '✕' : '!'} ${this.alertText(a)}`)));
+    }
+    box.append(h('h2', {}, ct('check')), list);
+  }
+
+  private renderStatus() {
+    const st = this.els.status;
+    if (!st) return;
+    const d = this.store.doc;
+    st.replaceChildren(
+      h('span', { 'data-testid': 'cx-zoom' }, `${ct('zoom')} ${this.zoomPct} %`),
+      h('span', {}, `${d.parts.length} ${ct('partsN')} · ${d.wires.length} ${ct('wiresN')}`),
+      h('span', { 'data-testid': 'cx-alert-count' }, ''),
+      h('span', { class: `cx-sim ${this.running ? 'on' : ''}`, 'data-testid': 'cx-sim-state' }, this.running ? ct('simulating') : ct('stopped')));
+  }
+  private renderStatusSim(v: FrameView) {
+    const st = this.els.status;
+    const ac = st.querySelector('[data-testid=cx-alert-count]');
+    if (ac) ac.textContent = v.alerts.length ? `⚠ ${v.alerts.length} ${ct('alertsN')}` : '';
+    const sim = st.querySelector('[data-testid=cx-sim-state]');
+    if (sim) sim.textContent = `${ct('simulating')} ${v.realtime.toFixed(1).replace('.', getLang() === 'es' ? ',' : '.')}×`;
+  }
+
+  // ---------------------------------------------------------------- export
+  private exportIno() {
+    const b = this.board();
+    if (!b) { this.toast(ct('noBoard')); return; }
+    this.flushCode();
+    download(`${sanitizeFileName(String(document.querySelector<HTMLInputElement>('[data-testid=project-name]')?.value ?? 'sketch'))}.ino`, String(b.props.code ?? ''), 'text/plain');
+  }
+  bom(): { name: string; qty: number; type: string; value: string }[] {
+    const rows = new Map<string, { name: string; qty: number; type: string; value: string }>();
+    for (const p of this.store.doc.parts) {
+      if (p.type === 'multimeter') continue;
+      const value = p.type === 'resistor' || p.type === 'pot' ? formatValue(Number(p.props.ohms ?? CATALOG[p.type].defaults.ohms), 'Ω', getLang()) : p.type === 'led' ? ledName(String(p.props.color ?? 'red')) : p.type === 'battery_aa' ? `${p.props.count ?? 1} × AA` : '';
+      const name = `${partName(p.type)}${value ? ` ${value}` : ''}`;
+      const r = rows.get(name) ?? { name, qty: 0, type: p.type, value };
+      r.qty++;
+      rows.set(name, r);
+    }
+    return [...rows.values()].sort((a, b) => a.name.localeCompare(b.name));
+  }
+  private exportCsv() {
+    const esc = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+    const head = getLang() === 'en' ? 'Name,Quantity,Component,Value' : 'Nombre,Cantidad,Componente,Valor';
+    const csv = [head, ...this.bom().map((r) => [r.name, String(r.qty), r.type, r.value].map(esc).join(','))].join('\n') + '\n';
+    download('componentes.csv', csv, 'text/csv');
+  }
+  private showBom() {
+    this.el.querySelectorAll('details.cx-menu').forEach((m) => ((m as HTMLDetailsElement).open = false));
+    const rows = this.bom();
+    const d = h('dialog', { class: 'cx-dialog', 'data-testid': 'bom-dialog' }, h('h2', {}, ct('bom')),
+      rows.length ? h('ul', {}, ...rows.map((r) => h('li', {}, `${r.name} × ${r.qty}`))) : h('p', {}, ct('bomEmpty')),
+      h('button', { class: 'cx-btn', onclick: () => d.close() }, 'OK')) as HTMLDialogElement;
+    d.addEventListener('close', () => d.remove());
+    this.el.append(d);
+    d.showModal();
+  }
+
+  // ---------------------------------------------------------------- keyboard
+  private onKey(e: KeyboardEvent) {
+    if (!this.visible) return;
+    const t = e.target as HTMLElement;
+    const mod = e.ctrlKey || e.metaKey;
+    const k = e.key.toLowerCase();
+    if (mod && e.key === 'Enter') { e.preventDefault(); e.stopImmediatePropagation(); this.toggleSim(); return; }
+    if (mod && e.shiftKey && k === 'k') { e.preventDefault(); e.stopImmediatePropagation(); this.toggleCode(); return; }
+    if (mod && e.shiftKey && k === 'm') { e.preventDefault(); e.stopImmediatePropagation(); this.toggleCode(true); this.showTab('serial'); return; }
+    if (t?.closest?.('.cx-blocks') && !this.running) return;
+    const typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable || t.closest?.('.cm-editor, .cx-blocks, .blocklyWidgetDiv, .blocklyDropDownDiv'));
+    if (typing) return; // handled by the element (the 3D editor never sees keys in circuit mode: see index.ts)
+    if (this.el.querySelector('dialog[open]')) return;
+    const done = () => e.preventDefault();
+    if (mod && k === 'z' && !e.shiftKey) { done(); this.undo(); return; }
+    if ((mod && k === 'y') || (mod && k === 'z' && e.shiftKey)) { done(); this.redo(); return; }
+    if (mod && k === 'd') { done(); this.duplicateSel(); return; }
+    if (mod && (k === '+' || k === '=')) { done(); this.zoomBy(1.25); return; }
+    if (mod && k === '-') { done(); this.zoomBy(1 / 1.25); return; }
+    if (mod) return;
+    if (e.key === ' ') { this.spaceDown = true; done(); return; }
+    if (e.key === 'Escape') { this.cancelModes(); this.store.select({ parts: [], wires: [] }); return; }
+    if (e.key === 'Delete' || e.key === 'Backspace') { done(); this.deleteSel(); return; }
+    if (k === 'r') { this.rotateSel(); return; }
+    if (k === 'f') { this.fit(); return; }
+    if (/^[0-9]$/.test(e.key) && this.store.sel.wires.length) { if (this.guard()) this.setWireColor(Number(e.key)); return; }
+  }
+
+  toast(msg: string, ms = 3200) {
+    const el = this.els.toast;
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout((el as unknown as { _t: number })._t);
+    (el as unknown as { _t: number })._t = window.setTimeout(() => el.classList.remove('show'), ms);
+  }
+  markSaved() { this.els.saved.textContent = `● ${ct('saved')}`; }
+}
+
+export function fmtTime(us: number): string {
+  const ds = Math.floor(us / 1e5);
+  const m = Math.floor(ds / 600), sec = Math.floor((ds % 600) / 10), d = ds % 10;
+  return `${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}${getLang() === 'es' ? ',' : '.'}${d}`;
+}
+export type { CKey };

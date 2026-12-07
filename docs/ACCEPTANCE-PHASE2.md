@@ -1,0 +1,125 @@
+# Fase 2 (Circuitos): criterios de aceptación → pruebas
+
+> Mapa de los **104 criterios** de la spec de circuitos cerrada (25 historias; resumen vivo en `specs/002-circuits/spec.md`) a su estado en la **1.0**. Fecha: 2026-12-07 (hora de Bogotá). Los ⏭ y los 2 ❌ de prioridad S están detallados en `ROADMAP.md` (1.1).
+
+**Resumen:** ✅ cubierto por prueba automática: **64** · 🟡 implementado, verificación manual o parcial: **34** · ⏭ 1.1 (no bloquea la 1.0): **4** · ❌ pendiente (ambos de prioridad S): **2**.
+
+## Leyenda de pruebas
+- **U-solver** `tests/unit/circuit-solver.test.ts` · **U-interp** `tests/unit/arduino-interp.test.ts` · **U-engine** `tests/unit/circuit-engine.test.ts` · **U-examples** `tests/unit/circuit-examples.test.ts`.
+- **E-…** `e2e/circuits.spec.ts`: E-led «LED + resistencia + pila 9 V construido a mano…», E-danado «sin resistencia el LED se daña…», E-blink «Blink… 0,5 Hz», E-pulsador, E-pot «potenciómetro… monitor serie», E-error «error de compilación…», E-guardar «guardar y reabrir…», E-instr «servo, LDR/TMP36 y multímetro», E-bloques «programa de bloques por defecto…», E-marca «F2-US-25…», E-rend «F2-US-23.2 / 15.4…».
+- **check:brand** `scripts/check-brand-ui.mjs` (parte de `npm run check`).
+- Capturas: `../screenshots-qa-circuits/` (fuera del repo) (c01–c11).
+
+## Tabla
+| Criterio | Estado | Qué se comprueba / nota | Prueba |
+|---|---|---|---|
+| F2-US-01.1 | 🟡 | Selector [Diseño 3D · Circuito] + «Circuito nuevo» y lienzo vacío con mensaje propio; falta la entrada «Nuevo → Circuito» en el diálogo de proyectos de F1 | manual |
+| F2-US-01.2 | ✅ | Mismo archivo de proyecto (sección `circuit`), cambio de vista sin pérdida | E-guardar |
+| F2-US-01.3 | 🟡 | Zoom 10–800 %, F encuadra con margen, F en vacío = 100 % centrado | manual |
+| F2-US-02.1 | ✅ | Colocar por clic o arrastre desde el panel; resistencia 1 kΩ seleccionada e inspector editable | E-led |
+| F2-US-02.2 | ✅ | 220 Ω / 4,7 kΩ con unidad; fuera de 1 Ω–10 MΩ se rechaza con mensaje | U-solver «parses resistances» |
+| F2-US-02.3 | 🟡 | Búsqueda por nombre y etiquetas (LED y LED RGB) | manual |
+| F2-US-02.4 | 🟡 | R rota (E-led rota 2 veces), Supr, Ctrl+D, Ctrl+Z/Y (200 pasos) | E-led, E-guardar; resto manual |
+| F2-US-02.5 | 🟡 | Borrar pieza borra sus cables; Ctrl+Z restaura ambos | manual |
+| F2-US-03.1 | 🟡 | Hover resalta la tira de 5 y muestra «12c» | manual |
+| F2-US-03.2 | ✅ | Netlist 10a–15a + cable 10e–20e; canal central separa e/f | U-solver «F2-US-03.2» |
+| F2-US-03.3 | ✅ | Riel continuo de 50 puntos, separado de − y de los inferiores | U-solver «columns a–e connect…» |
+| F2-US-03.4 | 🟡 | Ajuste a rejilla de 0,1 in; patas fuera de agujero → alerta «sin conectar» | U-solver 09.2 + manual |
+| F2-US-03.5 | 🟡 | Mover la protoboard arrastra las piezas insertadas y sus cables | manual |
+| F2-US-04.1 | ✅ | Cable entre dos terminales (clic-clic o arrastre); color automático (rojo a +/5V, negro a GND/−, resto rotando: D-propia) | E-led |
+| F2-US-04.2 | 🟡 | Teclas 0–9 y muestrario con nombre en el inspector; sin menú contextual | manual |
+| F2-US-04.3 | 🟡 | Doble clic añade codo; los codos se arrastran y se guardan; arrastrar un tramo aún no crea codo | manual |
+| F2-US-04.4 | 🟡 | Extremo libre al soltar en vacío, Esc cancela, alerta al simular | manual |
+| F2-US-04.5 | 🟡 | Reconectar arrastrando el extremo; cable a sí mismo no se crea | manual |
+| F2-US-04.6 | 🟡 | Tooltip con el nombre del pin (D13, GND, A0) | manual |
+| F2-US-05.1 | ✅ | Iniciar → Detener, contador mm:ss,d; Detener vuelve a reposo y 00:00,0 | E-blink, E-led |
+| F2-US-05.2 | 🟡 | Interacción en simulación (pulsador, sliders) ✅; ediciones bloqueadas con «Detén la simulación para editar» | E-pulsador, E-pot; bloqueo manual |
+| F2-US-05.3 | 🟡 | Lienzo vacío o sin fuente: sin error ni alertas falsas | manual |
+| F2-US-06.1 | ✅ | LED rojo + 220 Ω a 5 V: 13,5 mA sin aviso (amperímetro en serie) | U-solver «F2-US-06.1–.4» |
+| F2-US-06.2 | ✅ | 1 kΩ: 3,0 mA y brillo menor | U-solver |
+| F2-US-06.3 | ✅ | 100 Ω: ≈29 mA con aviso de sobrecorriente (> 20 mA) | U-solver |
+| F2-US-06.4 | ✅ | LED verde + 220 Ω: 12,6 mA | U-solver |
+| F2-US-06.5 | ✅ | LED invertido: < 1 µA, sin daño, alerta de polaridad | U-solver «F2-US-06.5», E-led |
+| F2-US-07.1 | ✅ | LED directo a 5 V: dañado (≥ 100 mA) para el resto de la simulación | U-engine «F2-US-07.1/.3» |
+| F2-US-07.2 | ✅ | LED directo a 9 V: dañado + alerta | U-solver «F2-US-07», E-danado |
+| F2-US-07.3 | ✅ | El daño no persiste al reiniciar | U-engine |
+| F2-US-08.1 | ✅ | 9 V + 1 k + 2 k: 3,00 mA, 6,00 V / 3,00 V | U-solver «F2-US-08.1», E-instr (6 V en el multímetro) |
+| F2-US-08.2 | ✅ | Paralelo 1 k ∥ 1 k a 5 V | U-solver «F2-US-08.2/.3» |
+| F2-US-08.3 | ✅ | Mixto 6 V (4 AA) | U-solver |
+| F2-US-08.4 | 🟡 | Dos ramas LED + 220 Ω (el solver lo cubre; sin prueba dedicada) | manual |
+| F2-US-08.5 | ✅ | Pata al aire: 0 en la rama | U-solver «F2-US-09.2/08.5» |
+| F2-US-09.1 | ✅ | Corto sobre la pila: alerta, cables resaltados, lecturas finitas | U-solver «F2-US-09.1» |
+| F2-US-09.2 | ✅ | Patas sin conectar señaladas | U-solver |
+| F2-US-09.3 | ✅ | Pin a GND por 100 Ω en HIGH: 50 mA → alerta en la placa con el pin | U-solver «F2-US-09.3 / 12.4» |
+| F2-US-09.4 | 🟡 | Alerta clicable con texto propio; desaparece al corregir | E-danado (marcador) + manual |
+| F2-US-10.1 | ✅ | Pulsador de 4 terminales: encendido solo mientras se pulsa | U-solver «F2-US-10.1», E-pulsador |
+| F2-US-10.2 | ✅ | Potenciómetro 10 kΩ: 2,5 V en el centro, 0 y 5 V | U-solver «F2-US-10.2» |
+| F2-US-10.3 | ✅ | LDR monótona y TMP36 0,75 V a 25 °C; sliders en el inspector | U-solver «F2-US-10.3», E-pot (slider) |
+| F2-US-10.4 | ✅ | Interruptor deslizante | U-solver «F2-US-10.4» |
+| F2-US-11.1 | 🟡 | Motor DC: velocidad ∝ tensión y sentido con la polaridad (pieza recortable) | manual |
+| F2-US-11.2 | ✅ | Servo 0/90/180°, > 180 recorta | U-engine «F2-US-11.2/11.3», U-interp, E-instr |
+| F2-US-11.3 | ✅ | `tone(8, 440)` = 440 Hz en el estado; `noTone`; botón de silencio global (🔊/🔇) | U-engine, U-interp |
+| F2-US-11.4 | 🟡 | LED RGB cátodo común con PWM por canal (implementado, sin prueba dedicada) | manual |
+| F2-US-12.1 | ✅ | Modo V: 6,00 V y −6,00 V invertido | U-solver «F2-US-08.1» |
+| F2-US-12.2 | ✅ | Modo A en serie (ideal); en paralelo a la fuente → cortocircuito | U-solver «F2-US-06.1–.4», «F2-US-09.1» |
+| F2-US-12.3 | ✅ | Modo Ω: 500 Ω en 1 k ∥ 1 k, OL abierto; aviso si está alimentado | U-solver «F2-US-12.3» |
+| F2-US-12.4 | ✅ | PWM 127: valor medio 2,5 V | U-solver «F2-US-09.3 / 12.4» |
+| F2-US-12.5 | 🟡 | 3 cifras significativas con prefijo ✅ (U-solver «formats»); refresco por fotograma (≤ 16 ms) | U-solver + manual |
+| F2-US-13.1 | ⏭ | Osciloscopio: 1.1 | — |
+| F2-US-13.2 | ⏭ | Osciloscopio: 1.1 | — |
+| F2-US-14.1 | ✅ | Panel de código con Blink propio por defecto y resaltado C++ (CodeMirror 6) | E-error, E-marca |
+| F2-US-14.2 | ✅ | Blink `delay(500)` = 1,00 Hz y `delay(1000)` = 0,50 Hz (±2 %, 10 ciclos); LED L de la placa | U-interp «F2-US-14.2», U-engine, E-blink |
+| F2-US-14.3 | ✅ | `millis()` a 10 s = 10 000 ± 50; digitalRead HIGH/LOW | U-interp «F2-US-14.3», U-engine 17.2 |
+| F2-US-14.4 | ✅ | analogRead A0 en el centro 510–514; extremos 0 y 1023 | U-engine «F2-US-14.4 + 16.2», E-pot |
+| F2-US-14.5 | ❌ | (S) Solo se simula la primera EV-1; las demás dan aviso «extraBoard» | — |
+| F2-US-14.6 | ✅ | Lista de funciones soportadas en la ayuda del panel; lo no soportado da error con línea | U-interp «F2-US-14.6» |
+| F2-US-15.1 | ✅ | Falta `;` en la línea 5 → error en la línea 5, la simulación no arranca, consola abierta y línea resaltada | U-interp «F2-US-15.1», E-error |
+| F2-US-15.2 | ✅ | `digitalWrit` en la línea 7 | U-interp «F2-US-15.2» |
+| F2-US-15.3 | 🟡 | Clic en el error lleva a la línea; corregir y reiniciar funciona | manual |
+| F2-US-15.4 | ✅ | Bucle infinito sin `delay` no congela; Detener < 1 s | U-interp «F2-US-15.4», E-rend |
+| F2-US-16.1 | ✅ | Una sola línea «Hola Elecvocad» | U-interp «F2-US-16.1/16.5» |
+| F2-US-16.2 | ✅ | ≈ 10 líneas por segundo simulado, en orden; autoscroll desactivable | U-engine «F2-US-14.4 + 16.2», E-pot |
+| F2-US-16.3 | ✅ | Enviar «a» y eco con `Serial.read()` | U-interp «F2-US-16.3» |
+| F2-US-16.4 | 🟡 | (S) Monitor con 1000 líneas y Limpiar ✅; el tiempo por carácter a 9600 baudios solo se respeta en la vía `.hex` (USART de avr8js) | manual |
+| F2-US-16.5 | ✅ | Sin `Serial.begin` no se imprime y el monitor dice «Sin puerto abierto (falta Serial.begin)» | U-interp «F2-US-16.1/16.5» |
+| F2-US-16.6 | ⏭ | Trazador serie: 1.1 | — |
+| F2-US-17.1 | ✅ | `INPUT` flotante lee LOW con aviso | U-engine «F2-US-17.1/17.2» |
+| F2-US-17.2 | ✅ | `INPUT_PULLUP` lee HIGH; con pulsador a GND, LOW | U-engine, E-pulsador |
+| F2-US-17.3 | 🟡 | Escribir en entrada activa el pull-up (como el AVR); leer salida devuelve su nivel | manual |
+| F2-US-18.1 | ✅ | Modos Bloques / Bloques + Texto (C++ de solo lectura en vivo) / Texto | E-bloques |
+| F2-US-18.2 | ✅ | Programa de bloques por defecto (pin 13 alto, 0,5 s, bajo, 0,5 s) → 1,00 Hz ±2 %, C++ compila | U-examples «default block program…», E-bloques |
+| F2-US-18.3 | ✅ | Regeneración del texto ≤ 300 ms (debounce 120 ms) | E-bloques (poll) |
+| F2-US-18.4 | ✅ | Traza de pines idéntica bloques vs C++ en 10 s | U-examples «trace of the generated C++…» |
+| F2-US-18.5 | ✅ | Categorías Salida, Entrada, Control, Matemáticas, Variables, Notas | U-examples «generates servo, serial…» |
+| F2-US-18.6 | ✅ | Bloques → Texto con aviso de una vía; volver a Bloques avisa y regenera | E-bloques |
+| F2-US-18.7 | 🟡 | Exportar `.ino` desde bloques = C++ mostrado (mismo `props.code`) | manual |
+| F2-US-19.1 | ✅ | Guardado automático ≤ 2 s con el mecanismo de F1 (indicador de F1) | E-guardar, E-bloques |
+| F2-US-19.2 | 🟡 | Reabrir restaura piezas, cables, código, bloques y modo; comparación profunda pendiente | E-guardar, E-bloques (parcial) |
+| F2-US-19.3 | 🟡 | Exportar/importar el archivo de F1 incluye la sección `circuit`; prueba entre navegadores pendiente | manual |
+| F2-US-19.4 | 🟡 | Archivo corrupto o circuito inválido → `ProjectFormatError`, el proyecto actual se conserva | manual |
+| F2-US-20.1 | 🟡 | Exportar `.ino` con el código actual | manual |
+| F2-US-20.2 | ✅ | Lista agrupada por tipo y valor, sin cables ni instrumentos; CSV Nombre, Cantidad, Componente, Valor | E-marca |
+| F2-US-20.3 | ⏭ | Esquemático: 1.1 | — |
+| F2-US-21.1 | ✅ | 8 ejemplos propios (6 con placa, 2 sin código) simulan sin alertas | U-examples «own examples» |
+| F2-US-21.2 | ✅ | Insertar ejemplo = piezas editables; Ctrl+Z lo quita entero | E-guardar |
+| F2-US-21.3 | 🟡 | Ejemplos, textos y disposiciones propios (revisión de QA independiente) | revisión |
+| F2-US-22.1 | ❌ | (S) Notas en el lienzo: el modelo tiene `notes`, falta la UI | — |
+| F2-US-23.1 | 🟡 | 50 piezas + 80 cables: re-solución DC ≤ 100 ms ✅; fps al arrastrar sin medir | U-examples «performance» |
+| F2-US-23.2 | ✅ | ≥ 0,9× tiempo real (medido 1,00×) y pulsador ≤ 100 ms (medido ≈ 15 ms) en hilo principal troceado | E-rend |
+| F2-US-23.3 | ✅ | Iniciar < 100 ms (sin descarga: intérprete) | E-blink |
+| F2-US-23.4 | 🟡 | Abrir 50 piezas ≤ 2 s (sin prueba dedicada) | manual |
+| F2-US-24.1 | 🟡 | Español por defecto, inglés opcional; errores en español | U-interp + manual |
+| F2-US-24.2 | 🟡 | Nombres accesibles en botones/campos; Ctrl+Enter inicia/detiene; recorrido con Tab sin auditar | manual |
+| F2-US-24.3 | ✅ | Estados con icono o texto (✕ dañado/corto, ! aviso, `data-state`) | E-danado |
+| F2-US-25.1 | ✅ | «Placa EV-1 (ATmega328P)» en catálogo, inspector y lista | E-marca |
+| F2-US-25.2 | 🟡 | SVG propio EV-1: D0–D13, A0–A5, 5V, 3V3, GND, VIN, RST, AREF, IOREF, SDA, SCL, LED L/TX/RX/ON, USB-C, jack, RESET, ATmega328P (revisión visual) | captura c11 |
+| F2-US-25.3 | ✅ | Blink estándar, `LED_BUILTIN` = 13, `Serial`; `.ino` sin menciones de marca | U-interp, E-blink |
+| F2-US-25.4 | ✅ | Lista de componentes y CSV con «Placa EV-1» | E-marca |
+| F2-US-25.5 | ✅ | 0 apariciones en fuentes de UI y bundle (`npm run check:brand`) y en el DOM renderizado | check:brand, E-marca |
+| F2-US-25.6 | ✅ | README con los textos de no afiliación ES/EN de §4.3 | README |
+
+## Cómo ejecutar
+```bash
+npm run check                                  # tipos, unitarias, licencias, cumplimiento y marca
+E2E_PORT=5189 SCREENSHOT_DIR_CIRCUITS=../screenshots-qa-circuits npx playwright test e2e/circuits.spec.ts
+```
