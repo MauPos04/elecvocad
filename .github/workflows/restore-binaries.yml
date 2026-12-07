@@ -1,0 +1,92 @@
+name: Restore binary assets
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths:
+      - .github/workflows/restore-binaries.yml
+      - .release-binaries/binaries.tar.gz.b64
+
+permissions:
+  contents: write
+
+concurrency:
+  group: restore-binaries
+  cancel-in-progress: false
+
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: master
+
+      - name: Decode binaries, remove staging files, commit
+        run: |
+          set -euo pipefail
+          test -f .release-binaries/binaries.tar.gz.b64
+          python3 - <<'PY'
+          import base64, pathlib, tarfile, io
+          b64 = pathlib.Path(".release-binaries/binaries.tar.gz.b64").read_text()
+          raw = base64.b64decode(b64)
+          tf = tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz")
+          # safety: only extract the expected relative files, no abs paths or ..
+          expected = {
+          "docs/img/circuits.png",
+          "docs/img/editor.png",
+          "public/brand/apple-touch-icon.png",
+          "public/brand/favicon-32.png",
+          "public/brand/favicon.ico",
+          "public/vendor/blockly-media/1x1.gif",
+          "public/vendor/blockly-media/handclosed.cur",
+          "public/vendor/blockly-media/handdelete.cur",
+          "public/vendor/blockly-media/handopen.cur",
+          "public/vendor/blockly-media/pilcrow.png",
+          "public/vendor/blockly-media/quote0.png",
+          "public/vendor/blockly-media/quote1.png",
+          "vendor/fonts/ibm-plex-mono/IBMPlexMono-Regular.woff2",
+          "vendor/fonts/inter/Inter-Bold.woff2",
+          "vendor/fonts/inter/Inter-Regular.woff2",
+          "vendor/fonts/inter/Inter-SemiBold.woff2",
+          "vendor/manifold-3d/manifold.wasm",
+          }
+          names = [m.name for m in tf.getmembers() if m.isfile()]
+          if set(names) != expected:
+              raise SystemExit(f"unexpected archive members: {names}")
+          for m in tf.getmembers():
+              if not m.isfile():
+                  continue
+              if m.name.startswith("/") or ".." in m.name.split("/"):
+                  raise SystemExit(f"unsafe path {m.name}")
+              dest = pathlib.Path(m.name)
+              dest.parent.mkdir(parents=True, exist_ok=True)
+              dest.write_bytes(tf.extractfile(m).read())
+              print("wrote", dest, dest.stat().st_size)
+          PY
+          git rm -f .github/workflows/restore-binaries.yml
+          git rm -rf .release-binaries
+          git add -- \
+            docs/img/circuits.png \
+            docs/img/editor.png \
+            public/brand/apple-touch-icon.png \
+            public/brand/favicon-32.png \
+            public/brand/favicon.ico \
+            public/vendor/blockly-media/1x1.gif \
+            public/vendor/blockly-media/handclosed.cur \
+            public/vendor/blockly-media/handdelete.cur \
+            public/vendor/blockly-media/handopen.cur \
+            public/vendor/blockly-media/pilcrow.png \
+            public/vendor/blockly-media/quote0.png \
+            public/vendor/blockly-media/quote1.png \
+            vendor/fonts/ibm-plex-mono/IBMPlexMono-Regular.woff2 \
+            vendor/fonts/inter/Inter-Bold.woff2 \
+            vendor/fonts/inter/Inter-Regular.woff2 \
+            vendor/fonts/inter/Inter-SemiBold.woff2 \
+            vendor/manifold-3d/manifold.wasm
+          git status --short
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "release: restore binary assets for Elecvocad 1.0.0"
+          git push origin HEAD:master
