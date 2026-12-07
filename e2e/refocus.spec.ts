@@ -32,7 +32,9 @@ test('first run: opens in Circuit mode with Blink on the EV-1, the LED blinks, 3
   expect(errors).toEqual([]);
   // Second visit: the example is not re-inserted over the user's work.
   await page.reload();
-  await page.waitForFunction(() => !!(window as any).__elecvocadCircuits?.ws);
+  // The circuit workspace exists before the app restores the saved project (that happens once the CSG engine is up),
+  // so wait for both before reading the restored circuit.
+  await page.waitForFunction(() => !!(window as any).__elecvocadCircuits?.ws && (window as any).__elecvocad?.ready === true);
   expect(await page.evaluate(() => (window as any).__elecvocadCircuits.store.doc.parts.filter((p: any) => p.type === 'ev1').length)).toBe(1);
 });
 
