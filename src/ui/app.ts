@@ -993,6 +993,8 @@ export class App {
     resetProjectExtensions();
     this.store.run(t('newProject'), (d) => ({ ...d, objects: [], notes: [] }), []);
     this.setProjectName(t('untitled'));
+    // Circuits focus (C3D-US-06.1/06.2): «Nuevo» goes back to Circuit mode with the ready-to-simulate example.
+    window.dispatchEvent(new CustomEvent('elecvocad:new-project'));
   }
 
   private setProjectName(name: string) {

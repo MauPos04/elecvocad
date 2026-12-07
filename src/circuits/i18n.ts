@@ -3,6 +3,7 @@ import { getLang } from '../ui/i18n';
 
 const es = {
   mode3d: 'Diseño 3D', modeCircuit: 'Circuito', modeSwitch: 'Tipo de editor', schemeLabel: 'Apariencia', schemeLight: 'Claro', schemeNight: 'Noche', schemeSystem: 'Sistema',
+  view2dHint: 'Vista 2D: editar el circuito (V)', view3dHint: 'Vista 3D del circuito (V)', viewSwitch: 'Vista del circuito', view3dLabel: 'Vista 3D del circuito', camera: 'Cámara', camTop: 'Planta', camIso: 'Isométrica', camFront: 'Alzado', view3dNote: 'Vista 3D: arrastra para orbitar, clic derecho para desplazar, rueda para zoom. Se edita en 2D.', no3d: 'Este navegador no puede mostrar la vista 3D (WebGL no disponible).',
   parts: 'Piezas', searchParts: 'Buscar pieza…', noResults: 'Sin resultados', examples: 'Ejemplos',
   grp_boards: 'Placas', grp_basic: 'Básicos', grp_actuators: 'Actuadores', grp_power: 'Alimentación', grp_instruments: 'Instrumentos', grp_cases: 'Cajas / accesorios', genCase: 'Generar caja', genCaseSoon: 'próximamente',
   cat_breadboard: 'Protoboards', cat_basic: 'Básicos', cat_power: 'Alimentación', cat_input: 'Entrada', cat_output: 'Salida', cat_board: 'Microcontrolador', cat_instrument: 'Instrumentos',
@@ -45,6 +46,7 @@ const es = {
 type Dict = typeof es;
 const en: Dict = {
   mode3d: '3D design', modeCircuit: 'Circuit', modeSwitch: 'Editor type', schemeLabel: 'Appearance', schemeLight: 'Light', schemeNight: 'Night', schemeSystem: 'System',
+  view2dHint: '2D view: edit the circuit (V)', view3dHint: '3D view of the circuit (V)', viewSwitch: 'Circuit view', view3dLabel: '3D view of the circuit', camera: 'Camera', camTop: 'Top', camIso: 'Isometric', camFront: 'Front', view3dNote: '3D view: drag to orbit, right-click to pan, wheel to zoom. Edit in 2D.', no3d: 'This browser cannot show the 3D view (WebGL unavailable).',
   parts: 'Parts', searchParts: 'Search parts…', noResults: 'No results', examples: 'Examples',
   grp_boards: 'Boards', grp_basic: 'Basics', grp_actuators: 'Actuators', grp_power: 'Power', grp_instruments: 'Instruments', grp_cases: 'Cases / accessories', genCase: 'Generate case', genCaseSoon: 'coming soon',
   cat_breadboard: 'Breadboards', cat_basic: 'Basic', cat_power: 'Power', cat_input: 'Input', cat_output: 'Output', cat_board: 'Microcontroller', cat_instrument: 'Instruments',

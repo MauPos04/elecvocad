@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { canvasBox, clickObject, metrics, objects, openApp, placeShape, selection, setField, shot } from './helpers';
+import { canvasBox, clickObject, metrics, newProject3d, objects, openApp, placeShape, selection, setField, shot } from './helpers';
 
 test.beforeEach(async ({ page }) => {
   await openApp(page);
@@ -169,7 +169,7 @@ test('F1-US-24 autosave survives reload; save to file and reopen it', async ({ p
   const json = JSON.parse(readFileSync(path, 'utf8'));
   expect(json.version).toBe(1);
 
-  await page.getByTestId('btn-new').click();
+  await newProject3d(page);
   expect(await objects(page)).toHaveLength(0);
   await page.getByTestId('open-input').setInputFiles(path);
   await expect.poll(async () => (await objects(page)).length).toBe(2);
@@ -382,7 +382,7 @@ test('F1-US-21/22 import in inches, OBJ and SVG (with hole); unsafe SVG rejected
   const dl = page.waitForEvent('download');
   await page.getByTestId('btn-export-stl').click();
   const stl = readFileSync(await (await dl).path());
-  await page.getByTestId('btn-new').click();
+  await newProject3d(page);
 
   await page.getByTestId('import-input').setInputFiles({ name: 'cube.stl', mimeType: 'model/stl', buffer: stl });
   await page.getByTestId('import-units').selectOption('25.4');
@@ -438,7 +438,7 @@ test('F1-US-24.3 project list: create, open, rename, duplicate, delete (local on
   await placeShape(page, 'box', [0, 0, 0]);
   await page.getByTestId('project-name').fill('Llavero');
   await page.getByTestId('project-name').press('Enter');
-  await page.getByTestId('btn-new').click();
+  await newProject3d(page);
   await placeShape(page, 'cylinder', [10, 10, 0]);
   await placeShape(page, 'sphere', [-30, 10, 0]);
 
@@ -621,7 +621,7 @@ test('dragging a shape body moves it on the plane with snap; multi-select and Al
   expect(after[0][2]).toBe(0);
   expect(after[1][2]).toBe(0);
 
-  await page.getByTestId('btn-new').click();
+  await newProject3d(page);
   await placeShape(page, 'box', [0, 0, 0]);
   await page.getByTestId('view-home').click();
   await page.getByTestId('viewport-canvas').focus();

@@ -62,3 +62,11 @@ export async function clickObject(page: Page, id: string, modifiers: ('Shift')[]
   await page.mouse.up();
   if (modifiers.includes('Shift')) await page.keyboard.up('Shift');
 }
+
+/** «Nuevo» in the 3D editor now returns to Circuit mode with the blink example (C3D-US-06.1); tests that keep modelling go back to 3D design. */
+export async function newProject3d(page: Page) {
+  await page.getByTestId('btn-new').click();
+  await expect(page.getByTestId('circuits')).toBeVisible();
+  await page.getByTestId('mode-3d').click();
+  await expect(page.getByTestId('viewport-canvas')).toBeVisible();
+}

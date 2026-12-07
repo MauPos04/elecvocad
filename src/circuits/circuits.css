@@ -201,3 +201,16 @@ body.mode-circuit #app { visibility: hidden; }
 .cx-blocks .blocklyTrash, .cx-blocks .blocklyZoom { opacity: .85; }
 .cx-pdot { box-shadow: inset 0 0 0 1px var(--cx-border-strong); }
 .cx-modebar .cx-brand { position: absolute; left: 12px; top: 5px; height: 24px; width: auto; }
+
+/* 3D view of the circuit (Fase B): same document, view only */
+.cx-viewseg { display: inline-flex; border: 1px solid var(--cx-border); border-radius: 8px; overflow: hidden; }
+.cx-viewseg button { border: 0; background: var(--cx-surface); color: var(--cx-text); padding: 4px 10px; font: inherit; font-weight: 600; cursor: pointer; }
+.cx-viewseg button + button { border-left: 1px solid var(--cx-border); }
+.cx-viewseg button.on { background: var(--cx-primary); color: var(--cx-on-primary); }
+.cx-viewseg button:focus-visible { outline: 2px solid var(--cx-focus); outline-offset: -2px; }
+.cx-3d { position: absolute; inset: 0; }
+.cx-3d[hidden] { display: none; }
+.cx-3d-canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+.cx-3d-tools { position: absolute; top: 8px; right: 8px; display: flex; gap: 4px; }
+.cx-3d-note { position: absolute; left: 8px; bottom: 8px; padding: 4px 8px; border-radius: 6px; background: var(--cx-surface); color: var(--cx-text-muted); font-size: 12px; pointer-events: none; }
+.cx-root.view-3d .cx-hint { display: none; }

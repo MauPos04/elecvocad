@@ -151,6 +151,12 @@ export function mountCircuits(): CircuitsHandle {
     if (ex && ws) { ws.insertExample(ex); ws.fit(); }
   });
 
+  // «Nuevo» in the 3D editor: back to Circuit mode with the blink example ready to simulate (C3D-US-06.1/06.2).
+  window.addEventListener('elecvocad:new-project', () => {
+    setMode('circuit');
+    if (ws && !store.doc.parts.length && !store.doc.wires.length) { ws.insertExample('blink'); ws.fit(); }
+  });
+
   // In circuit mode no key reaches the 3D editor's window listener (registered later, so this runs first).
   window.addEventListener('keydown', (e) => { if (mode === 'circuit') e.stopImmediatePropagation(); });
 

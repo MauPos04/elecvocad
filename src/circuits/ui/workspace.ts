@@ -15,6 +15,10 @@ import { drawPart, type Drawn } from './draw';
 import { s } from './svg';
 import { h, download, sanitizeFileName } from '../../ui/dom';
 import { getLang } from '../../ui/i18n';
+import type { CameraPreset, Circuit3DView } from '../../circuit3d';
+
+const VIEW_KEY = 'elecvocad:circuit-view';
+export type CircuitView = '2d' | '3d';
 
 type DragState =
   | { kind: 'parts'; ids: string[]; start: Pt; dx: number; dy: number; ends: { wire: string; end: 'a' | 'b' }[]; moved: boolean }
@@ -52,12 +56,15 @@ export class CircuitWorkspace {
   private muted = false;
   private audio: { ctx: AudioContext; osc: OscillatorNode; gain: GainNode } | null = null;
   private visible = false;
+  private v3d: Circuit3DView | null = null;
+  private v3dLoading: Promise<Circuit3DView | null> | null = null;
+  private viewMode: CircuitView = '2d';
   onSaved: (() => void) | null = null;
 
   constructor(readonly store: CircuitStore) {
     this.el = h('div', { class: 'cx-root', 'data-testid': 'circuits' });
     this.build();
-    this.unsub = store.subscribe((why) => { if (why === 'doc') { this.renderDoc(); this.syncCode(); } this.renderSel(); this.renderInspector(); this.renderStatus(); });
+    this.unsub = store.subscribe((why) => { if (why === 'doc') { this.renderDoc(); this.syncCode(); this.v3d?.setDoc(store.doc); } this.v3d?.setSelection(store.sel.parts); this.renderSel(); this.renderInspector(); this.renderStatus(); });
     window.addEventListener('keydown', this.keyH, true);
     window.addEventListener('keyup', this.keyUpH, true);
     window.addEventListener('pointerup', this.upH);
@@ -73,6 +80,8 @@ export class CircuitWorkspace {
   private upH = (e: PointerEvent) => this.onUp(e);
   dispose() {
     this.stopSim();
+    this.v3d?.dispose();
+    this.v3d = null;
     this.unsub();
     window.removeEventListener('keydown', this.keyH, true);
     window.removeEventListener('keyup', this.keyUpH, true);
@@ -85,12 +94,14 @@ export class CircuitWorkspace {
     this.visible = v;
     this.el.hidden = !v;
     if (v) { this.syncCode(); requestAnimationFrame(() => { if (!this.store.doc.parts.length) this.fit(); }); }
+    if (v && this.viewMode === '2d') { let saved: string | null = null; try { saved = localStorage.getItem(VIEW_KEY); } catch { /* private mode */ } if (saved === '3d') void this.setView('3d'); }
   }
   get isVisible() { return this.visible; }
   /** The theme or scheme changed: repaint everything that was drawn with literal colours (grid, parts, wires). */
   refreshTheme() {
     this.el.querySelectorAll('#cx-grid circle').forEach((c) => c.setAttribute('fill', C.canvasGrid));
     this.renderDoc();
+    this.v3d?.refreshTheme();
   }
   get running() { return !!this.engine; }
 
@@ -116,6 +127,7 @@ export class CircuitWorkspace {
       btn('new', ct('newCircuit'), ct('newCircuit'), () => this.newCircuit()),
       exportMenu, this.els.saved,
       h('span', { class: 'cx-grow' }),
+      this.buildViewSeg(),
       btn('fit', '⤢', ct('fit'), () => this.fit()), btn('zoom-out', '−', ct('zoomOut'), () => this.zoomBy(1 / 1.25)), btn('zoom-in', '+', ct('zoomIn'), () => this.zoomBy(1.25)),
       muteBtn,
       btn('code-toggle', `</> ${ct('code')}`, ct('codeHint'), () => this.toggleCode()),
@@ -162,7 +174,11 @@ export class CircuitWorkspace {
     this.svg.append(defs, this.world);
     this.els.hint = h('div', { class: 'cx-hint', 'data-testid': 'cx-hint' });
     this.els.tip = h('div', { class: 'cx-tip', 'data-testid': 'cx-tip', hidden: true });
-    const canvas = h('div', { class: 'cx-canvas' }, this.svg as unknown as Node, this.els.hint, this.els.tip);
+    const cam = (id: CameraPreset | 'fit', label: string) => h('button', { class: 'cx-btn', 'data-testid': `cx3d-${id}`, title: label, 'aria-label': label, onclick: () => { if (id === 'fit') this.v3d?.fit(); else this.v3d?.setPreset(id); } }, label);
+    this.els.host3d = h('div', { class: 'cx-3d', 'data-testid': 'cx-3d', hidden: true, role: 'img', 'aria-label': ct('view3dLabel') },
+      h('div', { class: 'cx-3d-tools', role: 'toolbar', 'aria-label': ct('camera') }, cam('top', ct('camTop')), cam('iso', ct('camIso')), cam('front', ct('camFront')), cam('fit', ct('fit'))),
+      h('div', { class: 'cx-3d-note', 'data-testid': 'cx-3d-note' }, ct('view3dNote')));
+    const canvas = h('div', { class: 'cx-canvas' }, this.svg as unknown as Node, this.els.host3d, this.els.hint, this.els.tip);
     canvas.addEventListener('dragover', (e) => e.preventDefault());
     canvas.addEventListener('drop', (e) => { const t = e.dataTransfer?.getData('text/x-elecvocad-part') as PartType; if (t && CATALOG[t]) { e.preventDefault(); this.placeAt(t, this.toWorld(e.clientX, e.clientY)); } });
     this.bindCanvas();
@@ -241,8 +257,9 @@ export class CircuitWorkspace {
     const r = this.svg.getBoundingClientRect();
     return { x: r.left + this.view.tx + x * this.view.s, y: r.top + this.view.ty + y * this.view.s };
   }
-  get zoomPct() { return Math.round((this.view.s / 16) * 100); }
+  get zoomPct() { return this.viewMode === '3d' && this.v3d ? this.v3d.zoomPct : Math.round((this.view.s / 16) * 100); }
   zoomBy(f: number, cx?: number, cy?: number) {
+    if (this.viewMode === '3d') { this.v3d?.zoomBy(f); this.renderStatus(); return; }
     const r = this.svg.getBoundingClientRect();
     const px = cx ?? r.left + r.width / 2, py = cy ?? r.top + r.height / 2;
     const [wx, wy] = this.toWorld(px, py);
@@ -252,6 +269,7 @@ export class CircuitWorkspace {
     this.applyView();
   }
   fit() {
+    if (this.viewMode === '3d') { this.v3d?.fit(); return; }
     const r = this.svg.getBoundingClientRect();
     const parts = this.store.doc.parts;
     if (!parts.length || !r.width) { this.view = { s: 16, tx: r.width / 2 || 60, ty: r.height / 2 || 50 }; this.applyView(); return; }
@@ -262,6 +280,39 @@ export class CircuitWorkspace {
     const sc = Math.min(16 * 8, Math.max(1.6, Math.min(r.width / (x1 - x0 + 2 * m), r.height / (y1 - y0 + 2 * m))));
     this.view = { s: sc, tx: r.width / 2 - ((x0 + x1) / 2) * sc, ty: r.height / 2 - ((y0 + y1) / 2) * sc };
     this.applyView();
+  }
+
+  // ---------------------------------------------------------------- 2D / 3D view
+  private buildViewSeg(): HTMLElement {
+    const mk = (m: CircuitView, label: string, title: string) => h('button', { type: 'button', class: m === this.viewMode ? 'on' : '', 'data-testid': `circuit-view-${m}`, 'data-view': m, role: 'radio', 'aria-checked': String(m === this.viewMode), title, 'aria-label': title, onclick: () => void this.setView(m) }, label);
+    this.els.viewSeg = h('div', { class: 'cx-viewseg', role: 'radiogroup', 'aria-label': ct('viewSwitch'), 'data-testid': 'circuit-view' }, mk('2d', '2D', ct('view2dHint')), mk('3d', '3D', ct('view3dHint')));
+    return this.els.viewSeg;
+  }
+  get canvasView(): CircuitView { return this.viewMode; }
+  get view3d() { return this.v3d; }
+  /** Switch the canvas between the 2D editor and the 3D view of the same document (selection, simulation and code are kept). */
+  async setView(m: CircuitView): Promise<void> {
+    if (m === '3d' && !this.v3d) {
+      this.v3dLoading ??= import('../../circuit3d').then((mod) => {
+        try { return mod.createCircuit3DView(this.els.host3d); } catch { this.toast(ct('no3d')); return null; }
+      }).catch(() => { this.toast(ct('no3d')); return null; });
+      const v = await this.v3dLoading;
+      this.v3dLoading = null;
+      if (!v) return;
+      this.v3d = v;
+      v.onCamera = () => { const z = this.els.status?.querySelector('[data-testid=cx-zoom]'); if (z) z.textContent = `${ct('zoom')} ${this.zoomPct} %`; };
+      v.setDoc(this.store.doc);
+      v.setSelection(this.store.sel.parts);
+      v.applyFrame(this.engine ? this.lastView : null);
+    }
+    this.viewMode = m;
+    try { localStorage.setItem(VIEW_KEY, m); } catch { /* private mode */ }
+    this.els.host3d.hidden = m !== '3d';
+    this.svg.style.visibility = m === '3d' ? 'hidden' : '';
+    this.el.classList.toggle('view-3d', m === '3d');
+    for (const b of this.els.viewSeg.querySelectorAll<HTMLButtonElement>('button')) { const on = b.dataset.view === m; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); }
+    if (m === '3d') { this.v3d?.requestRender(); requestAnimationFrame(() => this.v3d?.fit()); }
+    this.renderStatus();
   }
 
   // ---------------------------------------------------------------- rendering
@@ -764,6 +815,7 @@ export class CircuitWorkspace {
     this.els.start.textContent = `▶ ${ct('start')}`;
     this.els.start.classList.remove('stop');
     for (const [, d] of this.drawn) d.update(undefined, false);
+    this.v3d?.applyFrame(null);
     this.els.time.textContent = fmtTime(0);
     this.els.time.dataset.us = '0';
     this.overlay.replaceChildren();
@@ -802,6 +854,7 @@ export class CircuitWorkspace {
       if (p.type === 'pot') d.setPos?.(Number(this.engine?.live.get(p.id)?.pos ?? p.props.pos ?? 0.5));
     }
     this.renderAlerts(v.alerts);
+    this.v3d?.applyFrame(v, { boardTx: performance.now() - this.lastSerialAt < 120 });
     this.els.time.textContent = fmtTime(v.timeUs);
     this.els.time.dataset.us = String(Math.round(v.timeUs));
     this.els.status.dataset.realtime = v.realtime.toFixed(2);
@@ -1088,6 +1141,7 @@ export class CircuitWorkspace {
     if (e.key === 'Delete' || e.key === 'Backspace') { done(); this.deleteSel(); return; }
     if (k === 'r') { this.rotateSel(); return; }
     if (k === 'f') { this.fit(); return; }
+    if (k === 'v') { done(); void this.setView(this.viewMode === '3d' ? '2d' : '3d'); return; }
     if (/^[0-9]$/.test(e.key) && this.store.sel.wires.length) { if (this.guard()) this.setWireColor(Number(e.key)); return; }
   }
 

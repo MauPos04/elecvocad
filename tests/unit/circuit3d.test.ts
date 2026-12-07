@@ -1,0 +1,233 @@
+import { Box3, Color, Group, Mesh, MeshStandardMaterial, Vector3 } from 'three';
+import { describe, expect, it } from 'vitest';
+import { CATALOG, pinWorld } from '../../src/circuits/catalog';
+import { C, LED_HEX } from '../../src/circuits/colors';
+import { EXAMPLES } from '../../src/circuits/examples';
+import type { CircuitDoc, CPart, Rot } from '../../src/circuits/model';
+import { MaterialCache, wireColor } from '../../src/circuit3d/colors3d';
+import { BB_HEIGHT, EV1_HOLES_MM, EV1_PCB, EV1_PIN_TOP, mountMap, partBase, partPlacement, pin3D, PITCH, WIRE_PLUG, wirePoints } from '../../src/circuit3d/layout';
+import { breadboardModel } from '../../src/circuit3d/models/breadboard';
+import { ev1HeaderGroups, ev1Model } from '../../src/circuit3d/models/ev1';
+import { genericModel } from '../../src/circuit3d/models/generic';
+import { modelFor } from '../../src/circuit3d/models';
+import { wireCurve, wireModel } from '../../src/circuit3d/models/wire';
+import { currentTheme } from '../../src/theme';
+import { emissiveFor, ledModel, ledVisual } from '../../src/circuit3d/models/led';
+import { resistorModel } from '../../src/circuit3d/models/resistor';
+import { BAND_HEX } from '../../src/circuits/colors';
+import { resistorBands } from '../../src/circuits/catalog';
+
+const part = (type: CPart['type'], x: number, y: number, rot: Rot = 0, props = {}): CPart => ({ id: `${type}-${x}-${y}-${rot}`, type, x, y, rot, props: { ...CATALOG[type].defaults, ...props } });
+const near = (a: number[], b: number[], eps = 1e-6) => a.forEach((v, i) => expect(v).toBeCloseTo(b[i], 5 - Math.round(Math.log10(eps / 1e-6))));
+
+describe('circuit3d layout', () => {
+  it('maps grid steps to millimetres (0.1 in)', () => {
+    expect(PITCH).toBe(2.54);
+    const pl = partPlacement(part('ev1', 10, 4), new Map());
+    near(pl.position, [25.4, 0, 10.16]);
+  });
+
+  it.each([0, 90, 180, 270] as Rot[])('group transform of a rotated part (%i°) puts every pin where the 2D says', (rot) => {
+    const doc: CircuitDoc = { v: 1, parts: [part('resistor', 10, 5, rot)], wires: [] };
+    const map = mountMap(doc);
+    const p = doc.parts[0];
+    const pl = partPlacement(p, map);
+    const g = new Group();
+    g.position.set(...pl.position);
+    g.rotation.y = pl.rotationY;
+    g.updateMatrixWorld();
+    for (const pin of CATALOG.resistor.pins) {
+      const local = new Vector3(pin.at[0] * PITCH, 0, pin.at[1] * PITCH).applyMatrix4(g.matrixWorld);
+      const [wx, wy] = pinWorld(p, pin);
+      near([local.x, local.z], [wx * PITCH, wy * PITCH]);
+      const p3 = pin3D(p, pin.id, map);
+      near([p3[0], p3[2]], [wx * PITCH, wy * PITCH]);
+    }
+  });
+
+  it('mounts parts on the breadboard, on EV-1 headers or on the table', () => {
+    const bb = part('breadboard_full', 0, 0);
+    const led = part('led', 10, 3); // pins at 10a, 11a
+    const loose = part('led', 100, 100);
+    const ev = part('ev1', 0, 30);
+    const doc: CircuitDoc = { v: 1, parts: [bb, led, loose, ev], wires: [] };
+    const map = mountMap(doc);
+    expect(partBase(bb, map)).toBe(0);
+    expect(partBase(led, map)).toBe(BB_HEIGHT);
+    expect(partBase(loose, map)).toBe(0);
+    expect(partBase(ev, map)).toBe(0);
+    expect(pin3D(ev, 'D13', map)[1]).toBeCloseTo(EV1_PIN_TOP);
+    expect(pin3D(led, 'a', map)[1]).toBe(BB_HEIGHT);
+  });
+
+  it('wires follow the 2D route (bends included) and plug into both sockets', () => {
+    const doc = EXAMPLES.find((e) => e.id === 'blink')!.build();
+    const map = mountMap(doc);
+    for (const w of doc.wires) {
+      const pts = wirePoints(doc, w, map);
+      near([pts[0][0], pts[0][2]], [w.a[0] * PITCH, w.a[1] * PITCH]);
+      near([pts[pts.length - 1][0], pts[pts.length - 1][2]], [w.b[0] * PITCH, w.b[1] * PITCH]);
+      expect(pts.length).toBe(4 + Math.max(1, w.bends.length));
+      w.bends.forEach((b, i) => near([pts[2 + i][0], pts[2 + i][2]], [b[0] * PITCH, b[1] * PITCH]));
+      // lifted above both ends
+      for (const q of pts.slice(2, -2)) expect(q[1]).toBeGreaterThan(Math.max(pts[0][1], pts[pts.length - 1][1]) + WIRE_PLUG);
+      const curve = wireCurve(doc, w, map);
+      near(curve.getPoint(0).toArray(), pts[0]);
+      near(curve.getPoint(1).toArray(), pts[pts.length - 1]);
+    }
+  });
+});
+
+const themeHexes = () => {
+  const t = currentTheme();
+  const out = new Set<string>();
+  const add = (v: unknown) => { if (typeof v === 'string') out.add(new Color(v).getHexString()); else if (v && typeof v === 'object') Object.values(v).forEach(add); };
+  add(C); add(t.circuits); add(t.parts); add(LED_HEX);
+  return out;
+};
+const meshColors = (g: Group) => {
+  const out: string[] = [];
+  g.traverse((o) => { const m = (o as Mesh).material; for (const x of Array.isArray(m) ? m : m ? [m] : []) out.push((x as MeshStandardMaterial).color.getHexString()); });
+  return out;
+};
+const size = (g: Group) => new Box3().setFromObject(g).getSize(new Vector3());
+
+describe('circuit3d models', () => {
+  const ctx = () => ({ mats: new MaterialCache(), map: new Map<string, number>() });
+
+  it('breadboard 830 / 400: footprint, height and one instance per hole', () => {
+    for (const [type, holes] of [['breadboard_full', 830], ['breadboard_half', 400]] as const) {
+      const m = breadboardModel(part(type, 0, 0), ctx());
+      const [x0, z0, x1, z1] = CATALOG[type].body;
+      const s = size(m.group);
+      expect(s.x).toBeCloseTo((x1 - x0) * PITCH, 1);
+      expect(s.z).toBeCloseTo((z1 - z0) * PITCH, 1);
+      expect(s.y).toBeGreaterThanOrEqual(BB_HEIGHT);
+      const inst = m.group.getObjectByName('bb-holes') as unknown as { count: number };
+      expect(inst.count).toBe(holes);
+      expect(CATALOG[type].pins.length).toBe(holes);
+    }
+  });
+
+  it('EV-1 at scale: 68.6 × 53.3 mm PCB, 4 holes, headers cover every pin, connectors on the short edge', () => {
+    const m = ev1Model(part('ev1', 0, 0), ctx());
+    const pcb = new Box3().setFromObject(m.group.getObjectByName('ev1-pcb')!).getSize(new Vector3());
+    expect(pcb.x).toBeCloseTo(68.58, 1);
+    expect(pcb.z).toBeCloseTo(53.34, 1);
+    expect(EV1_PCB.x1 - EV1_PCB.x0).toBeCloseTo(68.6, 1);
+    expect(EV1_HOLES_MM).toHaveLength(4);
+    expect(ev1HeaderGroups().reduce((n, g) => n + g.n, 0)).toBe(CATALOG.ev1.pins.length);
+    for (const n of ['ev1-usb', 'ev1-jack']) {
+      const b = new Box3().setFromObject(m.group.getObjectByName(n)!);
+      expect(b.min.x).toBeLessThan(EV1_PCB.x0); // overhangs the short (connector) edge
+    }
+    expect(m.group.getObjectByName('ev1-silk')).toBeTruthy();
+  });
+
+  it('EV-1 LED L follows D13 while simulating and turns off when stopped', () => {
+    const m = ev1Model(part('ev1', 0, 0), ctx());
+    m.update!(undefined, true, { boardD13: 1 });
+    expect(m.group.userData.l13).toBeGreaterThan(0.5);
+    m.update!(undefined, true, { boardD13: 0 });
+    expect(m.group.userData.l13).toBe(0);
+    m.update!(undefined, true, { boardD13: 1 });
+    m.update!(undefined, false);
+    expect(m.group.userData.l13).toBe(0);
+  });
+
+  it('every model colour comes from the active theme', () => {
+    const ok = themeHexes();
+    const c = ctx();
+    const doc = EXAMPLES.find((e) => e.id === 'blink')!.build();
+    for (const p of doc.parts) for (const h of meshColors(modelFor(p.type)(p, c).group)) expect(ok.has(h), `${p.type}: ${h}`).toBe(true);
+    for (const w of doc.wires) for (const h of meshColors(wireModel(doc, w, mountMap(doc), c.mats))) expect(h).toBe(new Color(wireColor(w.color)).getHexString());
+    for (const h of meshColors(genericModel(part('servo', 0, 0), c).group)) expect(ok.has(h)).toBe(true);
+  });
+
+  it('materials are shared by colour and finish', () => {
+    const c = ctx();
+    breadboardModel(part('breadboard_full', 0, 0), c);
+    const n = c.mats.size;
+    breadboardModel(part('breadboard_full', 0, 40), c);
+    expect(c.mats.size).toBe(n);
+  });
+
+  it('every part type of the catalogue has a model (detailed or proxy)', () => {
+    for (const t of Object.keys(CATALOG) as CPart['type'][]) expect(modelFor(t)(part(t, 0, 0), ctx()).group.children.length).toBeGreaterThan(0);
+  });
+});
+
+describe('circuit3d B2: LED and resistor (C3D-US-03.1 / 03.2)', () => {
+  const ctx = () => ({ mats: new MaterialCache(), map: new Map<string, number>() });
+  const bandColors = (ohms: number) => {
+    const m = resistorModel(part('resistor', 0, 0, 0, { ohms }), ctx());
+    return [0, 1, 2, 3].map((i) => (m.group.getObjectByName(`res-band-${i}`) as Mesh).userData.band as string);
+  };
+
+  it.each([[220, 'red-red-brown-gold'], [1000, 'brown-black-red-gold'], [10000, 'brown-black-orange-gold'], [4700, 'yellow-violet-red-gold'], [1, 'brown-black-gold-gold'], [10_000_000, 'brown-black-blue-gold']])('%i Ω → %s', (ohms, name) => {
+    expect(bandColors(ohms).join('-')).toBe(name);
+    expect(bandColors(ohms)).toEqual(resistorBands(ohms)); // same function as the 2D
+  });
+
+  it('band meshes use the theme band colours and sit in order along the body', () => {
+    const m = resistorModel(part('resistor', 0, 0, 0, { ohms: 220 }), ctx());
+    const xs: number[] = [];
+    resistorBands(220).forEach((b, i) => {
+      const mesh = m.group.getObjectByName(`res-band-${i}`) as Mesh;
+      expect((mesh.material as MeshStandardMaterial).color.getHexString()).toBe(new Color(BAND_HEX[b]).getHexString());
+      xs.push(mesh.position.x);
+    });
+    expect([...xs].sort((a, b) => a - b)).toEqual(xs);
+    const body = new Box3().setFromObject(m.group.getObjectByName('res-body')!);
+    for (const x of xs) { expect(x).toBeGreaterThan(body.min.x); expect(x).toBeLessThan(body.max.x); }
+  });
+
+  it('LED visual state: stopped off, brightness clamps to 0..1, warning above 20 mA, damaged without glow', () => {
+    expect(ledVisual({ brightness: 1 }, false)).toEqual({ state: 'off', brightness: 0 });
+    expect(ledVisual(undefined, true).state).toBe('off');
+    expect(ledVisual({ brightness: 0.5 }, true)).toEqual({ state: 'on', brightness: 0.5 });
+    expect(ledVisual({ brightness: 3 }, true).brightness).toBe(1);
+    expect(ledVisual({ brightness: 1, over: true }, true).state).toBe('over');
+    expect(ledVisual({ brightness: 1, damaged: true }, true)).toEqual({ state: 'damaged', brightness: 0 });
+  });
+
+  it('emissive intensity grows monotonically with brightness and is 0 when off', () => {
+    expect(emissiveFor(0)).toBe(0);
+    let prev = 0;
+    for (const b of [0.1, 0.25, 0.5, 0.75, 1]) { const e = emissiveFor(b); expect(e).toBeGreaterThan(prev); prev = e; }
+  });
+
+  it('LED model glows when simulated, shows damage in the danger colour and turns off on stop', () => {
+    for (const color of ['red', 'yellow', 'green', 'blue', 'white']) {
+      const m = ledModel(part('led', 0, 0, 0, { color }), ctx());
+      const lens = m.group.getObjectByName('led-lens') as Mesh;
+      const mat = lens.material as MeshStandardMaterial;
+      const halo = m.group.getObjectByName('led-halo') as Mesh;
+      expect(mat.emissiveIntensity).toBe(0);
+      expect(halo.visible).toBe(false);
+      m.update!({ brightness: 1 }, true);
+      expect(mat.color.getHexString()).toBe(new Color(LED_HEX[color].on).getHexString());
+      expect(mat.emissiveIntensity).toBeGreaterThan(2);
+      expect(halo.visible).toBe(true);
+      m.update!({ brightness: 0.3 }, true);
+      expect(mat.emissiveIntensity).toBeLessThan(emissiveFor(1));
+      m.update!({ brightness: 1, damaged: true }, true);
+      expect(mat.color.getHexString()).toBe(new Color(C.damaged).getHexString());
+      expect(mat.emissiveIntensity).toBe(0);
+      expect(halo.visible).toBe(false);
+      expect(m.group.userData.state).toBe('damaged');
+      m.update!({ brightness: 1 }, true);
+      m.update!(undefined, false);
+      expect(mat.color.getHexString()).toBe(new Color(LED_HEX[color].off).getHexString());
+      expect(mat.emissiveIntensity).toBe(0);
+    }
+  });
+
+  it('LED and resistor stand on the breadboard with legs to the holes', () => {
+    const m = ledModel(part('led', 0, 0), ctx());
+    const legs = new Box3().setFromObject(m.group.getObjectByName('led-leg-a')!);
+    expect(legs.min.y).toBeLessThan(0);
+    const r = resistorModel(part('resistor', 0, 0), ctx());
+    expect(new Box3().setFromObject(r.group).getSize(new Vector3()).x).toBeGreaterThan(4 * 2.54 - 1);
+  });
+});
