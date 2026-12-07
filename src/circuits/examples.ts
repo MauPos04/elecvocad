@@ -128,6 +128,56 @@ void loop() {
   delay(1000);
 }
 `,
+  shift595: `// Registro de desplazamiento: cuenta en binario de 0 a 255 en 8 LED con solo 3 pines.
+// SER en el pin 11, SRCLK en el 12 y RCLK (latch) en el 8.
+const int DATOS = 11;
+const int RELOJ = 12;
+const int LATCH = 8;
+int n = 0;
+
+void setup() {
+  pinMode(DATOS, OUTPUT);
+  pinMode(RELOJ, OUTPUT);
+  pinMode(LATCH, OUTPUT);
+}
+
+void loop() {
+  digitalWrite(LATCH, LOW);
+  shiftOut(DATOS, RELOJ, MSBFIRST, n);
+  digitalWrite(LATCH, HIGH);
+  n = (n + 1) % 256;
+  delay(250);
+}
+`,
+  seg7: `// Contador de 0 a 9 en un display de 7 segmentos de cátodo común.
+// Segmentos a…g en los pines 2…8, cada uno con su resistencia.
+const byte DIGITOS[10] = { 0b0111111, 0b0000110, 0b1011011, 0b1001111, 0b1100110,
+                           0b1101101, 0b1111101, 0b0000111, 0b1111111, 0b1101111 };
+
+void setup() {
+  for (int pin = 2; pin <= 8; pin++) pinMode(pin, OUTPUT);
+}
+
+void loop() {
+  for (int d = 0; d < 10; d++) {
+    for (int s = 0; s < 7; s++) digitalWrite(2 + s, bitRead(DIGITOS[d], s));
+    delay(700);
+  }
+}
+`,
+  relay: `// Relé: el pin 7 activa el transistor, el transistor la bobina y el contacto enciende el LED.
+// El diodo protege el transistor del pico de tensión al soltar la bobina.
+void setup() {
+  pinMode(7, OUTPUT);
+}
+
+void loop() {
+  digitalWrite(7, HIGH);
+  delay(1500);
+  digitalWrite(7, LOW);
+  delay(1500);
+}
+`,
   empty: `void setup() {
   // se ejecuta una vez al iniciar
 }
@@ -261,6 +311,56 @@ void loop() {
   delay(1000);
   digitalWrite(13, LOW);
   delay(1000);
+}
+`,
+  shift595: `// Shift register: counts in binary from 0 to 255 on 8 LEDs using only 3 pins.
+// SER on pin 11, SRCLK on pin 12 and RCLK (latch) on pin 8.
+const int DATA = 11;
+const int CLOCK = 12;
+const int LATCH = 8;
+int n = 0;
+
+void setup() {
+  pinMode(DATA, OUTPUT);
+  pinMode(CLOCK, OUTPUT);
+  pinMode(LATCH, OUTPUT);
+}
+
+void loop() {
+  digitalWrite(LATCH, LOW);
+  shiftOut(DATA, CLOCK, MSBFIRST, n);
+  digitalWrite(LATCH, HIGH);
+  n = (n + 1) % 256;
+  delay(250);
+}
+`,
+  seg7: `// Counter from 0 to 9 on a common-cathode seven-segment display.
+// Segments a…g on pins 2…8, each with its own resistor.
+const byte DIGITS[10] = { 0b0111111, 0b0000110, 0b1011011, 0b1001111, 0b1100110,
+                          0b1101101, 0b1111101, 0b0000111, 0b1111111, 0b1101111 };
+
+void setup() {
+  for (int pin = 2; pin <= 8; pin++) pinMode(pin, OUTPUT);
+}
+
+void loop() {
+  for (int d = 0; d < 10; d++) {
+    for (int s = 0; s < 7; s++) digitalWrite(2 + s, bitRead(DIGITS[d], s));
+    delay(700);
+  }
+}
+`,
+  relay: `// Relay: pin 7 turns the transistor on, the transistor drives the coil and the contact lights the LED.
+// The diode protects the transistor from the voltage spike when the coil is released.
+void setup() {
+  pinMode(7, OUTPUT);
+}
+
+void loop() {
+  digitalWrite(7, HIGH);
+  delay(1500);
+  digitalWrite(7, LOW);
+  delay(1500);
 }
 `,
   empty: `void setup() {
@@ -408,6 +508,142 @@ export const EXAMPLES: { id: string; name: CKey; build: () => CircuitDoc }[] = [
   } },
   { id: 'filter', name: 'ex_filter', build: () => signalLoop('resistor', { ohms: 1000 }, { farads: 100e-9 }, { wave: 'sine', freq: 1000, amp: 2, offset: 0 }, 200e-6) },
   { id: 'rlc', name: 'ex_rlc', build: () => signalLoop('inductor', { henries: 0.1 }, { farads: 100e-9 }, { wave: 'square', freq: 50, amp: 2.5, offset: 2.5 }, 1e-3) },
+  { id: 'timer555', name: 'ex_555', build: () => {
+    // Astable: R1 = 10 kΩ, R2 = 68 kΩ, C = 10 µF → f = 1.44 / ((R1 + 2·R2)·C) ≈ 1 Hz.
+    const b = new B();
+    const t = b.add('timer555', 10, 12);
+    const bat = b.add('battery9v', 0, 24);
+    const r1 = b.add('resistor', 18, 4, { ohms: 10000 }, 90), r2 = b.add('resistor', 20, 4, { ohms: 68000 }, 90);
+    const c = b.add('capacitor', 22, 12, { farads: 10e-6 }, 90), cc = b.add('capacitor', 26, 12, { farads: 10e-9 }, 90);
+    const led = b.add('led', 14, 18, { color: 'red' }), rl = b.add('resistor', 15, 18, { ohms: 470 }, 90);
+    const pos = b.pin(bat, 'pos'), neg = b.pin(bat, 'neg');
+    b.wire(pos, b.pin(t, 'vcc'), 1, [[0, 2], [10, 2]]);
+    b.wire(b.pin(t, 'vcc'), b.pin(r1, 'p1'), 1, [[10, 3], [18, 3]]);
+    b.wire(b.pin(t, 'reset'), b.pin(t, 'vcc'), 1, [[13, 14], [9, 14], [9, 10]]);
+    b.wire(b.pin(r1, 'p2'), b.pin(t, 'dis'), 6, [[18, 9], [11, 9]]);
+    b.wire(b.pin(r1, 'p2'), b.pin(r2, 'p1'), 6, [[19, 8], [19, 4]]);
+    b.wire(b.pin(r2, 'p2'), b.pin(t, 'thr'), 3, [[20, 9.5], [12, 9.5]]);
+    b.wire(b.pin(t, 'thr'), b.pin(c, 'p1'), 3, [[12, 9.5], [22, 9.5]]);
+    b.wire(b.pin(t, 'trig'), b.pin(t, 'thr'), 3, [[11, 13], [12.5, 13], [12.5, 10]]);
+    b.wire(b.pin(t, 'ctrl'), b.pin(cc, 'p1'), 7, [[13, 9], [26, 9]]);
+    b.wire(b.pin(t, 'out'), b.pin(led, 'a'), 2, [[12, 15], [14, 15]]);
+    b.wire(b.pin(led, 'k'), b.pin(rl, 'p1'), 9);
+    b.wire(neg, b.pin(t, 'gnd'), 0, [[2, 21], [10, 21]]);
+    for (const q of [b.pin(c, 'p2'), b.pin(cc, 'p2'), b.pin(rl, 'p2')]) b.wire(q, neg, 0, [[q[0], 26], [2, 26]]);
+    return b.doc();
+  } },
+  { id: 'opamp', name: 'ex_opamp', build: () => {
+    // Non-inverting amplifier, gain 1 + Rf/Rg = 2, on a single 9 V supply; the generator adds a 2 V offset.
+    const b = new B();
+    const oa = b.add('opamp', 12, 12);
+    const bat = b.add('battery9v', 0, 30);
+    const g = b.add('funcgen', -12, 22, { wave: 'sine', freq: 500, amp: 1, offset: 2 });
+    const rf = b.add('resistor', 11, 4, { ohms: 10000 }), rg = b.add('resistor', 7, 16, { ohms: 10000 }, 90);
+    const sc = b.add('scope', 22, 22, { tdiv: 500e-6 });
+    const pos = b.pin(bat, 'pos'), neg = b.pin(bat, 'neg');
+    b.wire(pos, b.pin(oa, 'vpos'), 1, [[0, 6], [13, 6]]);
+    b.wire(neg, b.pin(oa, 'vneg'), 0, [[2, 27], [15, 27], [15, 14]]);
+    b.wire(b.pin(g, 'pos'), b.pin(oa, 'inp'), 2, [[-9, 18], [14, 18]]);
+    b.wire(b.pin(g, 'neg'), neg, 0, [[-12, 28], [2, 28]]);
+    b.wire(b.pin(oa, 'out'), b.pin(rf, 'p2'), 4, [[14, 4]]);
+    b.wire(b.pin(rf, 'p1'), b.pin(oa, 'inn'), 6, [[11, 9], [13, 9]]);
+    b.wire(b.pin(oa, 'inn'), b.pin(rg, 'p1'), 6, [[13, 15], [7, 15]]);
+    b.wire(b.pin(rg, 'p2'), neg, 0, [[7, 28]]);
+    b.wire(b.pin(sc, 'ch1'), b.pin(oa, 'inp'), 5, [[22, 19], [14, 19]]);
+    b.wire(b.pin(sc, 'ch2'), b.pin(oa, 'out'), 3, [[26, 4], [14, 4]]);
+    b.wire(b.pin(sc, 'gnd'), neg, 0, [[30, 29], [2, 29]]);
+    return b.doc();
+  } },
+  { id: 'shift595', name: 'ex_595', build: () => {
+    const b = new B();
+    const u = b.add('ev1', UNO_X, UNO_Y, { code: sketches().shift595, program: 'code' });
+    const sr = b.add('shift595', 30, 12);
+    const vcc = b.pin(u, '5V'), gnd = b.pin(u, 'GND');
+    b.wire(vcc, b.pin(sr, 'vcc'), 1, [[13, 46], [44, 46], [44, 7], [30, 7]]);
+    b.wire(b.pin(sr, 'vcc'), b.pin(sr, 'srclr'), 1, [[30, 7], [36, 7]]);
+    b.wire(gnd, b.pin(sr, 'gnd'), 0, [[11, 17], [37, 17]]);
+    b.wire(b.pin(sr, 'gnd'), b.pin(sr, 'oe'), 0, [[38.5, 12], [38.5, 9], [33, 9]]);
+    b.wire(b.pin(u, 'D11'), b.pin(sr, 'ser'), 2, [[14, 16], [32, 16], [32, 10]]);
+    b.wire(b.pin(u, 'D12'), b.pin(sr, 'srclk'), 3, [[13, 15], [35, 15], [35, 10]]);
+    b.wire(b.pin(u, 'D8'), b.pin(sr, 'rclk'), 6, [[17, 14], [34, 14], [34, 10]]);
+    // Eight LEDs right of the chip, each with its resistor; the resistor ends are chained to GND.
+    const q = ['qa', 'qb', 'qc', 'qd', 'qe', 'qf', 'qg', 'qh'];
+    const ends: Pt[] = [];
+    q.forEach((id, i) => {
+      const x = 46 + 3 * i;
+      const led = b.add('led', x, 4, { color: i < 4 ? 'green' : 'red' });
+      const r = b.add('resistor', x + 1, 0, { ohms: 330 }, 270);
+      const qp = b.pin(sr, id), y = qp[1] > 11 ? 13.5 + 0.4 * i : 8.5; // bottom-row outputs leave downwards
+      b.wire(qp, b.pin(led, 'a'), 4, [[qp[0], y], [x, y]]);
+      b.wire(b.pin(led, 'k'), b.pin(r, 'p1'), 9);
+      const e = b.pin(r, 'p2');
+      if (ends.length) b.wire(ends[ends.length - 1], e, 0);
+      ends.push(e);
+    });
+    b.wire(ends[0], b.pin(sr, 'gnd'), 0, [[42, ends[0][1]], [42, 13], [37, 13]]);
+    return b.doc();
+  } },
+  { id: 'seg7', name: 'ex_seg7', build: () => {
+    const b = new B();
+    const u = b.add('ev1', UNO_X, UNO_Y, { code: sketches().seg7, program: 'code' });
+    const d = b.add('seg7', 22, 6, { common: 'cathode', color: 'red' });
+    const segs = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
+    segs.forEach((sg, i) => {
+      const pinId = `D${2 + i}`, p = b.pin(u, pinId);
+      const r = b.add('resistor', 32 + 2 * i, 14, { ohms: 330 }, 270);
+      b.wire(p, b.pin(r, 'p1'), 2 + (i % 6), [[p[0], 18 - 0.5 * i], [32 + 2 * i, 18 - 0.5 * i]]);
+      const sp = b.pin(d, sg);
+      const y = (sp[1] < 3 ? 2 : 8) - 0.5 * i; // top-row pins are reached from above, bottom-row pins from below
+      b.wire(b.pin(r, 'p2'), sp, 2 + (i % 6), [[32 + 2 * i, y], [sp[0], y]]);
+    });
+    b.wire(b.pin(u, 'GND'), b.pin(d, 'com1'), 0, [[11, 20], [20, 20], [20, 8], [24, 8]]);
+    return b.doc();
+  } },
+  { id: 'relay', name: 'ex_relay', build: () => {
+    const b = new B();
+    const u = b.add('ev1', UNO_X, UNO_Y, { code: sketches().relay, program: 'code' });
+    const rb = b.add('resistor', 20, 16, { ohms: 1000 });
+    const q = b.add('npn', 26, 16);
+    const rl = b.add('relay', 26, 8);
+    const dio = b.add('diode', 26, 3);
+    const bat = b.add('battery9v', 40, 16);
+    const led = b.add('led', 36, 8, { color: 'yellow' }), rled = b.add('resistor', 37, 12, { ohms: 1000 }, 90);
+    const v5 = b.pin(u, '5V'), gnd = b.pin(u, 'GND');
+    b.wire(b.pin(u, 'D7'), b.pin(rb, 'p1'), 4, [[17, 17], [20, 17]]);
+    b.wire(b.pin(rb, 'p2'), b.pin(q, 'b'), 4);
+    b.wire(b.pin(q, 'e'), gnd, 0, [[b.pin(q, 'e')[0], 19], [11, 19]]);
+    b.wire(b.pin(q, 'c'), b.pin(rl, 'c2'), 6, [[b.pin(q, 'c')[0], 12], [27, 12]]);
+    b.wire(v5, b.pin(rl, 'c1'), 1, [[13, 46], [24, 46], [24, 10], [26, 10]]);
+    b.wire(b.pin(dio, 'k'), b.pin(rl, 'c1'), 1, [[29, 1], [25, 1], [25, 8]]);
+    b.wire(b.pin(dio, 'a'), b.pin(rl, 'c2'), 6, [[26, 5], [27.5, 5], [27.5, 8]]);
+    b.wire(b.pin(bat, 'pos'), b.pin(rl, 'com'), 1, [[40, 11], [29, 11]]);
+    b.wire(b.pin(rl, 'no'), b.pin(led, 'a'), 2, [[31, 6], [36, 6]]);
+    b.wire(b.pin(led, 'k'), b.pin(rled, 'p1'), 9);
+    b.wire(b.pin(rled, 'p2'), b.pin(bat, 'neg'), 0, [[37, 18], [42, 18]]);
+    b.wire(b.pin(bat, 'neg'), gnd, 0, [[42, 20], [11, 20]]);
+    return b.doc();
+  } },
+  { id: 'gates', name: 'ex_gates', build: () => {
+    // Truth table of an AND gate: two switches set the inputs, the LED shows the output.
+    const b = new B();
+    const ic = b.add('gate_and', 10, 10);
+    const bat = b.add('battery_aa', 0, 24, { count: 3 });
+    const s1 = b.add('switch_slide', 2, 4), s2 = b.add('switch_slide', 6, 4, { pos: 'r' });
+    const led = b.add('led', 14, 18, { color: 'green' }), r = b.add('resistor', 15, 18, { ohms: 330 }, 90);
+    const pos = b.pin(bat, 'pos'), neg = b.pin(bat, 'neg');
+    b.wire(pos, b.pin(ic, 'vcc'), 1, [[0, 1], [16, 1], [16, 8]]);
+    b.wire(neg, b.pin(ic, 'gnd'), 0, [[3, 22], [16, 22], [16, 12]]);
+    for (const sw of [s1, s2]) {
+      b.wire(b.pin(sw, 'l'), pos, 1, [[b.pin(sw, 'l')[0], 1]]);
+      b.wire(b.pin(sw, 'r'), neg, 0, [[b.pin(sw, 'r')[0], 21], [3, 21]]);
+    }
+    b.wire(b.pin(s1, 'c'), b.pin(ic, '1a'), 5, [[3, 13], [10, 13]]);
+    b.wire(b.pin(s2, 'c'), b.pin(ic, '1b'), 3, [[7, 14], [11, 14]]);
+    b.wire(b.pin(ic, '1y'), b.pin(led, 'a'), 2, [[12, 15], [14, 15]]);
+    b.wire(b.pin(led, 'k'), b.pin(r, 'p1'), 9);
+    b.wire(b.pin(r, 'p2'), neg, 0, [[15, 23], [3, 23]]);
+    return b.doc();
+  } },
 ];
 
 /** Generator → series part → capacitor to COM, with a 2-channel oscilloscope on the input and on the capacitor. */

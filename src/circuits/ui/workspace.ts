@@ -1,7 +1,7 @@
 /** Circuits workspace: palette, SVG canvas, inspector, code drawer, serial monitor and simulation loop. */
 import { CATALOG, LED_COLORS, PALETTE_GROUPS, parseOhms, parseQty, partBox, partPins, formatSi, formatValue } from '../catalog';
 import { TDIV_STEPS } from '../sim/transient';
-import { BJT_PINOUTS, CAP_VOLTS, capVolts, MOS_PINOUTS, pinoutOf, pkgOf, PKGS, RES_WATTS, resWatts, wattsLabel } from '../variants';
+import { BJT_PINOUTS, CAP_VOLTS, capVolts, IC_REF, MOS_PINOUTS, pinoutOf, pkgOf, PKGS, RELAY_COILS, relayCoil, RES_WATTS, resWatts, SEG7_COMMON, seg7Common, wattsLabel } from '../variants';
 import { C, WIRE_COLORS } from '../colors';
 import { EXAMPLES, sketches } from '../examples';
 import { ct, errText, ledName, partName, pinLabel, type CKey } from '../i18n';
@@ -14,13 +14,14 @@ import { SUPPORTED_FUNCTIONS } from '../mcu/interp';
 import type { CircuitStore } from '../store';
 import { CodeEditor } from './code-panel';
 import { drawPart, type Drawn } from './draw';
+import { buildSchematic } from './schematic';
 import { s } from './svg';
 import { h, download, sanitizeFileName } from '../../ui/dom';
 import { getLang } from '../../ui/i18n';
 import type { CameraPreset, Circuit3DView } from '../../circuit3d';
 
 const VIEW_KEY = 'elecvocad:circuit-view';
-export type CircuitView = '2d' | '3d';
+export type CircuitView = '2d' | '3d' | 'sch';
 
 type DragState =
   | { kind: 'parts'; ids: string[]; start: Pt; dx: number; dy: number; ends: { wire: string; end: 'a' | 'b' }[]; moved: boolean }
@@ -61,6 +62,7 @@ export class CircuitWorkspace {
   private v3d: Circuit3DView | null = null;
   private v3dLoading: Promise<Circuit3DView | null> | null = null;
   private viewMode: CircuitView = '2d';
+  private schSvg!: SVGSVGElement;
   onSaved: (() => void) | null = null;
 
   constructor(readonly store: CircuitStore) {
@@ -96,7 +98,7 @@ export class CircuitWorkspace {
     this.visible = v;
     this.el.hidden = !v;
     if (v) { this.syncCode(); requestAnimationFrame(() => { if (!this.store.doc.parts.length) this.fit(); }); }
-    if (v && this.viewMode === '2d') { let saved: string | null = null; try { saved = localStorage.getItem(VIEW_KEY); } catch { /* private mode */ } if (saved === '3d') void this.setView('3d'); }
+    if (v && this.viewMode === '2d') { let saved: string | null = null; try { saved = localStorage.getItem(VIEW_KEY); } catch { /* private mode */ } if (saved === '3d' || saved === 'sch') void this.setView(saved); }
   }
   get isVisible() { return this.visible; }
   /** The theme or scheme changed: repaint everything that was drawn with literal colours (grid, parts, wires). */
@@ -180,7 +182,12 @@ export class CircuitWorkspace {
     this.els.host3d = h('div', { class: 'cx-3d', 'data-testid': 'cx-3d', hidden: true, role: 'img', 'aria-label': ct('view3dLabel') },
       h('div', { class: 'cx-3d-tools', role: 'toolbar', 'aria-label': ct('camera') }, cam('top', ct('camTop')), cam('iso', ct('camIso')), cam('front', ct('camFront')), cam('fit', ct('fit'))),
       h('div', { class: 'cx-3d-note', 'data-testid': 'cx-3d-note' }, ct('view3dNote')));
-    const canvas = h('div', { class: 'cx-canvas' }, this.svg as unknown as Node, this.els.host3d, this.els.hint, this.els.tip);
+    this.schSvg = s('svg', { class: 'cx-sch-svg', 'data-testid': 'cx-sch-svg', role: 'img', 'aria-label': ct('viewSchematic') }) as SVGSVGElement;
+    this.els.hostSch = h('div', { class: 'cx-schhost', 'data-testid': 'cx-sch', hidden: true },
+      this.schSvg as unknown as Node,
+      h('div', { class: 'cx-3d-tools', role: 'toolbar' }, h('button', { class: 'cx-btn', 'data-testid': 'sch-export', onclick: () => this.exportSchematic() }, ct('exportSvg'))),
+      h('div', { class: 'cx-3d-note', 'data-testid': 'cx-sch-note' }, ct('schematicHelp')));
+    const canvas = h('div', { class: 'cx-canvas' }, this.svg as unknown as Node, this.els.host3d, this.els.hostSch, this.els.hint, this.els.tip);
     canvas.addEventListener('dragover', (e) => e.preventDefault());
     canvas.addEventListener('drop', (e) => { const t = e.dataTransfer?.getData('text/x-elecvocad-part') as PartType; if (t && CATALOG[t]) { e.preventDefault(); this.placeAt(t, this.toWorld(e.clientX, e.clientY)); } });
     this.bindCanvas();
@@ -287,7 +294,7 @@ export class CircuitWorkspace {
   // ---------------------------------------------------------------- 2D / 3D view
   private buildViewSeg(): HTMLElement {
     const mk = (m: CircuitView, label: string, title: string) => h('button', { type: 'button', class: m === this.viewMode ? 'on' : '', 'data-testid': `circuit-view-${m}`, 'data-view': m, role: 'radio', 'aria-checked': String(m === this.viewMode), title, 'aria-label': title, onclick: () => void this.setView(m) }, label);
-    this.els.viewSeg = h('div', { class: 'cx-viewseg', role: 'radiogroup', 'aria-label': ct('viewSwitch'), 'data-testid': 'circuit-view' }, mk('2d', '2D', ct('view2dHint')), mk('3d', '3D', ct('view3dHint')));
+    this.els.viewSeg = h('div', { class: 'cx-viewseg', role: 'radiogroup', 'aria-label': ct('viewSwitch'), 'data-testid': 'circuit-view' }, mk('2d', '2D', ct('view2dHint')), mk('3d', '3D', ct('view3dHint')), mk('sch', ct('viewSchematic'), ct('schematicHelp')));
     return this.els.viewSeg;
   }
   get canvasView(): CircuitView { return this.viewMode; }
@@ -311,11 +318,33 @@ export class CircuitWorkspace {
     this.viewMode = m;
     try { localStorage.setItem(VIEW_KEY, m); } catch { /* private mode */ }
     this.els.host3d.hidden = m !== '3d';
-    this.svg.style.visibility = m === '3d' ? 'hidden' : '';
-    this.el.classList.toggle('view-3d', m === '3d');
+    this.els.hostSch.hidden = m !== 'sch';
+    this.svg.style.visibility = m === '2d' ? '' : 'hidden';
+    this.el.classList.toggle('view-3d', m !== '2d');
+    if (m === 'sch') this.renderSchematic();
     for (const b of this.els.viewSeg.querySelectorAll<HTMLButtonElement>('button')) { const on = b.dataset.view === m; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); }
     if (m === '3d') { this.v3d?.requestRender(); requestAnimationFrame(() => this.v3d?.fit()); }
     this.renderStatus();
+  }
+
+  /** Schematic view (F2-US-20.3): rebuilt from the netlist each time it is shown or the document changes. */
+  private renderSchematic() {
+    const sch = buildSchematic(this.store.doc, partName);
+    const [x0, y0, x1, y1] = sch.bounds;
+    this.schSvg.setAttribute('viewBox', `${x0} ${y0} ${x1 - x0} ${y1 - y0}`);
+    this.schSvg.dataset.symbols = String(sch.symbols);
+    this.schSvg.dataset.nets = String(sch.nets);
+    this.schSvg.replaceChildren(sch.svg);
+  }
+  private exportSchematic() {
+    this.renderSchematic();
+    const c = this.schSvg.cloneNode(true) as SVGSVGElement;
+    c.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    const [, , w, hh] = (c.getAttribute('viewBox') ?? '0 0 10 10').split(' ').map(Number);
+    c.setAttribute('width', `${(w * 2.54).toFixed(1)}mm`); c.setAttribute('height', `${(hh * 2.54).toFixed(1)}mm`);
+    c.insertBefore(s('rect', { x: c.viewBox.baseVal.x, y: c.viewBox.baseVal.y, width: w, height: hh, fill: C.surface }), c.firstChild);
+    const name = String(document.querySelector<HTMLInputElement>('[data-testid=project-name]')?.value || 'circuit');
+    download(`${sanitizeFileName(name)}-schematic.svg`, new XMLSerializer().serializeToString(c), 'image/svg+xml');
   }
 
   // ---------------------------------------------------------------- rendering
@@ -326,6 +355,7 @@ export class CircuitWorkspace {
     const order = [...doc.parts].sort((a, b) => Number(isBreadboard(b)) - Number(isBreadboard(a)));
     for (const p of order) { const d = drawPart(p); this.drawn.set(p.id, d); this.partsLayer.append(d.g); }
     this.renderWires(doc);
+    if (this.viewMode === 'sch') this.renderSchematic();
     this.renderSel();
     this.els.hint.textContent = this.placing ? ct('placing') : this.wiring ? ct('wiring') : doc.parts.length ? '' : ct('emptyCanvas');
     this.els.hint.hidden = !this.els.hint.textContent;
@@ -1094,6 +1124,21 @@ export class CircuitWorkspace {
         box.append(field(ct('tdiv'), sel), h('p', { class: 'cx-muted cx-small' }, ct('scopeHelp')));
         break;
       }
+      case 'gate_and': case 'gate_or': case 'gate_nand': case 'gate_nor': case 'gate_xor': case 'gate_not': case 'timer555': case 'shift595': case 'opamp':
+        box.append(h('p', { class: 'cx-small', 'data-testid': 'ic-ref' }, `${ct('icRef')}: ${IC_REF[p.type] ?? ''}`.replace(/: $/, '')),
+          h('p', { class: 'cx-muted cx-small' }, ct(p.type === 'opamp' ? 'opampHelp' : 'icHelp')));
+        break;
+      case 'seg7': {
+        const sel = h('select', { 'data-testid': 'led-color', disabled: running }, ...LED_COLORS.map((c) => h('option', { value: c, selected: c === (p.props.color ?? 'red') }, ledName(c)))) as HTMLSelectElement;
+        sel.addEventListener('change', () => this.setProp(p.id, 'color', sel.value, ct('ledColor')));
+        box.append(choice('common', ct('common'), SEG7_COMMON.map((c) => [c, ct(`common_${c}` as CKey)]), seg7Common(p.props.common), String), field(ct('ledColor'), sel),
+          h('p', { class: 'cx-muted cx-small' }, ct('variantHelp')));
+        break;
+      }
+      case 'relay':
+        box.append(choice('coil', ct('coil'), Object.values(RELAY_COILS).map((c) => [String(c.volts), `${c.volts} V · ${c.ohms} Ω`]), String(relayCoil(p.props.coil).volts), Number),
+          h('p', { class: 'cx-muted cx-small' }, ct('relayHelp')), h('p', { class: 'cx-muted cx-small' }, ct('variantHelp')));
+        break;
       default: break;
     }
     if (this.engine?.analog && (p.type === 'scope' || p.type === 'funcgen')) box.append(h('p', { class: 'cx-muted cx-small', 'data-testid': 'sim-step' }, `${ct('simStep')}: ${formatValue(this.engine.analog.h, 's', getLang())}`));

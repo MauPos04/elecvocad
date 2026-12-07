@@ -3,7 +3,8 @@ import { SimEngine } from '../../src/circuits/sim/engine';
 import { GATE_FN, type GateKind } from '../../src/circuits/sim/devices';
 import { evaluateCircuit } from '../../src/circuits/sim/circuit';
 import { TransientCircuit } from '../../src/circuits/sim/transient';
-import type { CPart, CWire } from '../../src/circuits/model';
+import type { CircuitDoc, CPart, CWire } from '../../src/circuits/model';
+import { EXAMPLES } from '../../src/circuits/examples';
 import { doc, part, pin, wire } from './circuit-helpers';
 
 const frames = (e: SimEngine, ms: number) => { let f = e.frame(16, 1e9); for (let t = 16; t < ms; t += 16) f = e.frame(16, 1e9); return f; };
@@ -181,5 +182,66 @@ describe('F2-US-28.6 relay', () => {
     expect(e.start()).toEqual([]);
     const f = frames(e, 60);
     expect(f.alerts.some((a) => a.kind === 'pinOver' && a.partId === u.id)).toBe(true);
+  });
+});
+
+describe('F2-US-28 examples behave as described', () => {
+  const ex = (id: string) => EXAMPLES.find((x) => x.id === id)!.build();
+  const typeOf = (d: CircuitDoc, t: string) => d.parts.find((p) => p.type === t)!;
+
+  it('555 blinker: the LED goes on and off about once per second', () => {
+    const d = ex('timer555'), led = typeOf(d, 'led');
+    const e = new SimEngine(d); e.start();
+    const seen = new Set<boolean>();
+    for (let t = 0; t < 2500; t += 50) { const f = e.frame(50, 1e9); seen.add((f.parts.get(led.id)!.brightness ?? 0) > 0.5); }
+    expect([...seen].sort()).toEqual([false, true]);
+  });
+
+  it('op-amp amplifier: the output swings twice the generator amplitude around twice its offset', () => {
+    const d = ex('opamp'), oa = typeOf(d, 'opamp');
+    const tc = new TransientCircuit(d);
+    let lo = Infinity, hi = -Infinity;
+    for (let t = 1e-3; t < 5e-3; t += 2e-5) { tc.advanceTo(t); const v = tc.pinVoltage(oa.id, 'out') - tc.pinVoltage(oa.id, 'vneg'); lo = Math.min(lo, v); hi = Math.max(hi, v); }
+    expect((hi - lo) / 2).toBeCloseTo(2, 1);
+    expect((hi + lo) / 2).toBeCloseTo(4, 1);
+  });
+
+  it('shift register: the eight LEDs count in binary', () => {
+    const d = ex('shift595'), sr = typeOf(d, 'shift595');
+    const e = new SimEngine(d); e.start();
+    const vals: number[] = [];
+    for (let t = 0; t < 1100; t += 50) vals.push(e.frame(50, 1e9).parts.get(sr.id)!.bits!);
+    expect(vals).toContain(1); expect(vals).toContain(2); expect(vals).toContain(3);
+    const leds = d.parts.filter((p) => p.type === 'led');
+    const f = e.frame(16, 1e9), bits = f.parts.get(sr.id)!.bits!;
+    expect(leds.map((l) => ((f.parts.get(l.id)!.brightness ?? 0) > 0.2 ? 1 : 0)).reduce((a, x, i) => a + (x << i), 0)).toBe(bits);
+  });
+
+  it('seven-segment counter: shows 0 (a–f on, g off) and then 1 (b, c)', () => {
+    const d = ex('seg7'), s7 = typeOf(d, 'seg7');
+    const e = new SimEngine(d); e.start();
+    const shown = (f: ReturnType<SimEngine['frame']>) => f.parts.get(s7.id)!.segs!.slice(0, 7).map((x) => (x > 0.3 ? 1 : 0)).join('');
+    expect(shown(frames(e, 300))).toBe('1111110');
+    expect(shown(frames(e, 600))).toBe('0110000');
+  });
+
+  it('relay: the transistor energises the coil and the contact lights the LED; no pin overcurrent', () => {
+    const d = ex('relay'), rl = typeOf(d, 'relay'), led = typeOf(d, 'led');
+    const e = new SimEngine(d); e.start();
+    const f = frames(e, 300);
+    expect(f.parts.get(rl.id)!.on).toBe(true);
+    expect(f.parts.get(led.id)!.brightness).toBeGreaterThan(0.2);
+    expect(f.alerts).toEqual([]);
+    const g = frames(e, 1600);
+    expect(g.parts.get(rl.id)!.on).toBe(false);
+  });
+
+  it('gate truth table: with one switch high and the other low the AND output LED is off; both high turns it on', () => {
+    const d = ex('gates'), led = typeOf(d, 'led');
+    const off = new TransientCircuit(d); off.advanceTo(1e-3);
+    expect(off.frame().parts.get(led.id)!.brightness ?? 0).toBeLessThan(0.05);
+    const both = { ...d, parts: d.parts.map((p) => (p.type === 'switch_slide' ? { ...p, props: { ...p.props, pos: 'l' } } : p)) };
+    const on = new TransientCircuit(both); on.advanceTo(1e-3);
+    expect(on.frame().parts.get(led.id)!.brightness).toBeGreaterThan(0.3);
   });
 });
