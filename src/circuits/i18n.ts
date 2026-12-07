@@ -15,7 +15,7 @@ const es = {
   inspector: 'Inspector', check: 'Comprobación', checkOk: 'Sin problemas detectados antes de simular.', emptySel: 'Selecciona una pieza o un cable para ver sus propiedades.', multiSel: 'elementos seleccionados',
   emptyCanvas: 'Arrastra una protoboard y piezas desde el panel, o empieza con un ejemplo', placing: 'Haz clic en el lienzo para colocar la pieza (Esc cancela)',
   wiring: 'Haz clic en otro terminal para terminar el cable; clic en vacío añade un codo; Esc cancela',
-  lockedSim: 'Detén la simulación para editar', simulating: 'Simulando', stopped: 'Detenida', alertsN: 'avisos', partsN: 'piezas', wiresN: 'cables', zoom: 'Zoom',
+  lockedSim: 'Detén la simulación para editar', simulating: 'Simulando', stopped: 'Detenida', alertsN: 'avisos', alert1: 'aviso', partsN: 'piezas', wiresN: 'cables', zoom: 'Zoom',
   value: 'Valor', unit: 'Unidad', color: 'Color', wireColor: 'Color del cable', ledColor: 'Color del LED', cells: 'Pilas AA', position: 'Posición del cursor', light: 'Luz', temperature: 'Temperatura',
   mode: 'Modo', volts: 'Voltios (V)', amps: 'Amperios (A)', ohms: 'Ohmios (Ω)', pressHint: 'Mantén pulsado el botón con el ratón durante la simulación', toggle: 'Cambiar posición', slideLeft: 'Contacto 1', slideRight: 'Contacto 2',
   invalidOhms: 'Valor fuera de rango (1 Ω – 10 MΩ)', pins: 'Terminales', program: 'Programa', programCode: 'Código (intérprete)', programHex: 'Archivo .hex',
@@ -42,7 +42,19 @@ const es = {
   e_returnVoid: '«{0}» es void y no puede devolver un valor', e_badType: 'Tipo no válido para «{0}»', e_badArray: 'Tamaño de array no válido en «{0}»', e_tooManyInit: 'Demasiados valores iniciales en «{0}»',
   e_tooLong: 'Bucle demasiado largo dentro de una función usada en una expresión', e_hexError: 'Archivo .hex no válido: {0}', e_extraBoard: 'Solo se simula una placa por circuito en esta versión',
   ex_led: 'LED con pila', ex_series: 'Serie y paralelo', ex_blink: 'LED parpadeante', ex_traffic: 'Semáforo', ex_button: 'Pulsador', ex_pot: 'Potenciómetro → LED', ex_servo: 'Servo', ex_melody: 'Melodía',
-  disclaimer: 'Simulación educativa simplificada (DC + digital): no certifica el comportamiento del hardware real.',
+  grp_semis: 'Semiconductores', capacitance: 'Capacidad', inductance: 'Inductancia', beta: 'Ganancia β (hFE)', vth: 'Tensión umbral Vth (V)', invalidValue: 'Valor no válido o fuera de rango ({0})',
+  wave: 'Forma de onda', wave_sine: 'Seno', wave_square: 'Cuadrada', wave_triangle: 'Triangular', freq: 'Frecuencia', amp: 'Amplitud de pico (V)', offset: 'Desplazamiento de continua (V)',
+  tdiv: 'Base de tiempo (por división)', scopeHelp: 'Escala vertical automática por canal (1-2-5, 0 V en la línea central). Disparo automático en el flanco de subida de CH1.', scopeIdle: 'Inicia la simulación para ver las señales',
+  simStep: 'Paso de simulación', analogMode: 'Simulación en el tiempo', semisHelp: 'Modelo simplificado: Ebers–Moll con β fija para los bipolares y ley cuadrática para el MOSFET; sin capacidades internas ni efectos térmicos.',
+  a_capReverse: 'Capacitor electrolítico al revés ({0} entre + y −). Gíralo: el terminal + va hacia la tensión más alta.',
+  a_overCurrent: 'Corriente excesiva: {0} (máximo del encapsulado: {1}). Pon una resistencia en serie con la base o la puerta, reduce la carga o usa un encapsulado de potencia.',
+  a_overPower: 'Disipa {0} y su potencia nominal es {1}: se calentaría hasta dañarse. Usa una pieza de más potencia o reduce la corriente.',
+  a_overVoltage: 'Tiene {0} y su tensión nominal es {1}. Elige un capacitor de más tensión.',
+  watts: 'Potencia nominal', vmax: 'Tensión nominal', pkg: 'Encapsulado', pinout: 'Orden de las patas (vista frontal)',
+  pkg_to92: 'TO-92 (señal pequeña)', pkg_to220: 'TO-220 (potencia)',
+  variantHelp: 'Las piezas reales vienen en varias potencias, tensiones y encapsulados, y el orden de las patas cambia según el fabricante: revisa la hoja de datos de la pieza que compres.',
+  ex_rc: 'Carga de un capacitor (RC)', ex_transistor: 'Transistor como interruptor', ex_filter: 'Filtro RC con señal alterna', ex_rlc: 'Oscilación RLC',
+  disclaimer: 'Simulación educativa simplificada (continua, en el tiempo y digital): no certifica el comportamiento del hardware real.',
 };
 type Dict = typeof es;
 const en: Dict = {
@@ -59,7 +71,7 @@ const en: Dict = {
   inspector: 'Inspector', check: 'Check', checkOk: 'No problems found before simulating.', emptySel: 'Select a part or a wire to see its properties.', multiSel: 'items selected',
   emptyCanvas: 'Drag a breadboard and parts from the panel, or start from an example', placing: 'Click the canvas to place the part (Esc cancels)',
   wiring: 'Click another terminal to finish the wire; click empty space to add a bend; Esc cancels',
-  lockedSim: 'Stop the simulation to edit', simulating: 'Simulating', stopped: 'Stopped', alertsN: 'alerts', partsN: 'parts', wiresN: 'wires', zoom: 'Zoom',
+  lockedSim: 'Stop the simulation to edit', simulating: 'Simulating', stopped: 'Stopped', alertsN: 'alerts', alert1: 'alert', partsN: 'parts', wiresN: 'wires', zoom: 'Zoom',
   value: 'Value', unit: 'Unit', color: 'Colour', wireColor: 'Wire colour', ledColor: 'LED colour', cells: 'AA cells', position: 'Wiper position', light: 'Light', temperature: 'Temperature',
   mode: 'Mode', volts: 'Volts (V)', amps: 'Amps (A)', ohms: 'Ohms (Ω)', pressHint: 'Hold the button down with the mouse while simulating', toggle: 'Toggle', slideLeft: 'Contact 1', slideRight: 'Contact 2',
   invalidOhms: 'Value out of range (1 Ω – 10 MΩ)', pins: 'Terminals', program: 'Program', programCode: 'Code (interpreter)', programHex: '.hex file',
@@ -86,7 +98,19 @@ const en: Dict = {
   e_returnVoid: '"{0}" is void and cannot return a value', e_badType: 'Invalid type for "{0}"', e_badArray: 'Invalid array size in "{0}"', e_tooManyInit: 'Too many initial values in "{0}"',
   e_tooLong: 'Loop too long inside a function used in an expression', e_hexError: 'Invalid .hex file: {0}', e_extraBoard: 'Only one board per circuit is simulated in this version',
   ex_led: 'LED and battery', ex_series: 'Series and parallel', ex_blink: 'Blinking LED', ex_traffic: 'Traffic light', ex_button: 'Push button', ex_pot: 'Potentiometer → LED', ex_servo: 'Servo', ex_melody: 'Melody',
-  disclaimer: 'Simplified educational simulation (DC + digital): it does not certify real hardware behaviour.',
+  grp_semis: 'Semiconductors', capacitance: 'Capacitance', inductance: 'Inductance', beta: 'Gain β (hFE)', vth: 'Threshold voltage Vth (V)', invalidValue: 'Invalid or out-of-range value ({0})',
+  wave: 'Waveform', wave_sine: 'Sine', wave_square: 'Square', wave_triangle: 'Triangle', freq: 'Frequency', amp: 'Peak amplitude (V)', offset: 'DC offset (V)',
+  tdiv: 'Time base (per division)', scopeHelp: 'Automatic vertical scale per channel (1-2-5, 0 V on the centre line). Automatic trigger on a CH1 rising edge.', scopeIdle: 'Start the simulation to see the signals',
+  simStep: 'Simulation step', analogMode: 'Time-domain simulation', semisHelp: 'Simplified model: Ebers–Moll with a fixed β for the bipolar transistors and the square law for the MOSFET; no internal capacitances or thermal effects.',
+  a_capReverse: 'Electrolytic capacitor reversed ({0} between + and −). Turn it around: the + terminal goes to the higher voltage.',
+  a_overCurrent: 'Excessive current: {0} (package maximum: {1}). Put a resistor in series with the base or gate, reduce the load or use a power package.',
+  a_overPower: 'It dissipates {0} and its power rating is {1}: it would overheat and fail. Use a higher-rated part or reduce the current.',
+  a_overVoltage: 'It has {0} across it and its voltage rating is {1}. Choose a capacitor with a higher voltage rating.',
+  watts: 'Power rating', vmax: 'Voltage rating', pkg: 'Package', pinout: 'Pin order (front view)',
+  pkg_to92: 'TO-92 (small signal)', pkg_to220: 'TO-220 (power)',
+  variantHelp: 'Real parts come in several power ratings, voltage ratings and packages, and the pin order changes between manufacturers: check the datasheet of the part you buy.',
+  ex_rc: 'Capacitor charging (RC)', ex_transistor: 'Transistor as a switch', ex_filter: 'RC filter with an AC signal', ex_rlc: 'RLC ringing',
+  disclaimer: 'Simplified educational simulation (DC, time domain and digital): it does not certify real hardware behaviour.',
 };
 
 export type CKey = keyof Dict;
@@ -102,10 +126,12 @@ export function errText(key: string, args: string[]): string {
 const PART_NAMES: Record<'es' | 'en', Record<string, string>> = {
   es: { breadboard_full: 'Protoboard 830', breadboard_half: 'Protoboard 400', resistor: 'Resistencia', led: 'LED', led_rgb: 'LED RGB', diode: 'Diodo', battery9v: 'Pila 9 V', battery_aa: 'Portapilas AA',
     coin3v: 'Pila de botón 3 V', button: 'Pulsador', switch_slide: 'Interruptor deslizante', pot: 'Potenciómetro', ldr: 'Fotorresistencia (LDR)', tmp36: 'Sensor de temperatura', piezo: 'Zumbador piezo',
-    servo: 'Servo 180°', motor: 'Motor DC', multimeter: 'Multímetro', ev1: 'Placa EV-1 (ATmega328P)' },
+    servo: 'Servo 180°', motor: 'Motor DC', multimeter: 'Multímetro', ev1: 'Placa EV-1 (ATmega328P)',
+    capacitor: 'Capacitor', inductor: 'Bobina (inductor)', npn: 'Transistor NPN', pnp: 'Transistor PNP', nmos: 'MOSFET canal N', funcgen: 'Generador de señales', scope: 'Osciloscopio' },
   en: { breadboard_full: 'Breadboard 830', breadboard_half: 'Breadboard 400', resistor: 'Resistor', led: 'LED', led_rgb: 'RGB LED', diode: 'Diode', battery9v: '9 V battery', battery_aa: 'AA holder',
     coin3v: '3 V coin cell', button: 'Push button', switch_slide: 'Slide switch', pot: 'Potentiometer', ldr: 'Photoresistor (LDR)', tmp36: 'Temperature sensor', piezo: 'Piezo buzzer',
-    servo: 'Servo 180°', motor: 'DC motor', multimeter: 'Multimeter', ev1: 'EV-1 board (ATmega328P)' },
+    servo: 'Servo 180°', motor: 'DC motor', multimeter: 'Multimeter', ev1: 'EV-1 board (ATmega328P)',
+    capacitor: 'Capacitor', inductor: 'Inductor', npn: 'NPN transistor', pnp: 'PNP transistor', nmos: 'N-channel MOSFET', funcgen: 'Signal generator', scope: 'Oscilloscope' },
 };
 export const partName = (type: string) => PART_NAMES[getLang()][type] ?? type;
 const LED_NAMES: Record<'es' | 'en', Record<string, string>> = {

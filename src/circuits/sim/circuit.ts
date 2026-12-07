@@ -4,10 +4,12 @@
  * part shows (LED brightness, meter reading, servo angle…) plus educational alerts.
  */
 import { CATALOG, LED_VF, partPins, unoPinNumber, type LedColor } from '../catalog';
+import { BJT_PKG, capVolts, MOS_PKG, pkgOf, resWatts } from '../variants';
 import type { CircuitDoc, CPart } from '../model';
 import { ptKey } from '../model';
 import { buildNetlist, isBreadboard, type Netlist } from './netlist';
 import { solveDC, type Elem } from './mna';
+import { AnalogSolver, type AElem } from './analog';
 
 export const LED_RS = 2;
 export const LED_I_NOMINAL = 0.02;
@@ -32,14 +34,50 @@ export interface CircuitInputs {
   live?: ReadonlyMap<string, Record<string, number | string>>;
 }
 
-export type AlertKind = 'short' | 'unconnected' | 'wireOpen' | 'ledOver' | 'ledDamaged' | 'polarity' | 'pinOver' | 'floating' | 'ohmPowered' | 'noSupply';
-export interface Alert { kind: AlertKind; partId: string; pins?: string[]; value?: number; wires?: string[] }
+export type AlertKind = 'short' | 'unconnected' | 'wireOpen' | 'ledOver' | 'ledDamaged' | 'polarity' | 'pinOver' | 'floating' | 'ohmPowered' | 'noSupply' | 'capReverse' | 'overCurrent' | 'overPower' | 'overVoltage';
+export interface Alert { kind: AlertKind; partId: string; pins?: string[]; value?: number; wires?: string[]; /** Rated value the alert compares against (W, V, A). */ limit?: number }
 
 export interface PartState {
   brightness?: number; current?: number; damaged?: boolean; over?: boolean;
   rgb?: [number, number, number];
   reading?: { value: number; unit: 'V' | 'A' | 'Ω'; ol?: boolean };
   angle?: number; speed?: number; freq?: number; pressed?: boolean; volts?: number; tx?: boolean;
+  /** Mean dissipated power (W): resistors and transistors. */
+  power?: number;
+  /** Oscilloscope screen (only while the time-domain simulation runs). */
+  scope?: ScopeView;
+  /** Signal generator settings in effect (they can change during the simulation). */
+  gen?: { wave: Wave; freq: number; amp: number; offset: number };
+}
+
+/** What an oscilloscope shows: up to SCOPE_POINTS samples spread over 10 horizontal divisions. */
+export interface ScopeView {
+  /** Seconds per division. */
+  tdiv: number;
+  /** Samples per channel (null = channel not connected); `n` of them are valid, from the left edge. */
+  ch: [Float32Array | null, Float32Array | null];
+  n: number;
+  /** Volts per division of each channel (auto scale, 1-2-5 steps, ground on the centre line). */
+  vdiv: [number, number];
+  /** True when the sweep is aligned on a rising edge of the trigger channel. */
+  triggered: boolean;
+}
+export const SCOPE_POINTS = 500;
+
+/** Part types that need the time-domain (analog) solver; circuits without them keep the 1.0 DC path. */
+export const ANALOG_TYPES: ReadonlySet<string> = new Set(['capacitor', 'inductor', 'npn', 'pnp', 'nmos', 'funcgen', 'scope']);
+export const needsAnalog = (doc: CircuitDoc) => doc.parts.some((p) => ANALOG_TYPES.has(p.type));
+/** Transistor limits and the MOSFET k depend on the package: see `BJT_PKG` / `MOS_PKG` in variants.ts. */
+export const MOS_LAMBDA = 0.01;
+export const FUNCGEN_R = 50;
+
+export type Wave = 'sine' | 'square' | 'triangle';
+/** Signal generator output at time t (s). */
+export function waveAt(wave: Wave, freq: number, amp: number, offset: number, t: number): number {
+  const ph = t * freq - Math.floor(t * freq);
+  if (wave === 'square') return offset + (ph < 0.5 ? amp : -amp);
+  if (wave === 'triangle') return offset + amp * (ph < 0.5 ? 4 * ph - 1 : 3 - 4 * ph);
+  return offset + amp * Math.sin(2 * Math.PI * ph);
 }
 
 export interface CircuitResult {
@@ -63,9 +101,46 @@ export function ldrOhms(light: number): number {
 export const tmp36Volts = (t: number) => 0.5 + 0.01 * t;
 export const batteryVolts = (p: CPart) => (p.type === 'battery9v' ? 9 : p.type === 'coin3v' ? 3 : 1.5 * Math.min(4, Math.max(1, Math.round(num(p.props.count, 1)))));
 
-interface Tagged { part: string; role: string; e: Elem }
+export interface Tagged { part: string; role: string; e: AElem }
+/** One EV-1 pin driven by the program. */
+export interface PinEl { part: string; pin: number; pinId: string; node: number; gnd: number; drive: PinDrive }
 
-export function evaluateCircuit(doc: CircuitDoc, inputs: CircuitInputs = {}): CircuitResult {
+/** Elements of a circuit that do not depend on time or on the program (pins are listed separately). */
+export interface BuiltCircuit {
+  net: Netlist;
+  N: number;
+  ground: number;
+  base: Tagged[];
+  tmpParts: CPart[];
+  pinEls: PinEl[];
+  shorted: Set<string>;
+  /** Alerts found while building (shorted sources). */
+  alerts: Alert[];
+}
+
+/** Per-element results accumulated by a solve (DC: over PWM phases; time domain: over the frame). */
+export interface Accum {
+  vAvg: Float64Array;
+  curAvg: Map<Tagged, number>;
+  curMax: Map<Tagged, number>;
+  pinCurAvg: Map<PinEl, number>;
+  pinCurMax: Map<PinEl, number>;
+  scopes?: Map<string, ScopeView>;
+  /** Mean power (W) dissipated by resistors and transistors over the frame. */
+  powAvg?: Map<Tagged, number>;
+}
+
+/** Instantaneous power (W) of an element that dissipates heat (R, Q, M); 0 for the others. `ib` is the base current of a Q. */
+export function elemPower(e: AElem, v: ArrayLike<number>, i: number, ib = 0): number {
+  switch (e.kind) {
+    case 'R': return i * i * e.ohms;
+    case 'Q': return Math.abs((v[e.c] - v[e.e]) * i + (v[e.b] - v[e.e]) * ib);
+    case 'M': return Math.abs((v[e.d] - v[e.s]) * i);
+    default: return 0;
+  }
+}
+
+export function buildCircuit(doc: CircuitDoc, inputs: CircuitInputs = {}): BuiltCircuit {
   const net = buildNetlist(doc, { pressed: inputs.pressed });
   const N = net.netCount;
   const alerts: Alert[] = [];
@@ -112,12 +187,26 @@ export function evaluateCircuit(doc: CircuitDoc, inputs: CircuitInputs = {}): Ci
         if (!shorted.has(p.id)) addSource(p, '3v3', pn(p, '3V3'), g, 3.3);
         break;
       }
+      case 'capacitor': base.push({ part: p.id, role: 'c', e: { kind: 'C', a: pn(p, 'p1'), b: pn(p, 'p2'), farads: Math.max(num(prop(p, live, 'farads'), 10e-6), 1e-12) } }); break;
+      case 'inductor': base.push({ part: p.id, role: 'l', e: { kind: 'L', a: pn(p, 'p1'), b: pn(p, 'p2'), henries: Math.max(num(prop(p, live, 'henries'), 10e-3), 1e-9) } }); break;
+      case 'npn': case 'pnp':
+        base.push({ part: p.id, role: 'q', e: { kind: 'Q', c: pn(p, 'c'), b: pn(p, 'b'), e: pn(p, 'e'), pnp: p.type === 'pnp', beta: Math.min(1000, Math.max(10, num(prop(p, live, 'beta'), 100))) } });
+        break;
+      case 'nmos': base.push({ part: p.id, role: 'm', e: { kind: 'M', d: pn(p, 'd'), g: pn(p, 'g'), s: pn(p, 's'), vth: Math.min(10, Math.max(0.3, num(prop(p, live, 'vth'), 2))), k: MOS_PKG[pkgOf('nmos', p.props.pkg)].k, lambda: MOS_LAMBDA } }); break;
+      case 'funcgen': {
+        const pos = pn(p, 'pos'), neg = pn(p, 'neg');
+        if (pos === neg) break;
+        const wave = String(prop(p, live, 'wave') ?? 'sine') as Wave;
+        const f = Math.min(1e6, Math.max(0.01, num(prop(p, live, 'freq'), 1000)));
+        const amp = Math.min(20, Math.max(0, num(prop(p, live, 'amp'), 2))), off = Math.min(20, Math.max(-20, num(prop(p, live, 'offset'), 0)));
+        base.push({ part: p.id, role: 'src', e: { kind: 'V', p: pos, n: neg, volts: off, r: FUNCGEN_R, at: (t) => waveAt(wave, f, amp, off, t) } });
+        break;
+      }
       default: break;
     }
   }
 
   // Board pins (depend on PWM phase).
-  interface PinEl { part: string; pin: number; pinId: string; node: number; gnd: number; drive: PinDrive }
   const pinEls: PinEl[] = [];
   for (const p of doc.parts) {
     if (p.type !== 'ev1') continue;
@@ -129,21 +218,43 @@ export function evaluateCircuit(doc: CircuitDoc, inputs: CircuitInputs = {}): Ci
       pinEls.push({ part: p.id, pin: n, pinId: pin.id, node: pn(p, pin.id), gnd: pn(p, 'GND'), drive: drives[n] });
     }
   }
+  return { net, N, ground, base, tmpParts, pinEls, shorted, alerts };
+}
+
+/** TMP36 output source for a powered sensor. */
+export function tmpElement(p: CPart, net: Netlist, live: CircuitInputs['live']): Tagged {
+  return { part: p.id, role: 'out', e: { kind: 'V', p: net.pinNet(p.id, 'vout'), n: net.pinNet(p.id, 'gnd'), volts: tmp36Volts(num(prop(p, live, 'temp'), 25)), r: 1 } };
+}
+export const PIN_R_OUT = R_SRC;
+export const PIN_R_PULLUP = R_PULLUP;
+
+/** Solve an operating point with the 1.0 DC solver when it can (bit-identical results), else with the analog solver. */
+export function solveOperatingPoint(N: number, elems: AElem[], ground: number): { v: Float64Array; current: (e: AElem) => number } {
+  const legacy = elems.every((e) => (e.kind === 'R' || e.kind === 'V' || e.kind === 'I' || e.kind === 'D') && !(e.kind === 'V' && e.at));
+  if (legacy) { const s = solveDC(N, elems as Elem[], ground); return { v: s.v, current: (e) => s.current(e as Elem) }; }
+  const a = new AnalogSolver(N, elems, ground);
+  a.solveDC(0);
+  const index = new Map(elems.map((e, i) => [e, i]));
+  return { v: a.v, current: (e) => a.cur[index.get(e) ?? -1] ?? 0 };
+}
+
+export function evaluateCircuit(doc: CircuitDoc, inputs: CircuitInputs = {}): CircuitResult {
+  const b = buildCircuit(doc, inputs);
+  const { net, N, ground, base, tmpParts, pinEls } = b;
+  const pn = (p: CPart, pin: string) => net.pinNet(p.id, pin);
   const duties = [...new Set(pinEls.filter((x) => x.drive.mode === 'out' && x.drive.duty !== undefined && x.drive.duty > 0 && x.drive.duty < 1).map((x) => x.drive.duty!))].sort((a, b) => a - b);
   const bounds = [0, ...duties, 1];
 
-  const vAvg = new Float64Array(N);
-  const curAvg = new Map<Tagged, number>();
-  const curMax = new Map<Tagged, number>();
-  const pinCurAvg = new Map<PinEl, number>();
-  const pinCurMax = new Map<PinEl, number>();
+  const acc: Accum = { vAvg: new Float64Array(N), curAvg: new Map(), curMax: new Map(), pinCurAvg: new Map(), pinCurMax: new Map(), powAvg: new Map() };
+  const { vAvg, curAvg, curMax, pinCurAvg, pinCurMax } = acc;
+  const powAvg = acc.powAvg!;
   const tmpPowered = new Map<string, boolean>(tmpParts.map((p) => [p.id, true]));
 
   for (let s = 0; s < bounds.length - 1; s++) {
     const w = bounds[s + 1] - bounds[s];
     if (w <= 0) continue;
     const mid = (bounds[s] + bounds[s + 1]) / 2;
-    const pinTagged: [PinEl, Elem][] = [];
+    const pinTagged: [PinEl, AElem][] = [];
     for (const pe of pinEls) {
       const d = pe.drive;
       if (d.mode === 'out') {
@@ -155,10 +266,8 @@ export function evaluateCircuit(doc: CircuitDoc, inputs: CircuitInputs = {}): Ci
     let sol;
     let tmpEls: Tagged[] = [];
     for (let pass = 0; pass < 3; pass++) {
-      tmpEls = tmpParts.filter((p) => tmpPowered.get(p.id) && pn(p, 'vout') !== pn(p, 'gnd')).map((p) => ({
-        part: p.id, role: 'out', e: { kind: 'V' as const, p: pn(p, 'vout'), n: pn(p, 'gnd'), volts: tmp36Volts(num(prop(p, inputs.live, 'temp'), 25)), r: 1 },
-      }));
-      sol = solveDC(N, [...base.map((t) => t.e), ...tmpEls.map((t) => t.e), ...pinTagged.map((x) => x[1])], ground);
+      tmpEls = tmpParts.filter((p) => tmpPowered.get(p.id) && pn(p, 'vout') !== pn(p, 'gnd')).map((p) => tmpElement(p, net, inputs.live));
+      sol = solveOperatingPoint(N, [...base.map((t) => t.e), ...tmpEls.map((t) => t.e), ...pinTagged.map((x) => x[1])], ground);
       let changed = false;
       for (const p of tmpParts) {
         const on = sol.v[pn(p, 'vs')] - sol.v[pn(p, 'gnd')] >= 2.7;
@@ -172,6 +281,7 @@ export function evaluateCircuit(doc: CircuitDoc, inputs: CircuitInputs = {}): Ci
       const c = sol.current(t.e);
       curAvg.set(t, (curAvg.get(t) ?? 0) + w * c);
       if (Math.abs(c) > Math.abs(curMax.get(t) ?? 0)) curMax.set(t, c);
+      if (t.e.kind === 'R') powAvg.set(t, (powAvg.get(t) ?? 0) + w * elemPower(t.e, sol.v, c));
     }
     for (const [pe, e] of pinTagged) {
       const c = sol.current(e);
@@ -179,7 +289,15 @@ export function evaluateCircuit(doc: CircuitDoc, inputs: CircuitInputs = {}): Ci
       if (Math.abs(c) > Math.abs(pinCurMax.get(pe) ?? 0)) pinCurMax.set(pe, c);
     }
   }
+  return deriveResult(doc, inputs, b, acc);
+}
 
+/** From accumulated voltages and currents to what each part shows, plus the educational alerts. */
+export function deriveResult(doc: CircuitDoc, inputs: CircuitInputs, b: BuiltCircuit, acc: Accum, pinVoltage?: (partId: string, pinId: string) => number): CircuitResult {
+  const { net, base, pinEls, shorted } = b;
+  const { vAvg, curAvg, curMax, pinCurAvg, pinCurMax } = acc;
+  const alerts: Alert[] = [...b.alerts];
+  const pn = (p: CPart, pin: string) => net.pinNet(p.id, pin);
   const parts = new Map<string, PartState>();
   const st = (id: string) => { let s = parts.get(id); if (!s) { s = {}; parts.set(id, s); } return s; };
   const newlyDamaged: string[] = [];
@@ -188,6 +306,7 @@ export function evaluateCircuit(doc: CircuitDoc, inputs: CircuitInputs = {}): Ci
   const curOf = (id: string, role: string) => { const t = byPart.get(id)?.find((x) => x.role === role); return t ? curAvg.get(t) ?? 0 : 0; };
   const maxOf = (id: string, role: string) => { const t = byPart.get(id)?.find((x) => x.role === role); return t ? curMax.get(t) ?? 0 : 0; };
   const vd = (p: CPart, a: string, b: string) => vAvg[pn(p, a)] - vAvg[pn(p, b)];
+  const powOf = (id: string, role: string) => { const t = byPart.get(id)?.find((x) => x.role === role); return t ? acc.powAvg?.get(t) ?? 0 : 0; };
 
   for (const p of doc.parts) {
     const live = inputs.live;
@@ -214,7 +333,12 @@ export function evaluateCircuit(doc: CircuitDoc, inputs: CircuitInputs = {}): Ci
         break;
       }
       case 'diode': st(p.id).current = curOf(p.id, 'd'); break;
-      case 'resistor': st(p.id).current = curOf(p.id, 'r'); break;
+      case 'resistor': {
+        const s = st(p.id), w = powOf(p.id, 'r'), rated = resWatts(p.props.watts);
+        s.current = curOf(p.id, 'r'); s.power = w;
+        if (w > rated) { s.over = true; alerts.push({ kind: 'overPower', partId: p.id, value: w, limit: rated }); }
+        break;
+      }
       case 'battery9v': case 'battery_aa': case 'coin3v': {
         const i = curOf(p.id, 'src');
         st(p.id).current = i;
@@ -256,16 +380,45 @@ export function evaluateCircuit(doc: CircuitDoc, inputs: CircuitInputs = {}): Ci
         break;
       }
       case 'button': st(p.id).pressed = !!inputs.pressed?.has(p.id); break;
+      case 'capacitor': {
+        const s = st(p.id);
+        s.current = curOf(p.id, 'c');
+        s.volts = vd(p, 'p1', 'p2');
+        if (num(prop(p, live, 'farads'), 10e-6) >= 1e-6 && s.volts < -0.5) { s.over = true; alerts.push({ kind: 'capReverse', partId: p.id, value: s.volts }); }
+        const vr = capVolts(p.props.vmax);
+        if (Math.abs(s.volts) > vr) { s.over = true; alerts.push({ kind: 'overVoltage', partId: p.id, value: Math.abs(s.volts), limit: vr }); }
+        break;
+      }
+      case 'inductor': st(p.id).current = curOf(p.id, 'l'); break;
+      case 'npn': case 'pnp': case 'nmos': {
+        const role = p.type === 'nmos' ? 'm' : 'q';
+        const s = st(p.id);
+        s.current = curOf(p.id, role);
+        const pkg = pkgOf(p.type, p.props.pkg), lim = p.type === 'nmos' ? MOS_PKG[pkg] : BJT_PKG[pkg];
+        const imax = Math.abs(maxOf(p.id, role)), w = powOf(p.id, role);
+        s.power = w;
+        if (imax > lim.imax) { s.over = true; alerts.push({ kind: 'overCurrent', partId: p.id, value: imax, limit: lim.imax }); }
+        else if (w > lim.pmax) { s.over = true; alerts.push({ kind: 'overPower', partId: p.id, value: w, limit: lim.pmax }); }
+        break;
+      }
+      case 'funcgen': {
+        const s = st(p.id);
+        s.freq = num(prop(p, live, 'freq'), 1000);
+        s.gen = { wave: String(prop(p, live, 'wave') ?? 'sine') as Wave, freq: s.freq, amp: num(prop(p, live, 'amp'), 2), offset: num(prop(p, live, 'offset'), 0) };
+        s.current = curOf(p.id, 'src');
+        break;
+      }
+      case 'scope': { const v = acc.scopes?.get(p.id); if (v) st(p.id).scope = v; else st(p.id); break; }
       default: break;
     }
   }
   for (const [pe, c] of pinCurMax) if (Math.abs(c) > PIN_I_WARN) alerts.push({ kind: 'pinOver', partId: pe.part, pins: [pe.pinId], value: Math.abs(pinCurAvg.get(pe) ?? c) });
 
-  // Unconnected pins (components only) and wire ends that touch nothing.
+  // Unconnected pins (components only; an oscilloscope channel may stay free) and wire ends that touch nothing.
   const pinPoints = new Set<string>();
   for (const p of doc.parts) for (const { at } of partPins(p)) pinPoints.add(ptKey(at));
   for (const p of doc.parts) {
-    if (isBreadboard(p) || p.type === 'ev1') continue;
+    if (isBreadboard(p) || p.type === 'ev1' || p.type === 'scope') continue;
     const loose = partPins(p).filter(({ pin }) => net.componentPins[pn(p, pin.id)] < 2).map(({ pin }) => pin.id);
     if (loose.length) alerts.push({ kind: 'unconnected', partId: p.id, pins: loose });
   }
@@ -273,7 +426,7 @@ export function evaluateCircuit(doc: CircuitDoc, inputs: CircuitInputs = {}): Ci
 
   return {
     netlist: net, v: vAvg, parts, alerts, newlyDamaged,
-    pinVoltage: (partId, pinId) => { const n = net.pinNet(partId, pinId); return n >= 0 ? vAvg[n] : 0; },
+    pinVoltage: pinVoltage ?? ((partId, pinId) => { const n = net.pinNet(partId, pinId); return n >= 0 ? vAvg[n] : 0; }),
   };
 }
 
@@ -292,6 +445,7 @@ function measureOhms(doc: CircuitDoc, net: Netlist, meter: CPart, inputs: Circui
     } else if (p.type === 'ldr') els.push({ kind: 'R', a: pn(p, 'p1'), b: pn(p, 'p2'), ohms: ldrOhms(num(inputs.live?.get(p.id)?.light ?? p.props.light, 50)) });
     else if (p.type === 'motor') els.push({ kind: 'R', a: pn(p, 'p1'), b: pn(p, 'p2'), ohms: 25 });
     else if (p.type === 'piezo') els.push({ kind: 'R', a: pn(p, 'pos'), b: pn(p, 'neg'), ohms: 10e3 });
+    else if (p.type === 'inductor') els.push({ kind: 'R', a: pn(p, 'p1'), b: pn(p, 'p2'), ohms: 1e-3 });
     else if (p.type === 'multimeter' && p.props.mode === 'A') els.push({ kind: 'R', a: pn(p, 'pos'), b: pn(p, 'com'), ohms: R_AMMETER });
   }
   els.push({ kind: 'I', p: a, n: b, amps: 1e-3 });

@@ -2,6 +2,25 @@
 
 Format based on Keep a Changelog. SemVer. Changes before 1.0.1 are in the git history.
 
+## [1.1.0] - 2026-12-07
+### Added
+- Time-domain (transient) simulation for circuits that contain a capacitor, inductor, transistor, signal generator or oscilloscope: own modified-nodal-analysis solver with BDF2 integration and Newton–Raphson (ADR 0010). Circuits without these parts keep the 1.0 DC path and the same results.
+- New parts with Spanish/English names, 2D drawing, 3D model, inspector and save/open: capacitor (ceramic below 1 µF, electrolytic with polarity from 1 µF), inductor, NPN and PNP transistors, N-channel MOSFET (new "Semiconductors" group), signal generator (sine, square, triangle; frequency, amplitude and offset editable while simulating) and a two-channel oscilloscope (automatic vertical scale per channel, manual time base 10 µs/div–1 s/div, rising-edge trigger on CH1).
+- Part variants: resistors have a power rating (⅛–2 W) that sets their size and lead span; capacitors a voltage rating (6.3–400 V), with electrolytic cans sized by capacitance × voltage; NPN, PNP and N-MOSFET a package (TO-92 small signal or TO-220 power, with their own current and power limits) and a pin order (EBC/CBE/BCE, GDS/SGD), because real parts differ between manufacturers. Alerts when a resistor or transistor exceeds its power rating or a capacitor its voltage rating. Projects saved before keep ¼ W, 25 V and the previous pin order.
+- Value fields accept SI prefixes (`10u`, `4,7 µF`, `100n`, `1 kHz`).
+- Four examples: RC charge, transistor as a switch, RC filter with an AC signal, RLC ringing.
+- EV-1 pins drive time-domain circuits with real waveforms (PWM, `tone`, servo pulses).
+- Alerts for a reverse-biased electrolytic capacitor and for transistor overcurrent.
+- Reference tests with explicit tolerances: RC and RL (±0.5 %), RLC period (±1 %) and decay (±3 %), RC filter gain (±2 %) and phase (±2°), NPN/PNP/MOSFET switching, β in the active region (±5 %).
+
+### Changed
+- The simulation disclaimer now says "DC, time domain and digital".
+- The status bar says "1 alert" / "1 aviso" in the singular.
+
+### Known simplifications
+- Variant sizes and limits are generic typical values, not a specific part; heating is not simulated (over-rating warns, it does not damage the part).
+- Fixed step (≤ 20 µs, smaller for fast sources and LC circuits), no adaptive error control. Generic transistor and MOSFET parameters, ideal capacitors and inductors, LEDs and diodes with the 1.0 piecewise-linear model. Not a SPICE engine. Details in `specs/004-transient-analysis/spec.md`.
+
 ## [1.0.2] - 2026-12-07
 ### Changed
 - `README.md` is now in English and `README.es.md` holds the Spanish version; both link to each other and keep the non-affiliation and trademark notices. They now describe the 3D view of the circuit and the EV-1 "Generate case" dialog, which were already in the app.

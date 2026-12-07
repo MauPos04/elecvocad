@@ -40,7 +40,7 @@ Documento de cumplimiento del proyecto. Todo lo que aquí se afirma se puede com
 - Nombre del producto en una sola constante (`src/config.ts`), más `package.json`, `index.html`, `README.md` y `README.es.md`.
 
 ## 4. Datos personales y secretos
-- Autor y committer de todos los commits: `Factory Dev <dev@example.invalid>` (configurado en `.git/config` local del repo).
+- Autor y committer de los commits: la identidad genérica `Factory Dev <dev@example.invalid>` (historial hasta 1.0) o la identidad *noreply* de GitHub del responsable del proyecto (desde 1.0.2). Ninguna expone un correo personal; `check:compliance` acepta solo esas formas.
 - Sin archivos `.env` (ignorados en `.gitignore`), sin claves ni tokens. La app no hace peticiones de red con datos del usuario: todo se guarda en `localStorage`/IndexedDB del navegador.
 - Publicación: solo se publica la rama `main` (nunca `git push --all`), después de que `npm run check`, las pruebas e2e y el build estén en verde. La demo de GitHub Pages se construye desde `main` con `.github/workflows/pages.yml` (sitio estático, sin backend).
 - Escaneo de secretos antes de publicar: `gitleaks` sobre todo el historial y el árbol de trabajo, además de `npm run check:compliance`. Para reportar una vulnerabilidad, ver `SECURITY.md`.
@@ -60,3 +60,30 @@ npm install
 npm run check            # tipos, pruebas unitarias, licencias, cumplimiento, marca y tema
 git log --format='%an <%ae> | %cn <%ce>' | sort -u
 ```
+
+## 7. Registro de recursos por versión (filtro de licencias y derechos)
+
+Cada fase añade aquí toda dependencia, algoritmo, dato o recurso nuevo con su origen y licencia. Reglas del filtro: código desde cero o dependencias permitidas (§2); nada copiado, traducido ni adaptado de código GPL/LGPL/AGPL o de foros y tutoriales sin licencia; modelos eléctricos a partir de ecuaciones publicadas con parámetros genéricos propios (sin archivos SPICE de fabricantes); huellas, símbolos y modelos 3D dibujados a partir de medidas; de las hojas de datos se usan datos, no se copian textos, tablas ni figuras; fuentes, iconos, sonidos e imágenes propios o con licencia permitida; nombres genéricos (referencias estándar como 555 o 74HC595 permitidas); sin logos ni marcas de certificación de terceros; sin imitar pantallas, iconos, colores, ejemplos ni lecciones de otros productos; sin ingeniería inversa de productos cerrados ni formatos privados; sin ROM, bootloader ni firmware de terceros sin licencia que lo permita.
+
+### 1.1.0 — simulación en el tiempo (ADR 0010)
+
+Sin dependencias nuevas (runtime ni dev). `npm run licenses`, `check:compliance` y `check:brand` en verde sin cambios en los scripts.
+
+| Elemento | Tipo | Origen | Licencia / base | Referencia |
+|---|---|---|---|---|
+| Análisis nodal modificado (MNA) con fuentes en forma de Norton | Algoritmo | Implementación propia (`src/circuits/sim/analog.ts`), extensión del solver DC de la 1.0 | Método de libro de texto, de dominio público | Ho, Ruehli, Brennan, «The modified nodal approach to network analysis», IEEE TCAS 22(6), 1975 |
+| Integración BDF2 (Gear de orden 2) y Euler implícito; modelos compañeros de C y L | Algoritmo | Propia | Método numérico publicado | C. W. Gear, *Numerical Initial Value Problems in ODEs*, 1971 |
+| Factorización LU con pivoteo parcial | Algoritmo | Propia | Método estándar | Golub & Van Loan, *Matrix Computations* |
+| Newton–Raphson con limitación de tensión de unión (`pnjlim`) | Algoritmo | Propia, escrita a partir de la descripción publicada (no se copió código de SPICE) | Método publicado | L. W. Nagel, tesis UCB/ERL M520, 1975 |
+| Transistor bipolar: modelo de transporte de Ebers–Moll | Modelo eléctrico | Ecuaciones de libro; parámetros genéricos propios (Is = 1e-14 A, βR = 1, β editable) | Ecuaciones publicadas | Ebers & Moll, Proc. IRE 42, 1954; Sedra & Smith |
+| MOSFET canal N: ley cuadrática con modulación de canal | Modelo eléctrico | Ecuaciones de libro; parámetros genéricos (Vth 2 V, k 0,5 A/V², λ 0,01 V⁻¹) | Ecuaciones publicadas | Shichman & Hodges, IEEE JSSC 3, 1968 |
+| Forma de onda seno / cuadrada / triangular | Algoritmo | Propia | Matemática elemental | — |
+| Escala 1-2-5 y disparo por flanco del osciloscopio | Algoritmo / diseño de interfaz | Propios; pantalla, retícula y lecturas de diseño propio, colores de tokens del tema | Propio (Apache-2.0) | — |
+| Dibujos 2D (capacitor cerámico y electrolítico, bobina, TO-92, TO-220, generador, osciloscopio) | Gráficos | SVG propio, a mano, en `src/circuits/ui/draw.ts` | Propio (Apache-2.0) | — |
+| Modelos 3D de las piezas nuevas | Gráficos 3D | Procedurales con three.js (`src/circuit3d/models/analog.ts`), medidas genéricas de encapsulados comunes (TO-92, TO-220, radial 6,3 mm) | Propio (Apache-2.0) | — |
+| Variantes de piezas: potencias nominales y tamaños de resistencias, tamaños de lata de electrolíticos según C·V, límites de corriente y potencia por encapsulado TO-92 / TO-220, órdenes de patas EBC/CBE/BCE y GDS/SGD | Datos | Valores típicos genéricos redondeados por el proyecto (`src/circuits/variants.ts`); no se copió ninguna tabla de un fabricante. TO-92 y TO-220 son nombres de encapsulado estándar (JEDEC), no marcas | Datos técnicos de uso común | — |
+| Cuatro ejemplos (carga RC, transistor como interruptor, filtro RC, RLC) y sus sketches | Contenido | Escritos para el proyecto | Propio (Apache-2.0) | — |
+| Textos de interfaz ES/EN de las piezas nuevas | Texto | Propios | Propio (Apache-2.0) | — |
+| Nombres genéricos de piezas (NPN, PNP, MOSFET canal N, generador de señales, osciloscopio) | Nombres | Términos técnicos genéricos, sin referencias comerciales | — | — |
+
+Revisión de la fase 1.1.0: sin hallazgos. No se usaron hojas de datos de un fabricante concreto.

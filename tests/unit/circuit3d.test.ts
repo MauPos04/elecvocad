@@ -142,6 +142,7 @@ describe('circuit3d models', () => {
     for (const p of doc.parts) for (const h of meshColors(modelFor(p.type)(p, c).group)) expect(ok.has(h), `${p.type}: ${h}`).toBe(true);
     for (const w of doc.wires) for (const h of meshColors(wireModel(doc, w, mountMap(doc), c.mats))) expect(h).toBe(new Color(wireColor(w.color)).getHexString());
     for (const h of meshColors(genericModel(part('servo', 0, 0), c).group)) expect(ok.has(h)).toBe(true);
+    for (const id of ['rc', 'transistor', 'filter', 'rlc']) for (const p of EXAMPLES.find((e) => e.id === id)!.build().parts) for (const h of meshColors(modelFor(p.type)(p, c).group)) expect(ok.has(h), `${id}/${p.type}: ${h}`).toBe(true);
   });
 
   it('materials are shared by colour and finish', () => {
@@ -335,5 +336,20 @@ describe('circuit3d B3: button, potentiometer, servo, batteries, diode, RGB LED 
     expect(mat.emissiveIntensity).toBe(0);
     m.update!(undefined, false);
     expect(mat.color.getHexString()).toBe(new Color(C.ledOff).getHexString());
+  });
+  it('F2-US-26 3D: time-domain parts have their own models — electrolytic vs ceramic capacitor, inductor core, TO-92, TO-220 tab, instrument screens', () => {
+    const big = modelFor('capacitor')(part('capacitor', 0, 0, 0, { farads: 100e-6 }), ctx()).group;
+    expect(big.getObjectByName('cap-electrolytic')).toBeTruthy();
+    expect(big.getObjectByName('cap-stripe')!.position.x).toBeGreaterThan(big.getObjectByName('cap-electrolytic')!.position.x); // stripe on the − pin side
+    const small = modelFor('capacitor')(part('capacitor', 0, 0, 0, { farads: 100e-9 }), ctx()).group;
+    expect(small.getObjectByName('cap-ceramic')).toBeTruthy();
+    expect(small.getObjectByName('cap-electrolytic')).toBeFalsy();
+    expect(modelFor('inductor')(part('inductor', 0, 0), ctx()).group.getObjectByName('inductor-core')).toBeTruthy();
+    for (const t of ['npn', 'pnp'] as const) expect(modelFor(t)(part(t, 0, 0), ctx()).group.getObjectByName('to92-body')).toBeTruthy();
+    const mos = modelFor('nmos')(part('nmos', 0, 0), ctx()).group;
+    expect(mos.getObjectByName('to220-tab')!.position.y).toBeGreaterThan(mos.getObjectByName('to220-body')!.position.y);
+    const sc = modelFor('scope')(part('scope', 0, 0), ctx()).group;
+    expect((sc.getObjectByName('scope-screen') as Mesh).material).toBeTruthy();
+    expect(modelFor('funcgen')(part('funcgen', 0, 0), ctx()).group.getObjectByName('funcgen-screen')).toBeTruthy();
   });
 });

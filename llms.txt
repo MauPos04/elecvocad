@@ -20,6 +20,7 @@ Arduino is a trademark of Arduino SA. Elecvocad is not affiliated with, associat
 - [specs/001-3d-editor/spec.md](specs/001-3d-editor/spec.md): 3D editor behavior
 - [specs/002-circuits/spec.md](specs/002-circuits/spec.md): circuits and EV-1
 - [specs/003-design-system/spec.md](specs/003-design-system/spec.md): Taller de cobre visual system
+- [specs/004-transient-analysis/spec.md](specs/004-transient-analysis/spec.md): time-domain simulation, analog parts, oscilloscope, part variants (1.1.0)
 
 ## Architecture and acceptance
 

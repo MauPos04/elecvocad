@@ -28,7 +28,7 @@ Stable IDs. Do not renumber after other documents cite them. Status is one of: `
 
 | ID | Item | Status | Notes |
 |---|---|---|---|
-| P-201 | Oscilloscope: waveform over time, Y autoscale and manual time base | planned | F2-US-13.1, F2-US-13.2 |
+| P-201 | Oscilloscope: waveform over time, Y autoscale and manual time base | done (1.1.0) | F2-US-13.1, F2-US-13.2; delivered with P-401 |
 | P-202 | Serial plotter (graph numeric values from the serial monitor) | planned | F2-US-16.6 |
 | P-203 | Schematic view generated from the netlist | planned | F2-US-20.3 |
 | P-204 | LCD 16×2 / LiquidCrystal | planned | Not supported by the 1.0 interpreter; needs interpreter support or the later WASM toolchain |
@@ -39,6 +39,28 @@ Stable IDs. Do not renumber after other documents cite them. Status is one of: `
 | P-209 | Large STL import within the 10 s target (500k triangles) | planned | F1-US-21.8; today about half a minute at 500k triangles |
 | P-210 | Formal performance measurements on a reference machine | planned | F1-US-13.6, 19.8, 25.1, 25.2 |
 
+## Phased plan 1.1.0 – 1.11.0 (chained, one phase at a time)
+
+Each phase goes work branch → `development` with `npm run check`, build and the full Playwright suite green, screenshots in light and night, Spanish and English, old projects still opening, a performance check and the licence filter in `docs/COMPLIANCE.md`. Nothing goes to `main` without the founder's review. If one function is blocked (doubtful licence, no compatible emulator, not viable in a browser) it is left out with the reason written here, and the rest of the phase continues.
+
+| ID | Version | Item | Status | Notes |
+|---|---|---|---|---|
+| P-401 | 1.1.0 | Time-domain simulation (transient), capacitor, inductor, NPN/PNP, N-MOSFET, signal generator, 2-channel oscilloscope (P-201); part variants (power rating, voltage rating, package, pin order) | done | ADR 0010, `specs/004-transient-analysis`. Branch `feature/v1.1.0-transient`. |
+| P-402 | 1.2.0 | Schematic view from the netlist (P-203); logic gates, 555, op-amp, 74HC595-type shift register, 7-segment display, relay | planned | |
+| P-403 | 1.3.0 | LCD 16×2 (P-204), several boards at once (P-205), serial plotter (P-202), ultrasonic sensor; evaluate another AVR on avr8js (e.g. ATtiny85) | planned | Document if not viable. |
+| P-404 | 1.4.0 | Bring back the 3D shapes the circuits refocus hid (sphere, cone, pyramid, wedge, roof, half sphere, torus, tube, paraboloid, polygon, star, heart, gear) | planned | App still opens in Circuit mode. |
+| P-405 | 1.5.0 | Basic PCB editor: footprints, placement, two-layer tracks, outline, simple DRC, Gerber and Excellon export | planned | Spec and ADR first; validate exports with an independent, licence-compatible reader used only as a test tool; no claim of manufacturability unless verified. |
+| P-406 | 1.6.0 | Missing components. Sensors: photodiode, ambient light, flex, force, IR receiver with remote, PIR motion, soil moisture, tilt, gas. Passives and controls: polarised capacitor, zener, DIP switches, 4×4 keypad, pin header. Semiconductors: P-channel MOSFET, Darlington, comparators, optocoupler, H-bridge, 5 V and 3.3 V regulators, DPDT relay, dual timer. 74HC logic: NAND, NOR, AND, OR, XOR, inverters, Schmitt, D and JK flip-flops, latch, binary counter, Johnson counter, adder, 7-segment decoder, I2C expander. Outputs and power: addressable LEDs, light bulb, vibration motor, gear motor, motor with encoder, I2C LCD, 7-segment clock, adjustable supply, solar cell, lemon/potato battery | planned | May be split into minor versions. Generic names in the UI; standard part numbers (555, 74HC595) only as identifiers. |
+| P-407 | 1.7.0 | Debugging and instruments: breakpoints (also conditional), step, pause, variable values; logic analyser, pattern generator, counter/timer, I2C and SPI analysers, simple voltmeter and ammeter; interrupts, I2C and SPI in the interpreter | planned | |
+| P-408 | 1.8.0 | Analysis and schematic: DC sweep, frequency response (Bode), parameter sweep, exportable plots (noise and distortion only if viable); SPICE netlist import/export, reusable subcircuits, hierarchical sheets, configurable bill of materials | planned | No manufacturer SPICE files or third-party libraries are bundled. |
+| P-409 | 1.9.0 | 3D editor: freehand drawing, extrude and revolve from lines and curves, measure, place on faces, quick group editing, more shapes (gears included), local version history, SVG for laser cutting; own-design block and brick views, 3MF export, code blocks that create 3D shapes (P-303) | planned | Block and brick views must have their own design, not the look of any toy or game brand. |
+| P-410 | 1.10.0 | Advanced PCB: basic autorouter, copper pours, vias, rule areas, teardrops, 3D board view, enclosure from the outline, pick-and-place and IPC-D-356 netlist; evaluate STEP and document if not viable | planned | Written from scratch; no code from GPL routers or editors. |
+| P-411 | 1.11.0 | Physics lab in the browser (gravity, materials, collisions, joints, motors, timeline, traces) with a permissively licensed engine; evaluate a micro:bit-type board and a Wi-Fi board | planned | Changes P-305 only for physics (ADR required). Boards only if an emulator with a compatible licence exists. |
+
+**Part variants (rule for every phase).** Real parts come in several ratings, sizes and packages, and the pin order of the same part number changes between manufacturers. New parts get their variants where they matter (ratings that change limits, packages that change size, pins or footprint), with generic typical values in `src/circuits/variants.ts`, never copied from one manufacturer's tables. P-405/P-410 footprints follow the chosen package; P-406 adds LED sizes (3, 5, 10 mm), more packages (TO-126, DIP widths) and SMD only where the PCB editor needs them.
+
+Out of scope for all phases: accounts, cloud, classrooms, galleries and live collaboration (they need a server).
+
 ## Later
 
 | ID | Item | Status | Notes |
@@ -48,7 +70,7 @@ Stable IDs. Do not renumber after other documents cite them. Status is one of: `
 | P-303 | 3D-shape codeblocks | planned | Later product phase; distinct from the circuits Blockly editor that ships in 1.0 |
 | P-304 | Cruise-to-face (F1-US-28) | deferred | Could; not scheduled |
 | P-305 | Accounts, cloud, classrooms, galleries, physics simulation | dropped | Out of scope until a later explicit decision |
-| P-306 | Ultrasonic sensor, simulation worker (if F2-US-23.2 stops holding on the main thread), AC/transients, breakpoint debugger, 3D assemblies, lessons | planned | Ideas carried over from the circuits plan; not scheduled |
+| P-306 | Simulation worker (if F2-US-23.2 stops holding on the main thread), 3D assemblies, lessons | planned | Ideas carried over from the circuits plan; not scheduled. Transients → P-401, ultrasonic sensor → P-403, debugger → P-407. |
 
 ## Next (for agents)
 

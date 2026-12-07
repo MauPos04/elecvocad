@@ -1,5 +1,7 @@
 /** Circuits workspace: palette, SVG canvas, inspector, code drawer, serial monitor and simulation loop. */
-import { CATALOG, LED_COLORS, PALETTE_GROUPS, parseOhms, partBox, partPins, formatSi, formatValue } from '../catalog';
+import { CATALOG, LED_COLORS, PALETTE_GROUPS, parseOhms, parseQty, partBox, partPins, formatSi, formatValue } from '../catalog';
+import { TDIV_STEPS } from '../sim/transient';
+import { BJT_PINOUTS, CAP_VOLTS, capVolts, MOS_PINOUTS, pinoutOf, pkgOf, PKGS, RES_WATTS, resWatts, wattsLabel } from '../variants';
 import { C, WIRE_COLORS } from '../colors';
 import { EXAMPLES, sketches } from '../examples';
 import { ct, errText, ledName, partName, pinLabel, type CKey } from '../i18n';
@@ -911,6 +913,10 @@ export class CircuitWorkspace {
       case 'pinOver': return ct('a_pinOver', pinNames, formatSi(a.value ?? 0, 'A', lang));
       case 'floating': return ct('a_floating', pinNames);
       case 'ohmPowered': return ct('a_ohmPowered');
+      case 'capReverse': return `${name(a.partId)}: ${ct('a_capReverse', formatSi(a.value ?? 0, 'V', lang))}`;
+      case 'overCurrent': return `${name(a.partId)}: ${ct('a_overCurrent', formatSi(a.value ?? 0, 'A', lang), formatSi(a.limit ?? 0, 'A', lang))}`;
+      case 'overPower': return `${name(a.partId)}: ${ct('a_overPower', formatSi(a.value ?? 0, 'W', lang), wattsLabel(a.limit ?? 0))}`;
+      case 'overVoltage': return `${name(a.partId)}: ${ct('a_overVoltage', formatSi(a.value ?? 0, 'V', lang), formatValue(a.limit ?? 0, 'V', lang))}`;
       default: return a.kind;
     }
   }
@@ -990,6 +996,28 @@ export class CircuitWorkspace {
     const running = this.running;
     const field = (label: string, ...kids: Node[]) => h('div', { class: 'cx-field' }, h('label', {}, label), ...kids);
     const live = (key: string, v: number | string) => { if (this.engine) this.engine.setLive(p.id, key, v); else this.setProp(p.id, key, v, ct('value'), true); };
+    /** Select for a variant (rating, package, pin order). Not live: it can move pins and change the part's size. */
+    const choice = <T extends number | string>(key: string, labelText: string, opts: [string, string][], cur: string, conv: (x: string) => T): Node => {
+      const sel = h('select', { 'data-testid': `${key}-select`, disabled: running, 'aria-label': labelText }, ...opts.map(([v, t]) => h('option', { value: v, selected: v === cur }, t))) as HTMLSelectElement;
+      sel.addEventListener('change', () => this.setProp(p.id, key, conv(sel.value), labelText));
+      return field(labelText, sel);
+    };
+    /** Text field for a quantity with SI prefixes ("100 nF", "4,7k"); `liveOk` = editable while the simulation runs. */
+    const qty = (key: string, labelText: string, unit: string, min: number, max: number, defPrefix: string, liveOk: boolean): Node[] => {
+      const v = Number(this.engine?.live.get(p.id)?.[key] ?? p.props[key] ?? CATALOG[p.type].defaults[key]);
+      const lang = getLang();
+      const shown = unit ? formatValue(v, unit, lang) : String(v).replace('.', lang === 'es' ? ',' : '.');
+      const inp = h('input', { 'data-testid': `${key}-value`, value: shown, disabled: running && !liveOk, 'aria-label': labelText }) as HTMLInputElement;
+      const err = h('div', { class: 'cx-error', 'data-testid': `${key}-error` });
+      const apply = () => {
+        const x = parseQty(inp.value, unit || '#', min, max, defPrefix);
+        if (x === null) { err.textContent = ct('invalidValue', unit ? `${formatValue(min, unit, lang)} – ${formatValue(max, unit, lang)}` : `${min} – ${max}`); return; }
+        err.textContent = '';
+        if (liveOk) live(key, x); else this.setProp(p.id, key, x, labelText);
+      };
+      inp.addEventListener('change', apply); inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') apply(); });
+      return [field(labelText, inp), err];
+    };
     switch (p.type) {
       case 'resistor': {
         const ohms = Number(p.props.ohms ?? 1000);
@@ -1000,6 +1028,7 @@ export class CircuitWorkspace {
         const apply = () => { const v = parseOhms(inp.value, sel.value as 'Ω'); if (v === null) { err.textContent = ct('invalidOhms'); return; } err.textContent = ''; this.setProp(p.id, 'ohms', v, ct('value')); };
         inp.addEventListener('change', apply); inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') apply(); }); sel.addEventListener('change', apply);
         box.append(field(ct('value'), h('div', { class: 'cx-row' }, inp, sel)), err);
+        box.append(choice('watts', ct('watts'), RES_WATTS.map((w) => [String(w), wattsLabel(w)]), String(resWatts(p.props.watts)), Number), h('p', { class: 'cx-muted cx-small' }, ct('variantHelp')));
         break;
       }
       case 'led': {
@@ -1041,8 +1070,33 @@ export class CircuitWorkspace {
         break;
       }
       case 'ev1': box.append(h('button', { class: 'cx-btn', 'data-testid': 'open-code', onclick: () => this.toggleCode(true) }, `</> ${ct('code')}`)); break;
+      case 'capacitor': box.append(...qty('farads', ct('capacitance'), 'F', 1e-12, 0.1, 'µ', false), choice('vmax', ct('vmax'), CAP_VOLTS.map((v) => [String(v), formatValue(v, 'V', getLang())]), String(capVolts(p.props.vmax)), Number)); break;
+      case 'inductor': box.append(...qty('henries', ct('inductance'), 'H', 1e-9, 10, 'm', false)); break;
+      case 'npn': case 'pnp': case 'nmos': {
+        if (p.type === 'nmos') box.append(...qty('vth', ct('vth'), 'V', 0.3, 10, '', false));
+        else box.append(...qty('beta', ct('beta'), '', 10, 1000, '', false));
+        box.append(choice('pkg', ct('pkg'), PKGS.map((k) => [k, ct(`pkg_${k}` as CKey)]), pkgOf(p.type, p.props.pkg), String),
+          choice('pinout', ct('pinout'), (p.type === 'nmos' ? MOS_PINOUTS : BJT_PINOUTS).map((o) => [o, o.split('').join('-')]), pinoutOf(p.type, p.props.pinout), String),
+          h('p', { class: 'cx-muted cx-small' }, ct('variantHelp')), h('p', { class: 'cx-muted cx-small' }, ct('semisHelp')));
+        break;
+      }
+      case 'funcgen': {
+        const cur = String(this.engine?.live.get(p.id)?.wave ?? p.props.wave ?? 'sine');
+        const sel = h('select', { 'data-testid': 'gen-wave' }, ...(['sine', 'square', 'triangle'] as const).map((w) => h('option', { value: w, selected: w === cur }, ct(`wave_${w}` as CKey)))) as HTMLSelectElement;
+        sel.addEventListener('change', () => live('wave', sel.value));
+        box.append(field(ct('wave'), sel), ...qty('freq', ct('freq'), 'Hz', 0.01, 1e6, '', true), ...qty('amp', ct('amp'), 'V', 0, 20, '', true), ...qty('offset', ct('offset'), 'V', -20, 20, '', true));
+        break;
+      }
+      case 'scope': {
+        const cur = Number(this.engine?.live.get(p.id)?.tdiv ?? p.props.tdiv ?? 1e-3);
+        const sel = h('select', { 'data-testid': 'scope-tdiv' }, ...TDIV_STEPS.map((t) => h('option', { value: t, selected: Math.abs(t - cur) < t * 1e-6 }, `${formatValue(t, 's', getLang())}/div`))) as HTMLSelectElement;
+        sel.addEventListener('change', () => live('tdiv', Number(sel.value)));
+        box.append(field(ct('tdiv'), sel), h('p', { class: 'cx-muted cx-small' }, ct('scopeHelp')));
+        break;
+      }
       default: break;
     }
+    if (this.engine?.analog && (p.type === 'scope' || p.type === 'funcgen')) box.append(h('p', { class: 'cx-muted cx-small', 'data-testid': 'sim-step' }, `${ct('simStep')}: ${formatValue(this.engine.analog.h, 's', getLang())}`));
     box.append(h('div', { class: 'cx-row cx-actions' },
       h('button', { class: 'cx-btn', disabled: running, onclick: () => this.rotateSel(), 'aria-label': ct('rotate') }, '⟳'),
       h('button', { class: 'cx-btn', disabled: running, onclick: () => this.duplicateSel(), 'aria-label': ct('duplicate') }, '⧉'),
@@ -1076,7 +1130,7 @@ export class CircuitWorkspace {
   private renderStatusSim(v: FrameView) {
     const st = this.els.status;
     const ac = st.querySelector('[data-testid=cx-alert-count]');
-    if (ac) ac.textContent = v.alerts.length ? `⚠ ${v.alerts.length} ${ct('alertsN')}` : '';
+    if (ac) ac.textContent = v.alerts.length ? `⚠ ${v.alerts.length} ${ct(v.alerts.length === 1 ? 'alert1' : 'alertsN')}` : '';
     const sim = st.querySelector('[data-testid=cx-sim-state]');
     if (sim) sim.textContent = `${ct('simulating')} ${v.realtime.toFixed(1).replace('.', getLang() === 'es' ? ',' : '.')}×`;
   }
