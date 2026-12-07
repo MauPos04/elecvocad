@@ -6,7 +6,7 @@ import type { CPart } from '../../circuits/model';
 import { textGeometry } from '../../core/font';
 import { C, col } from '../colors3d';
 import { currentTheme } from '../../theme';
-import { EV1_FOOT, EV1_HEADER_H, EV1_HOLES_MM, EV1_PCB, EV1_PCB_TOP, ev1HoleLocal, PITCH } from '../layout';
+import { EV1_FOOT, EV1_HEADER_H, EV1_HOLE_D, EV1_HOLES_MM, EV1_PCB, EV1_PCB_TOP, ev1HoleLocal, PITCH } from '../layout';
 import type { BuildCtx, PartModel } from './types';
 import { box, cyl } from './util';
 
@@ -36,7 +36,7 @@ export function ev1Model(_part: CPart, { mats }: BuildCtx): PartModel {
   for (const hm of EV1_HOLES_MM) {
     const [x, z] = ev1HoleLocal(hm);
     group.add(cyl(x, 0, z, 2.2, EV1_FOOT, mats.get(C.plastic, 'matte')));
-    group.add(cyl(x, EV1_PCB_TOP, z, 1.6, 0.03, mats.get(hole, 'matte'), 20));
+    group.add(cyl(x, EV1_PCB_TOP, z, EV1_HOLE_D / 2, 0.03, mats.get(hole, 'matte'), 20));
     group.add(cyl(x, EV1_PCB_TOP, z, 2.3, 0.02, mats.get(C.pinPad, 'metal'), 20));
   }
   // Female headers + socket holes.

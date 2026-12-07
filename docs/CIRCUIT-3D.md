@@ -18,6 +18,6 @@ editor of record. Selection, simulation and code are kept when switching.
   push button (the cap sinks when pressed, in the simulation or with the pointer in 3D), potentiometer (270° knob), servo (horn follows the angle),
   9 V battery, AA holder, diode and RGB LED. The remaining parts use a footprint proxy.
 - **Generar caja** («Cajas / accesorios» in the parts panel): EV-1 enclosure built with manifold-3d (`src/circuit3d/enclosure/`).
-  Defaults: wall and floor 2.0 mm, clearance 0.5 mm per side, Ø3.2 × 6.0 mm posts at the board's mounting holes, openings for USB-C and the DC jack
-  (+0.4 mm FDM tolerance), optional flat lid (unchecked by default). Prints without supports: floor on the bed, opening up, USB-C opening with a 45° roof,
+  Defaults: wall and floor 2.0 mm, clearance 0.5 mm per side, Ø5.6 × 6.0 mm posts under the board's Ø3.2 mounting holes with a Ø2.5 pilot hole for self-tapping M3 screws, openings for USB-C and the DC jack
+  (+0.4 mm FDM tolerance), optional flat lid (unchecked by default; printed lip up and turned over along its long edge to close, so its windows are mirrored in the STL). Prints without supports: floor on the bed, opening up, USB-C opening with a 45° roof,
   DC jack opening up to the rim. Export: binary STL in mm, Z up, `elecvocad-<slug>-ev1-caja.stl` and, with a lid, `elecvocad-<slug>-ev1-tapa.stl`.

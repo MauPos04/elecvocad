@@ -1,8 +1,10 @@
 import { Box3, BufferGeometry, Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { exportSTLBinary, parseSTL } from '../../src/core/stl';
-import { DEFAULT_ENCLOSURE, JACK, USB, boxFileName, enclosureDims, generateEnclosure, lidFileName, slugify, toStlFrame } from '../../src/circuit3d/enclosure/ev1-box';
-import { EV1_HOLES_MM, EV1_PCB } from '../../src/circuit3d/layout';
+import { CATALOG } from '../../src/circuits/catalog';
+import { ev1HeaderGroups } from '../../src/circuit3d/models/ev1';
+import { DEFAULT_ENCLOSURE, JACK, LID_T, RESET, USB, boxFileName, enclosureDims, generateEnclosure, lidFileName, slugify, toStlFrame } from '../../src/circuit3d/enclosure/ev1-box';
+import { EV1_HOLE_D, EV1_HOLES_MM, EV1_PCB, PITCH } from '../../src/circuit3d/layout';
 
 /** Weld positions, then check: every edge is shared by exactly two triangles, once in each direction (closed, consistently oriented 2-manifold) and the volume is positive. */
 function topology(pos: ArrayLike<number>) {
@@ -29,15 +31,28 @@ function topology(pos: ArrayLike<number>) {
 const posOf = (g: BufferGeometry) => (g.getAttribute('position') as unknown as { array: Float32Array }).array;
 const bbox = (g: BufferGeometry) => new Box3().setFromBufferAttribute(g.getAttribute('position') as never);
 
+/** Point-in-solid test: parity of the crossings of a ray along +X. */
+function solidAt(pos: ArrayLike<number>, x: number, y: number, z: number): boolean {
+  y += 1.37e-4; z += 2.71e-4; // keep the ray off mesh edges
+  let hits = 0;
+  for (let i = 0; i < pos.length; i += 9) {
+    const ay = pos[i + 1] - y, az = pos[i + 2] - z, by = pos[i + 4] - y, bz = pos[i + 5] - z, cy = pos[i + 7] - y, cz = pos[i + 8] - z;
+    const wa = by * cz - bz * cy, wb = cy * az - cz * ay, wc = ay * bz - az * by;
+    if (!((wa > 0 && wb > 0 && wc > 0) || (wa < 0 && wb < 0 && wc < 0))) continue;
+    if ((wa * pos[i] + wb * pos[i + 3] + wc * pos[i + 6]) / (wa + wb + wc) > x) hits++;
+  }
+  return hits % 2 === 1;
+}
+
 describe('EV-1 enclosure (C3D-US-05)', () => {
   let e: ReturnType<typeof generateEnclosure>;
   let d: ReturnType<typeof enclosureDims>;
   beforeAll(() => { e = generateEnclosure(); d = e.dims; }); // after the CSG engine is initialised (tests/unit/setup.ts)
 
-  it('defaults: wall 2.0, clearance 0.5, posts Ø3.2 × 6.0, lid unchecked', () => {
-    expect(DEFAULT_ENCLOSURE).toMatchObject({ wall: 2.0, clearance: 0.5, postDiameter: 3.2, postHeight: 6.0, lid: false });
+  it('defaults: wall 2.0, clearance 0.5, posts Ø5.6 × 6.0 with a Ø2.5 pilot hole, lid unchecked', () => {
+    expect(DEFAULT_ENCLOSURE).toMatchObject({ wall: 2.0, clearance: 0.5, postDiameter: 5.6, postHeight: 6.0, pilotDiameter: 2.5, lid: false });
     expect(e.lid).toBeUndefined();
-    expect(EV1_HOLES_MM).toEqual([[13.97, 2.54], [15.24, 50.8], [66.04, 7.62], [66.04, 35.56]]);
+    expect(EV1_HOLES_MM).toEqual([[5.08, 2.54], [15.24, 50.8], [66.04, 7.62], [66.04, 35.56]]);
   });
 
   it('outer size = PCB 68.58 × 53.34 + 2 × (clearance + wall)', () => {
@@ -57,22 +72,22 @@ describe('EV-1 enclosure (C3D-US-05)', () => {
     expect(t.triangles).toBeGreaterThan(100);
   });
 
-  it('has four Ø3.2 mm posts, 6.0 mm tall, at the mounting holes', () => {
+  it('has four Ø5.6 mm posts, 6.0 mm tall, at the mounting holes', () => {
     expect(d.posts).toHaveLength(4);
     const pos = posOf(e.box);
     for (const [x, z] of d.posts) {
       let top = -Infinity, rmax = 0, count = 0;
       for (let i = 0; i < pos.length; i += 3) {
         const r = Math.hypot(pos[i] - x, pos[i + 2] - z);
-        if (r < 1.6 + 1e-3 && pos[i + 1] > 2.05) { top = Math.max(top, pos[i + 1]); rmax = Math.max(rmax, r); count++; }
+        if (r < 2.8 + 1e-3 && pos[i + 1] > 2.05) { top = Math.max(top, pos[i + 1]); rmax = Math.max(rmax, r); count++; }
       }
       expect(count).toBeGreaterThan(8);
       expect(top).toBeCloseTo(2 + 6, 3);
-      expect(rmax).toBeCloseTo(1.6, 3);
+      expect(rmax).toBeCloseTo(2.8, 3);
     }
     // position check against the board origin: connector side, top edge corner
     const ox = 2.0 + 0.5;
-    expect(d.posts[0][0]).toBeCloseTo(ox + 13.97, 6);
+    expect(d.posts[0][0]).toBeCloseTo(ox + 5.08, 6);
     expect(d.posts[0][1]).toBeCloseTo(ox + 2.54, 6);
     expect(EV1_PCB.z1 - EV1_PCB.z0).toBeCloseTo(53.34, 2);
   });
@@ -138,6 +153,53 @@ describe('EV-1 enclosure (C3D-US-05)', () => {
     expect(t.open).toBe(0);
     expect(t.nonManifold).toBe(0);
     expect(t.volume).toBeGreaterThan(1000);
+  });
+
+  it('fit: the board rests on the posts (wider than its holes), with blind pilot holes for M3 screws', () => {
+    const p = DEFAULT_ENCLOSURE;
+    expect(p.postDiameter).toBeGreaterThan(EV1_HOLE_D + 2 * p.clearance); // still supported with the board pushed to one side
+    expect(p.pilotDiameter).toBeLessThan(EV1_HOLE_D);
+    const pos = posOf(e.box);
+    for (const [x, z] of d.posts) {
+      for (const [dx, dz] of [[2.2, 0], [-2.2, 0], [0, 2.2], [0, -2.2]]) expect(solidAt(pos, x + dx, 7.9, z + dz)).toBe(true);
+      expect(solidAt(pos, x, 7.9, z)).toBe(false);
+      expect(solidAt(pos, x, 2.1, z)).toBe(false);
+      expect(solidAt(pos, x, 1, z)).toBe(true); // closed floor
+    }
+  });
+
+  it('fit: an M3 screw head (Ø6) on every mounting hole clears the headers, RESET, USB-C and the DC jack', () => {
+    const rects = ev1HeaderGroups().map((g) => [(g.x0 - 0.5) * PITCH, (g.x1 + 0.5) * PITCH, (g.z - 0.5) * PITCH - EV1_PCB.z0, (g.z + 0.5) * PITCH - EV1_PCB.z0]);
+    rects.push([3.2 * PITCH, 4.8 * PITCH, 1.6 * PITCH - EV1_PCB.z0, 3.2 * PITCH - EV1_PCB.z0]); // RESET
+    rects.push([-1.8, 5.6, USB.y - USB.w / 2, USB.y + USB.w / 2], [-2.5, 11.5, JACK.y - JACK.w / 2, JACK.y + JACK.w / 2]);
+    for (const [x, y] of EV1_HOLES_MM) for (const [x0, x1, y0, y1] of rects) {
+      expect(Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(y0 - y, 0, y - y1))).toBeGreaterThan(3);
+    }
+  });
+
+  it('fit: the openings leave the tolerance below the connectors too', () => {
+    const pos = posOf(e.box);
+    for (const c of [USB, JACK]) {
+      expect(solidAt(pos, 1, d.boardTop - 0.3, 2.5 + c.y)).toBe(false);
+      expect(solidAt(pos, 1, d.boardTop - 0.5, 2.5 + c.y)).toBe(true);
+    }
+  });
+
+  it('fit: turned over on the box, the lid leaves every header pin and RESET open and does not hit the DC jack', () => {
+    const l = generateEnclosure({ lid: true });
+    const pos = posOf(l.lid!);
+    const [, H, D] = l.dims.outer;
+    const ox = 2.5;
+    /** Box coordinates → lid print pose (half turn about the long edge). */
+    const closed = (x: number, y: number, z: number) => solidAt(pos, x, H + LID_T - y, D - z);
+    expect(closed(36, H + 1, D / 2)).toBe(true); // plate over the middle of the board
+    for (const pin of CATALOG.ev1.pins) {
+      const x = ox + pin.at[0] * PITCH, z = ox + pin.at[1] * PITCH - EV1_PCB.z0;
+      for (const dx of [-1, 0, 1]) for (const dz of [-1, 0, 1]) for (const y of [H - 1, H + 1]) expect(closed(x + dx, y, z + dz), `${pin.id} at y ${y}`).toBe(false);
+    }
+    expect(closed(ox + RESET.x, H + 1, ox + RESET.y)).toBe(false);
+    // DC jack volume: 11 mm above the board, reaching through the wall
+    for (let x = 0; x <= 14; x += 0.5) for (let z = -4.5; z <= 4.5; z += 0.5) expect(closed(x, l.dims.boardTop + JACK.h - 0.01, ox + JACK.y + z)).toBe(false);
   });
 
   it('parameters change the geometry: thicker wall → bigger box', () => {

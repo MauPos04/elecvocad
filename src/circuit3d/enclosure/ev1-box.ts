@@ -14,15 +14,17 @@ export interface EnclosureParams {
   wall: number;
   /** Gap between the PCB edge and the inner wall, per side (mm). */
   clearance: number;
-  /** Post diameter / height (mm): the board rests on the posts. */
+  /** Post diameter / height (mm): the board rests on the posts, so they must be wider than its mounting holes (EV1_HOLE_D). */
   postDiameter: number;
   postHeight: number;
+  /** Blind pilot hole in each post for a self-tapping M3 screw (mm). */
+  pilotDiameter: number;
   /** Extra room added to each opening (FDM tolerance, per side, mm). */
   tolerance: number;
   /** Also generate the flat lid (unchecked by default). */
   lid: boolean;
 }
-export const DEFAULT_ENCLOSURE: EnclosureParams = { wall: 2.0, clearance: 0.5, postDiameter: 3.2, postHeight: 6.0, tolerance: 0.4, lid: false };
+export const DEFAULT_ENCLOSURE: EnclosureParams = { wall: 2.0, clearance: 0.5, postDiameter: 5.6, postHeight: 6.0, pilotDiameter: 2.5, tolerance: 0.4, lid: false };
 
 /** Board facts (mm), shared with the 3D model. */
 export const PCB_T = 1.6;
@@ -32,6 +34,9 @@ export const USB = { w: 9.0, h: 3.2, y: 5.2 * PITCH - EV1_PCB.z0 };   // opening
 export const JACK = { w: 9.0, h: 11.0, y: 15.2 * PITCH - EV1_PCB.z0 };
 export const RESET = { x: 4 * PITCH, y: 2.4 * PITCH - EV1_PCB.z0, d: 4.0 };
 const HEADROOM = 1.0;
+/** Lid plate thickness and lip height (mm). */
+export const LID_T = 2.0;
+export const LID_LIP = 2.0;
 
 export interface EnclosureDims { outer: [number, number, number]; inner: [number, number, number]; wallHeight: number; boardTop: number; posts: [number, number][] }
 export function enclosureDims(p: EnclosureParams = DEFAULT_ENCLOSURE): EnclosureDims {
@@ -57,12 +62,12 @@ function post(x: number, z: number, y0: number, y1: number, d: number): BufferGe
   g.translate(x, (y0 + y1) / 2, z);
   return g;
 }
-/** Square-section prism rotated 45° along X: its upper half is a 45° roof over a rectangular opening. */
+/** 45° roof over a rectangular opening: upper half of a square-section prism along X (the lower half would cut below the opening). */
 function roof(x0: number, x1: number, yTop: number, zc: number, halfW: number): BufferGeometry {
   const g = new CylinderGeometry(halfW, halfW, x1 - x0, 4);
   g.rotateZ(Math.PI / 2);
   g.translate((x0 + x1) / 2, yTop, zc);
-  return g;
+  return subtract(g, cube(x0 - 1, yTop - halfW - 1, zc - halfW - 1, x1 + 1, yTop - 0.01, zc + halfW + 1));
 }
 
 export interface Enclosure { box: BufferGeometry; lid?: BufferGeometry; dims: EnclosureDims; params: EnclosureParams }
@@ -77,34 +82,41 @@ export function generateEnclosure(params: Partial<EnclosureParams> = {}): Enclos
   const shell = subtract(cube(0, 0, 0, W, H, D), cube(p.wall, p.wall, p.wall, W - p.wall, H + 1, D - p.wall));
   const posts = d.posts.map(([x, z]) => post(x, z, p.wall - 0.01, p.wall + p.postHeight, p.postDiameter));
   const joined = unionAll([shell, ...posts]);
-  // Openings on the connector wall (X = 0). Heights are measured from the board top: connectors sit on the PCB.
+  const pilots = d.posts.map(([x, z]) => post(x, z, p.wall, p.wall + p.postHeight + 1, p.pilotDiameter)); // the floor stays closed
+  // Openings on the connector wall (X = 0). Heights are measured from the board top (connectors sit on the PCB), with the tolerance below too.
   const yb = d.boardTop;
-  const usbW = USB.w + 2 * t, usbH = USB.h + 2 * t;
-  const usbCut = unionAll([cube(-1, yb, ox + USB.y - usbW / 2, p.wall + 1, yb + usbH, ox + USB.y + usbW / 2), roof(-1, p.wall + 1, yb + usbH, ox + USB.y, usbW / 2)]);
+  const usbW = USB.w + 2 * t, usbH = USB.h + t;
+  const usbCut = unionAll([cube(-1, yb - t, ox + USB.y - usbW / 2, p.wall + 1, yb + usbH, ox + USB.y + usbW / 2), roof(-1, p.wall + 1, yb + usbH, ox + USB.y, usbW / 2)]);
   const jackW = JACK.w + 2 * t;
-  const jackCut = cube(-1, yb, ox + JACK.y - jackW / 2, p.wall + 1, H + 1, ox + JACK.y + jackW / 2); // open to the rim: nothing to bridge
-  const box = subtract(joined, unionAll([usbCut, jackCut]));
+  const jackCut = cube(-1, yb - t, ox + JACK.y - jackW / 2, p.wall + 1, H + 1, ox + JACK.y + jackW / 2); // open to the rim: nothing to bridge
+  const box = subtract(joined, unionAll([usbCut, jackCut, ...pilots]));
   const out: Enclosure = { box, dims: d, params: p };
   if (p.lid) out.lid = generateLid(p, d);
   return out;
 }
 
-/** Flat lid: plate on the bed, a lip (pointing up while printing) that sits inside the walls, windows over the header rows and a RESET hole. */
+/**
+ * Flat lid: plate on the bed, a lip (pointing up while printing) that sits inside the walls, windows over the header rows and a RESET hole.
+ * To close the box the lid is turned over about its long edge, so everything that must match the board is mirrored here (z → D − z).
+ */
 export function generateLid(p: EnclosureParams, d: EnclosureDims): BufferGeometry {
   const [W, , D] = d.outer;
-  const T = 2.0, lipH = 2.0, lipW = 1.2, fit = 0.25;
+  const T = LID_T, lipH = LID_LIP, lipW = 1.2, fit = 0.25;
   const ox = p.wall + p.clearance;
   const plate = cube(0, 0, 0, W, T, D);
   const outer = cube(p.wall + fit, T - 0.01, p.wall + fit, W - p.wall - fit, T + lipH, D - p.wall - fit);
   const inner = cube(p.wall + fit + lipW, T - 0.5, p.wall + fit + lipW, W - p.wall - fit - lipW, T + lipH + 1, D - p.wall - fit - lipW);
-  const lip = subtract(outer, inner);
+  // The DC jack is taller than the lip's lower edge: leave a gap in the lip there.
+  const jackZ = D - (ox + JACK.y), jackHalf = JACK.w / 2 + p.tolerance;
+  const jackGap = cube(-1, T - 0.5, jackZ - jackHalf, p.wall + fit + lipW + 1, T + lipH + 1, jackZ + jackHalf);
+  const lip = subtract(outer, unionAll([inner, jackGap]));
   const windows: BufferGeometry[] = [];
   for (const g of ev1HeaderGroups()) {
-    const zc = ox + (g.z * PITCH - EV1_PCB.z0); // header row centre
+    const zc = D - (ox + (g.z * PITCH - EV1_PCB.z0)); // header row centre, mirrored
     windows.push(cube(ox + (g.x0 - 0.5) * PITCH - 1, -1, zc - PITCH / 2 - 1, ox + (g.x1 + 0.5) * PITCH + 1, T + lipH + 1, zc + PITCH / 2 + 1));
   }
   const reset = new CylinderGeometry(RESET.d / 2, RESET.d / 2, T + lipH + 2, 24);
-  reset.translate(ox + RESET.x, (T + lipH) / 2, ox + RESET.y);
+  reset.translate(ox + RESET.x, (T + lipH) / 2, D - (ox + RESET.y));
   return subtract(unionAll([plate, lip]), unionAll([...windows, reset]));
 }
 
