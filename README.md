@@ -33,13 +33,15 @@ Screenshots use the default "Taller de cobre" (copper workshop) theme and the "M
 The app opens in **Circuit** mode, with the Blink example running on the EV-1. Switch to **3D design** with the [3D design | Circuit] switch at the top. The circuit is saved in the same project as the 3D design.
 
 - 830- and 400-point breadboards whose strips and rails connect like real ones; the strip is highlighted on hover.
-- Parts: resistor (editable value and color bands), colored and RGB LEDs, diode, 9 V, AA ×1–4 and coin-cell batteries, push button, slide switch, potentiometer, photoresistor, temperature sensor, buzzer, servo, DC motor, multimeter (V, A, Ω) and the **EV-1 board** (ATmega328P).
+- Parts: resistor (editable value and color bands), capacitor (ceramic or electrolytic), inductor, NPN and PNP transistors, N-channel MOSFET, colored and RGB LEDs, diode, 9 V, AA ×1–4 and coin-cell batteries, push button, slide switch, potentiometer, photoresistor, temperature sensor, buzzer, servo, DC motor, multimeter (V, A, Ω), signal generator, two-channel oscilloscope and the **EV-1 board** (ATmega328P).
 - Wires by click or drag, 10 colors (keys 0–9), bends, move, rotate (R), duplicate (Ctrl+D), delete (Del), undo/redo.
 - Real-time DC simulation (Ctrl+Enter): an LED that lights up, warns (> 20 mA) or burns out (≥ 100 mA), short circuits, unconnected legs, polarity, pin overcurrent (> 40 mA). A "Check" panel before simulating.
-- **3D view of the circuit** (2D/3D toggle or the V key): generated from the same circuit, with procedural models of the EV-1, breadboard, LED (it glows in 3D while lit in the simulation), resistor with color bands, push button, potentiometer, servo, batteries, diode, RGB LED and wires; other parts appear as simple blocks. Top, isometric and front cameras. Editing stays in 2D.
+- **Time-domain simulation** (since 1.1.0) when the circuit has a capacitor, inductor, transistor, generator or oscilloscope: capacitors charge, RLC circuits ring, transistors switch loads, and the **oscilloscope** shows two channels with automatic vertical scale and a time base you set (10 µs/div to 1 s/div). It is an educational model with generic parameters and a fixed step, not a SPICE engine.
+- **Real part variants:** resistors by power rating (⅛–2 W, with their size), capacitors by voltage rating, transistors by package (TO-92 or TO-220) and pin order, with warnings when a part goes over its rating.
+- **3D view of the circuit** (2D/3D toggle or the V key): generated from the same circuit, with procedural models of the EV-1, breadboard, LED (it glows in 3D while lit in the simulation), resistor with color bands, push button, potentiometer, servo, batteries, diode, RGB LED, capacitor, inductor, transistors, generator, oscilloscope and wires; other parts appear as simple blocks. Top, isometric and front cameras. Editing stays in 2D.
 - **Generate case** for the EV-1 (parts panel, "Cases / accessories"): a printable enclosure with posts for M3 screws, openings for USB-C and power and an optional lid; adjustable wall and clearance, live 3D preview and STL export (base and lid). It prints without supports.
 - Programming the EV-1: **Text** (a C/C++ subset for `.ino` sketches, errors with the line number), **Blocks** and **Blocks + Text** (Blockly), or **Load firmware (.hex)** compiled elsewhere and run with avr8js. Serial monitor with input. Export `.ino` and the parts list (CSV).
-- 8 original examples: LED and battery, series and parallel, blink, traffic light, push button, potentiometer → LED, servo and melody. With English selected, the example sketches come with English comments and names.
+- 12 original examples: LED and battery, series and parallel, blink, traffic light, push button, potentiometer → LED, servo, melody, RC charge, transistor as a switch, RC filter with an AC signal and RLC ringing. With English selected, the example sketches come with English comments and names.
 
 Details: [docs/PHASE2-CIRCUITS.md](docs/PHASE2-CIRCUITS.md) (what is implemented), [docs/FIRMWARE-COMPILE.md](docs/FIRMWARE-COMPILE.md), [docs/PHASE2-MILESTONES.md](docs/PHASE2-MILESTONES.md), [docs/ACCEPTANCE-PHASE2.md](docs/ACCEPTANCE-PHASE2.md). What remains for 1.1 is in [ROADMAP.md](ROADMAP.md). Most project documentation is written in Spanish; `AGENTS.md`, `STATUS.md` and `ROADMAP.md` are in English.
 
@@ -135,7 +137,7 @@ Ctrl = Cmd on Mac. Shortcuts do not fire while you type in a field. They are als
 - [docs/ACCEPTANCE-PHASE2.md](docs/ACCEPTANCE-PHASE2.md): the 104 circuit criteria and their tests.
 - [docs/FIRMWARE-COMPILE.md](docs/FIRMWARE-COMPILE.md): the EV-1 compiler and the supported subset.
 - [docs/THEMING.md](docs/THEMING.md): how to register and apply a color theme · [docs/BRANDING.md](docs/BRANDING.md): logo and brand files.
-- [ROADMAP.md](ROADMAP.md): what was deferred to 1.1 (oscilloscope, serial plotter, schematic, two boards, notes) and later.
+- [ROADMAP.md](ROADMAP.md): the phased plan 1.1.0–1.11.0 (time domain and oscilloscope are in 1.1.0; schematic, logic and ICs, LCD, two boards, serial plotter, PCB and more follow).
 - [CHANGELOG.md](CHANGELOG.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) · [SECURITY.md](SECURITY.md) (how to report a vulnerability).
 
 ## License

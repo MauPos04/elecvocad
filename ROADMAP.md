@@ -28,7 +28,7 @@ Stable IDs. Do not renumber after other documents cite them. Status is one of: `
 
 | ID | Item | Status | Notes |
 |---|---|---|---|
-| P-201 | Oscilloscope: waveform over time, Y autoscale and manual time base | active | F2-US-13.1, F2-US-13.2; delivered with P-401 |
+| P-201 | Oscilloscope: waveform over time, Y autoscale and manual time base | done (1.1.0) | F2-US-13.1, F2-US-13.2; delivered with P-401 |
 | P-202 | Serial plotter (graph numeric values from the serial monitor) | planned | F2-US-16.6 |
 | P-203 | Schematic view generated from the netlist | planned | F2-US-20.3 |
 | P-204 | LCD 16×2 / LiquidCrystal | planned | Not supported by the 1.0 interpreter; needs interpreter support or the later WASM toolchain |
@@ -45,7 +45,7 @@ Each phase goes work branch → `development` with `npm run check`, build and th
 
 | ID | Version | Item | Status | Notes |
 |---|---|---|---|---|
-| P-401 | 1.1.0 | Time-domain simulation (transient), capacitor, inductor, NPN/PNP, N-MOSFET, signal generator, 2-channel oscilloscope (P-201) | active | ADR 0010. Branch `feature/v1.1.0-transient`. |
+| P-401 | 1.1.0 | Time-domain simulation (transient), capacitor, inductor, NPN/PNP, N-MOSFET, signal generator, 2-channel oscilloscope (P-201); part variants (power rating, voltage rating, package, pin order) | done | ADR 0010, `specs/004-transient-analysis`. Branch `feature/v1.1.0-transient`. |
 | P-402 | 1.2.0 | Schematic view from the netlist (P-203); logic gates, 555, op-amp, 74HC595-type shift register, 7-segment display, relay | planned | |
 | P-403 | 1.3.0 | LCD 16×2 (P-204), several boards at once (P-205), serial plotter (P-202), ultrasonic sensor; evaluate another AVR on avr8js (e.g. ATtiny85) | planned | Document if not viable. |
 | P-404 | 1.4.0 | Bring back the 3D shapes the circuits refocus hid (sphere, cone, pyramid, wedge, roof, half sphere, torus, tube, paraboloid, polygon, star, heart, gear) | planned | App still opens in Circuit mode. |
@@ -56,6 +56,8 @@ Each phase goes work branch → `development` with `npm run check`, build and th
 | P-409 | 1.9.0 | 3D editor: freehand drawing, extrude and revolve from lines and curves, measure, place on faces, quick group editing, more shapes (gears included), local version history, SVG for laser cutting; own-design block and brick views, 3MF export, code blocks that create 3D shapes (P-303) | planned | Block and brick views must have their own design, not the look of any toy or game brand. |
 | P-410 | 1.10.0 | Advanced PCB: basic autorouter, copper pours, vias, rule areas, teardrops, 3D board view, enclosure from the outline, pick-and-place and IPC-D-356 netlist; evaluate STEP and document if not viable | planned | Written from scratch; no code from GPL routers or editors. |
 | P-411 | 1.11.0 | Physics lab in the browser (gravity, materials, collisions, joints, motors, timeline, traces) with a permissively licensed engine; evaluate a micro:bit-type board and a Wi-Fi board | planned | Changes P-305 only for physics (ADR required). Boards only if an emulator with a compatible licence exists. |
+
+**Part variants (rule for every phase).** Real parts come in several ratings, sizes and packages, and the pin order of the same part number changes between manufacturers. New parts get their variants where they matter (ratings that change limits, packages that change size, pins or footprint), with generic typical values in `src/circuits/variants.ts`, never copied from one manufacturer's tables. P-405/P-410 footprints follow the chosen package; P-406 adds LED sizes (3, 5, 10 mm), more packages (TO-126, DIP widths) and SMD only where the PCB editor needs them.
 
 Out of scope for all phases: accounts, cloud, classrooms, galleries and live collaboration (they need a server).
 

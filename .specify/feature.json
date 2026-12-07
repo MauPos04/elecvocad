@@ -1,5 +1,5 @@
 {
-  "feature": "002-circuits",
+  "feature": "004-transient-analysis",
   "updated": "2026-12-07",
-  "note": "Active feature folder under specs/. 1.0 is a release candidate; the first 1.1 items (circuit-canvas notes, two boards, serial plotter, oscilloscope, schematic) live in 002-circuits. Changing a Git branch does not change this value; edit this file when you start a different feature."
+  "note": "Active feature folder under specs/. 1.1.0 adds time-domain simulation, analog parts and the oscilloscope (ROADMAP P-401, P-201). Changing a Git branch does not change this value; edit this file when you start a different feature."
 }

@@ -1,10 +1,11 @@
 # Fase 2 (Circuitos): criterios de aceptación → pruebas
 
-> Mapa de los **104 criterios** de la spec de circuitos cerrada (25 historias; resumen vivo en `specs/002-circuits/spec.md`) a su estado en la **1.0**. Fecha: 2026-12-07 (hora de Bogotá). Los ⏭ y los 2 ❌ de prioridad S están detallados en `ROADMAP.md` (1.1).
+> Mapa de los **104 criterios** de la spec de circuitos cerrada (25 historias; resumen vivo en `specs/002-circuits/spec.md`) a su estado en la **1.0**, más los criterios añadidos en la 1.1 (F2-US-26, simulación en el tiempo: `specs/004-transient-analysis/spec.md`). Fecha: 2026-12-07 (hora de Bogotá). Los ⏭ y los 2 ❌ de prioridad S están detallados en `ROADMAP.md` (1.1).
 
-**Resumen:** ✅ cubierto por prueba automática: **64** · 🟡 implementado, verificación manual o parcial: **34** · ⏭ 1.1 (no bloquea la 1.0): **4** · ❌ pendiente (ambos de prioridad S): **2**.
+**Resumen (115 criterios en 1.1.0):** ✅ cubierto por prueba automática: **76** · 🟡 implementado, verificación manual o parcial: **35** · ⏭ 1.1 (no bloquea la 1.0): **2** · ❌ pendiente (ambos de prioridad S): **2**.
 
 ## Leyenda de pruebas
+- **U-trans** `tests/unit/transient.test.ts` · **U-teng** `tests/unit/transient-engine.test.ts` · **U-3d** `tests/unit/circuit3d.test.ts` · **U-var** `tests/unit/variants.test.ts` · **E-analog** `e2e/analog.spec.ts` (1.1.0).
 - **U-solver** `tests/unit/circuit-solver.test.ts` · **U-interp** `tests/unit/arduino-interp.test.ts` · **U-engine** `tests/unit/circuit-engine.test.ts` · **U-examples** `tests/unit/circuit-examples.test.ts`.
 - **E-…** `e2e/circuits.spec.ts`: E-led «LED + resistencia + pila 9 V construido a mano…», E-danado «sin resistencia el LED se daña…», E-blink «Blink… 0,5 Hz», E-pulsador, E-pot «potenciómetro… monitor serie», E-error «error de compilación…», E-guardar «guardar y reabrir…», E-instr «servo, LDR/TMP36 y multímetro», E-bloques «programa de bloques por defecto…», E-marca «F2-US-25…», E-rend «F2-US-23.2 / 15.4…».
 - **check:brand** `scripts/check-brand-ui.mjs` (parte de `npm run check`).
@@ -65,8 +66,8 @@
 | F2-US-12.3 | ✅ | Modo Ω: 500 Ω en 1 k ∥ 1 k, OL abierto; aviso si está alimentado | U-solver «F2-US-12.3» |
 | F2-US-12.4 | ✅ | PWM 127: valor medio 2,5 V | U-solver «F2-US-09.3 / 12.4» |
 | F2-US-12.5 | 🟡 | 3 cifras significativas con prefijo ✅ (U-solver «formats»); refresco por fotograma (≤ 16 ms) | U-solver + manual |
-| F2-US-13.1 | ⏭ | Osciloscopio: 1.1 | — |
-| F2-US-13.2 | ⏭ | Osciloscopio: 1.1 | — |
+| F2-US-13.1 | ✅ | Osciloscopio de 2 canales (1.1.0): 500 puntos por traza, escala vertical automática 1-2-5 por canal, disparo en flanco de subida de CH1 | U-teng «signal generator + 2-channel oscilloscope», E-analog «F2-US-13.1/13.2» |
+| F2-US-13.2 | ✅ | Base de tiempo manual 10 µs/div … 1 s/div, cambia en vivo durante la simulación | E-analog «F2-US-13.1/13.2» |
 | F2-US-14.1 | ✅ | Panel de código con Blink propio por defecto y resaltado C++ (CodeMirror 6) | E-error, E-marca |
 | F2-US-14.2 | ✅ | Blink `delay(500)` = 1,00 Hz y `delay(1000)` = 0,50 Hz (±2 %, 10 ciclos); LED L de la placa | U-interp «F2-US-14.2», U-engine, E-blink |
 | F2-US-14.3 | ✅ | `millis()` a 10 s = 10 000 ± 50; digitalRead HIGH/LOW | U-interp «F2-US-14.3», U-engine 17.2 |
@@ -117,6 +118,17 @@
 | F2-US-25.4 | ✅ | Lista de componentes y CSV con «Placa EV-1» | E-marca |
 | F2-US-25.5 | ✅ | 0 apariciones en fuentes de UI y bundle (`npm run check:brand`) y en el DOM renderizado | check:brand, E-marca |
 | F2-US-25.6 | ✅ | README con los textos de no afiliación ES/EN de §4.3 | README |
+| F2-US-26.1 | ✅ | Carga RC (5 V, 1 kΩ, 1 µF): v(τ), v(3τ), v(5τ) a ±0,5 % de la teoría | U-trans «RC charge» |
+| F2-US-26.2 | ✅ | RL (5 V, 100 Ω, 10 mH): i(τ), i(4τ) a ±0,5 % | U-trans «RL rise» |
+| F2-US-26.3 | ✅ | RLC serie: periodo de oscilación ±1 %, decaimiento entre picos ±3 % | U-trans «series RLC», U-teng «series RLC ringing» (±2 % en el osciloscopio) |
+| F2-US-26.4 | ✅ | Filtro RC con seno en la frecuencia de corte: ganancia 0,707 ± 2 %, fase −45° ± 2° | U-trans «RC low-pass» |
+| F2-US-26.5 | ✅ | NPN como interruptor (Vce < 0,2 V, corte < 1 µA), región activa Ic/Ib = β ± 5 %, PNP en el lado alto, MOSFET N | U-trans, U-teng «transistor switch», E-analog «F2-US-26: transistor-switch» |
+| F2-US-26.6 | ✅ | Circuitos sin piezas en el tiempo siguen por la vía DC de la 1.0 con los mismos resultados | U-trans «operating point matches», U-teng «keep the DC path», resto de U-solver/U-engine sin cambios |
+| F2-US-27.1 | ✅ | Resistencia por encima de su potencia nominal: aviso (9 V en 100 Ω avisa como ¼ W y no como 1 W) | U-var «resistor over its power rating» |
+| F2-US-27.2 | ✅ | Capacitor por encima de su tensión nominal: aviso | U-var «capacitor over its voltage rating» |
+| F2-US-27.3 | ✅ | Límites por encapsulado: 1 A avisa en TO-92 y no en TO-220; MOSFET TO-92 conduce menos | U-var «package limits», «small-signal MOSFET» |
+| F2-US-27.4 | ✅ | Potencia, tensión, encapsulado y orden de patas desde el inspector: tamaño 2D/3D, patas movidas, guardado; proyectos anteriores sin cambios | U-var, E-analog «F2-US-27» |
+| F2-US-26.7 | 🟡 | Tiempo real: un fotograma nunca excede mucho su presupuesto (automático); circuito típico (Blink + NPN + PWM + capacitor + osciloscopio) medido a ×1,0 con 4,3 ms de media por fotograma (manual) | U-teng «F2-US-23.2», medición manual |
 
 ## Cómo ejecutar
 ```bash
