@@ -344,7 +344,9 @@ export class CircuitWorkspace {
     c.setAttribute('width', `${(w * 2.54).toFixed(1)}mm`); c.setAttribute('height', `${(hh * 2.54).toFixed(1)}mm`);
     c.insertBefore(s('rect', { x: c.viewBox.baseVal.x, y: c.viewBox.baseVal.y, width: w, height: hh, fill: C.surface }), c.firstChild);
     const name = String(document.querySelector<HTMLInputElement>('[data-testid=project-name]')?.value || 'circuit');
-    download(`${sanitizeFileName(name)}-schematic.svg`, new XMLSerializer().serializeToString(c), 'image/svg+xml');
+    // Accents folded to ASCII: some browsers drop a non-ASCII download name and save the file as "download".
+    const ascii = sanitizeFileName(name).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\x20-\x7e]/g, '');
+    download(`${ascii || 'circuit'}-schematic.svg`, new XMLSerializer().serializeToString(c), 'image/svg+xml');
   }
 
   // ---------------------------------------------------------------- rendering

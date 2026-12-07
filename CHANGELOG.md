@@ -2,6 +2,21 @@
 
 Format based on Keep a Changelog. SemVer. Changes before 1.0.1 are in the git history.
 
+## [1.2.0] - 2026-12-07
+### Added
+- Schematic view: a third view ("Schematic") next to 2D and 3D, generated from the circuit's connections. One symbol per part (breadboards are left out), ground and supply symbols, the other nets joined with orthogonal lines; it follows every change and can be exported as SVG. Read only; editing stays in 2D.
+- Integrated circuits (new "Integrated circuits" group) in DIP packages that straddle the breadboard gap: AND, OR, NAND, NOR and XOR gates (×4, DIP-14), NOT inverters (×6, DIP-14), 555 timer (DIP-8), operational amplifier (DIP-8) and a 595-type shift register (DIP-16). Generic names; the usual family number (74HC08, 555, 74HC595 …) appears in the inspector as a reference.
+- Seven-segment display (common cathode or common anode, LED colour) and a changeover relay (5 V or 12 V coil) with coil inductance, pull-in and drop-out.
+- `shiftOut()`, `shiftIn()`, `MSBFIRST` and `LSBFIRST` in the sketch interpreter.
+- Six examples: 555 blinker, non-inverting op-amp amplifier on the oscilloscope, shift register counting on eight LEDs, seven-segment counter, relay driven by a transistor with a flyback diode, AND gate truth table with two switches.
+- 2D drawings and 3D models of the new parts; the seven-segment display lights its segments in both views.
+
+### Fixed
+- Time-domain solver: changing the step size in the middle of a run now rebuilds the matrix (it kept the capacitor and inductor conductances of the previous step). It did not affect 1.1.0 circuits, which never changed the step during a run.
+
+### Known simplifications
+- Logic chips: one threshold at half the supply, outputs with a fixed 50 Ω resistance and about 1 ns delay per settling pass; no setup, hold or propagation times. The op-amp has no slew rate or bandwidth limit and its output current does not flow through its supply pins. Relay contacts do not bounce. The schematic keeps the breadboard arrangement and its lines may cross. Details in `specs/005-schematic-and-ics/spec.md`.
+
 ## [1.1.0] - 2026-12-07
 ### Added
 - Time-domain (transient) simulation for circuits that contain a capacitor, inductor, transistor, signal generator or oscilloscope: own modified-nodal-analysis solver with BDF2 integration and Newton–Raphson (ADR 0010). Circuits without these parts keep the 1.0 DC path and the same results.

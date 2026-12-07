@@ -56,7 +56,7 @@ export function seg7Model(part: CPart, { mats }: BuildCtx): PartModel {
   const own: MeshStandardMaterial[] = [];
   const segs = SEG7_SEGS.map((sg) => {
     const [a, b, cc, d] = SEG_BAR[sg].map((v) => v * PITCH);
-    const m = mats.own(c.off);
+    const m = mats.own(C.metalDark); // unlit segment: dark, so a lit digit reads clearly
     own.push(m);
     const seg = box(a, 2 + h, b, cc, 2 + h + 0.15, d, m);
     seg.name = `seg7-${sg}`;
@@ -67,7 +67,7 @@ export function seg7Model(part: CPart, { mats }: BuildCtx): PartModel {
     segs.forEach((m, i) => {
       const v = levels[i] ?? 0;
       if (v > 0.02) { m.color.copy(col(c.on)); m.emissive.copy(col(c.on)); m.emissiveIntensity = emissiveFor(v); }
-      else { m.color.copy(col(c.off)); m.emissive.setRGB(0, 0, 0); m.emissiveIntensity = 0; }
+      else { m.color.copy(col(C.metalDark)); m.emissive.setRGB(0, 0, 0); m.emissiveIntensity = 0; }
     });
     group.userData.segs = levels.map((v) => (v > 0.1 ? 1 : 0)).join('');
   };

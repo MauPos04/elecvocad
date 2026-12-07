@@ -214,7 +214,7 @@ describe('F2-US-28 examples behave as described', () => {
     expect(vals).toContain(1); expect(vals).toContain(2); expect(vals).toContain(3);
     const leds = d.parts.filter((p) => p.type === 'led');
     const f = e.frame(16, 1e9), bits = f.parts.get(sr.id)!.bits!;
-    expect(leds.map((l) => ((f.parts.get(l.id)!.brightness ?? 0) > 0.2 ? 1 : 0)).reduce((a, x, i) => a + (x << i), 0)).toBe(bits);
+    expect(leds.map((l) => ((f.parts.get(l.id)!.brightness ?? 0) > 0.2 ? 1 : 0)).reduce((a: number, x, i) => a + (x << i), 0)).toBe(bits);
   });
 
   it('seven-segment counter: shows 0 (a–f on, g off) and then 1 (b, c)', () => {

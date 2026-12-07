@@ -1,5 +1,5 @@
 {
-  "feature": "004-transient-analysis",
+  "feature": "005-schematic-and-ics",
   "updated": "2026-12-07",
-  "note": "Active feature folder under specs/. 1.1.0 adds time-domain simulation, analog parts and the oscilloscope (ROADMAP P-401, P-201). Changing a Git branch does not change this value; edit this file when you start a different feature."
+  "note": "Active feature folder under specs/. 1.2.0 adds the schematic view, logic gate chips, 555, op-amp, 595 shift register, seven-segment display and relay (ROADMAP P-402, P-203). Changing a Git branch does not change this value; edit this file when you start a different feature."
 }

@@ -2,7 +2,8 @@
 
 **Feature:** 005-schematic-and-ics  
 **Release:** 1.2.0 (ROADMAP P-402, includes P-203 schematic view)  
-**Detailed criteria:** [docs/ACCEPTANCE-PHASE2.md](../../docs/ACCEPTANCE-PHASE2.md) rows F2-US-20.3 and F2-US-28.x, F2-US-29.x.
+**Detailed criteria:** [docs/ACCEPTANCE-PHASE2.md](../../docs/ACCEPTANCE-PHASE2.md) rows F2-US-20.3 and F2-US-28.1 … 28.7.  
+**Plan:** [plan.md](plan.md) · **Tasks:** [tasks.md](tasks.md) · **Decision:** [ADR 0011](../../docs/decisions/0011-mixed-signal-devices.md).
 
 ## Why
 
@@ -28,11 +29,15 @@ After LEDs, resistors and transistors, a learner meets chips: logic gates, the 5
 - **F2-US-28.4** Shift register: `shiftOut(MSBFIRST, 0b10110001)` followed by a latch pulse SHALL show that pattern on QA…QH; QH' SHALL carry the last bit out.
 - **F2-US-28.5** Seven-segment: a common-cathode display SHALL light the segments whose anodes are driven high through resistors; a common-anode one the segments driven low.
 - **F2-US-28.6** Relay: the contact SHALL close above pull-in and open below drop-out; driving the coil straight from a pin SHALL raise the pin-overcurrent alert.
+- **F2-US-28.7** The 1.2.0 examples SHALL run at or near real time (×0.9 or better) on a desktop browser.
 
 ## Simplifications
 
 - Logic chips: one threshold at half the supply, outputs as sources with a fixed output resistance, about 1 ns propagation per settling pass; no timing parameters, no fan-out limit beyond the output resistance.
 - 555: comparators switch at the end of a time step (≤ 20 µs late), so very fast astables read slightly slow.
 - Op-amp: no slew rate, no bandwidth limit, no offset or bias current; output saturates 0.1 V inside the rails.
-- Relay: contacts switch instantly (no bounce); coil as R + L.
+- Relay: contacts switch instantly (no bounce); coil as R + L; pull-in at 75 % and drop-out at 25 % of the rated coil current.
+- Op-amp output current is drawn from the ground reference, not from the supply pins (the supplies only see a 100 kΩ quiescent load).
+- Seven-segment display: no per-segment damage model (over-current raises the LED alert for the whole display).
+- `shiftIn()` raises the clock before it reads, as the board library does; with a 595 the first bit read is therefore bit 6.
 - Schematic: automatic placement keeps the breadboard arrangement; lines may cross; no manual editing.

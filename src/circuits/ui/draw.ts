@@ -434,7 +434,7 @@ function seg7(part: CPart, g: SVGGElement): Drawn {
   const box = s('g', { transform: 'translate(1.25,-3.25) skewX(-6)', 'pointer-events': 'none' });
   const lit = SEG7_SEGS.map((sg) => {
     const shape = (fill: string, op: number) => (sg === 'dp' ? s('circle', { cx: 1.75, cy: 2.3, r: 0.12, fill, opacity: op }) : s('path', { d: SEG_PATH[sg], fill, opacity: op }));
-    box.append(shape(col.off, 1));
+    box.append(shape(col.off, 0.22)); // unlit segments: faint, as on a real display
     const on = shape(col.on, 0);
     on.setAttribute('class', 'cx-seg');
     on.setAttribute('data-seg', sg);
