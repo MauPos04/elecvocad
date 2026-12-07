@@ -17,7 +17,7 @@ test('first run: opens in Circuit mode with Blink on the EV-1, the LED blinks, 3
   // Circuits-first parts catalogue (C3D-US-07) and the example name (C3D-US-06.2).
   await expect(page.getByTestId('example-blink')).toHaveText('LED parpadeante');
   const heads = await page.locator('.cx-plist h3').allTextContents();
-  expect(heads).toEqual(['Placas', 'Básicos', 'Semiconductores', 'Actuadores', 'Alimentación', 'Instrumentos', 'Cajas / accesorios']);
+  expect(heads).toEqual(['Placas', 'Básicos', 'Semiconductores', 'Circuitos integrados', 'Actuadores', 'Alimentación', 'Instrumentos', 'Cajas / accesorios']);
   await page.getByTestId('cx-search').fill('servo');
   await expect(page.getByTestId('part-servo')).toBeVisible();
   await page.getByTestId('cx-search').fill('');
