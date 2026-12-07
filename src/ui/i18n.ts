@@ -1,5 +1,6 @@
 /** Minimal i18n: Spanish (default) and English. All strings are original. */
-export type Lang = 'es' | 'en';
+import { getLang, setLang, type Lang } from '../core/lang';
+export { getLang, setLang, type Lang };
 
 const es = {
   project: 'Proyecto', untitled: 'Sin título', saved: 'Guardado', saving: 'Guardando…', saveFailed: 'No se pudo guardar',
@@ -39,6 +40,7 @@ const es = {
   noSelection: 'Sin selección', viewCube: 'Cubo de vista: clic en una cara, arista o esquina; arrastra para orbitar',
   secObject: 'Objeto', secTransform: 'Transformación', secParams: 'Parámetros', secAlign: 'Alinear', secNotes: 'Notas', notesNone: 'Sin notas en el proyecto', addNote: 'Añadir nota',
   kindGroup: 'Grupo', kindMesh: 'Malla importada', kindPrimitive: 'Forma básica', scrubHint: 'Arrastra la etiqueta para ajustar (⇧ ×10)', schemeNight: 'Noche',
+  perspective: 'Perspectiva', orthographic: 'Ortográfica', delKey: 'Supr', helloText: 'Hola',
 };
 
 type Dict = typeof es;
@@ -81,6 +83,7 @@ const en: Dict = {
   noSelection: 'No selection', viewCube: 'View cube: click a face, edge or corner; drag to orbit',
   secObject: 'Object', secTransform: 'Transform', secParams: 'Parameters', secAlign: 'Align', secNotes: 'Notes', notesNone: 'No notes in this project', addNote: 'Add note',
   kindGroup: 'Group', kindMesh: 'Imported mesh', kindPrimitive: 'Basic shape', scrubHint: 'Drag the label to adjust (⇧ ×10)', schemeNight: 'Night',
+  perspective: 'Perspective', orthographic: 'Orthographic', delKey: 'Del', helloText: 'Hello',
 };
 
 const SHAPES: Record<Lang, Record<string, string>> = {
@@ -88,8 +91,16 @@ const SHAPES: Record<Lang, Record<string, string>> = {
   en: { box: 'Box', cylinder: 'Cylinder', sphere: 'Sphere', cone: 'Cone', torus: 'Torus', wedge: 'Wedge', pyramid: 'Pyramid', tube: 'Tube', roof: 'Roof', halfsphere: 'Half sphere', paraboloid: 'Paraboloid', polygon: 'Polygon', star: 'Star', heart: 'Heart', gear: 'Gear', text: 'Text' },
 };
 
-let lang: Lang = 'es';
-export function setLang(l: Lang) { lang = l; }
-export function getLang(): Lang { return lang; }
-export function t(key: keyof Dict): string { return (lang === 'en' ? en : es)[key]; }
-export function shapeName(type: string): string { return SHAPES[lang][type] ?? type; }
+export function t(key: keyof Dict): string { return (getLang() === 'en' ? en : es)[key]; }
+export function shapeName(type: string): string { return SHAPES[getLang()][type] ?? type; }
+/** Display name of a built-in theme in the UI language (theme ids stay stable; unknown themes keep their own name). */
+const THEME_NAMES: Record<Lang, Record<string, string>> = {
+  es: { cobre: 'Taller de cobre', clasico: 'Clásico', plano: 'Plano de ingeniería', bloques: 'Caja de bloques' },
+  en: { cobre: 'Copper workshop', clasico: 'Classic', plano: 'Engineering blueprint', bloques: 'Block box' },
+};
+export function themeName(id: string, fallback: string): string { return THEME_NAMES[getLang()][id] ?? fallback; }
+/** Language picker: the label is bilingual on purpose, so it can be found whichever language is showing; each language is named in itself. */
+export const LANG_LABEL = 'Idioma / Language';
+export const LANG_OPTIONS: [Lang, string][] = [['es', 'Español'], ['en', 'English']];
+/** Quote a user value with the language's quotation marks («…» in Spanish, “…” in English). */
+export function quote(s: string): string { return getLang() === 'en' ? `\u201c${s}\u201d` : `«${s}»`; }

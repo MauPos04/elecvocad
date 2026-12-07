@@ -50,6 +50,7 @@ input[type=number], kbd, .num, [data-testid^='insp-'] { font-family: var(--font-
 .menu-pop button { text-align: left; padding: 6px 8px; border-radius: 6px; border: 0; background: transparent; cursor: pointer; }
 .menu-pop button:hover { background: var(--panel-2); }
 .align-grid { display: grid; grid-template-columns: repeat(3, auto); min-width: 260px; }
+.lang-wrap { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); cursor: pointer; }
 .lang { background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; padding: 3px 4px; }
 
 .panel {

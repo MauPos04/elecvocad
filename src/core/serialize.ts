@@ -1,3 +1,4 @@
+import { tr } from './lang';
 import { APP_ID, APP_NAME } from '../config';
 import type { DocumentState, Note, SceneObject } from './types';
 import { DEFAULT_SETTINGS } from './types';
@@ -35,7 +36,7 @@ export interface ProjectFile {
   [extension: string]: unknown;
 }
 
-export function serializeProject(doc: DocumentState, name = 'Proyecto sin título'): string {
+export function serializeProject(doc: DocumentState, name = tr('Proyecto sin título', 'Untitled project')): string {
   const file: ProjectFile = {
     format: PROJECT_FORMAT,
     version: PROJECT_VERSION,
@@ -58,29 +59,29 @@ function isVec3(v: unknown): v is [number, number, number] {
 }
 
 function validateObject(o: unknown, path: string): SceneObject {
-  if (!o || typeof o !== 'object') throw new ProjectFormatError(`${path}: objeto inválido`);
+  if (!o || typeof o !== 'object') throw new ProjectFormatError(tr(`${path}: objeto inválido`, `${path}: invalid object`));
   const x = o as Record<string, unknown>;
-  if (typeof x.id !== 'string' || !x.id) throw new ProjectFormatError(`${path}: falta id`);
-  if (typeof x.name !== 'string') throw new ProjectFormatError(`${path}: falta nombre`);
-  if (typeof x.color !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(x.color)) throw new ProjectFormatError(`${path}: color inválido`);
-  if (typeof x.hole !== 'boolean') throw new ProjectFormatError(`${path}: campo hole inválido`);
+  if (typeof x.id !== 'string' || !x.id) throw new ProjectFormatError(tr(`${path}: falta id`, `${path}: missing id`));
+  if (typeof x.name !== 'string') throw new ProjectFormatError(tr(`${path}: falta nombre`, `${path}: missing name`));
+  if (typeof x.color !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(x.color)) throw new ProjectFormatError(tr(`${path}: color inválido`, `${path}: invalid color`));
+  if (typeof x.hole !== 'boolean') throw new ProjectFormatError(tr(`${path}: campo hole inválido`, `${path}: invalid hole field`));
   const t = x.transform as Record<string, unknown> | undefined;
-  if (!t || !isVec3(t.position) || !isVec3(t.rotation) || !isVec3(t.scale)) throw new ProjectFormatError(`${path}: transformación inválida`);
+  if (!t || !isVec3(t.position) || !isVec3(t.rotation) || !isVec3(t.scale)) throw new ProjectFormatError(tr(`${path}: transformación inválida`, `${path}: invalid transform`));
   switch (x.kind) {
     case 'primitive':
-      if (typeof x.primitive !== 'string' || !PRIMS.has(x.primitive)) throw new ProjectFormatError(`${path}: forma desconocida`);
-      if (!x.params || typeof x.params !== 'object') throw new ProjectFormatError(`${path}: parámetros inválidos`);
+      if (typeof x.primitive !== 'string' || !PRIMS.has(x.primitive)) throw new ProjectFormatError(tr(`${path}: forma desconocida`, `${path}: unknown shape`));
+      if (!x.params || typeof x.params !== 'object') throw new ProjectFormatError(tr(`${path}: parámetros inválidos`, `${path}: invalid parameters`));
       break;
     case 'mesh':
-      if (typeof x.positions !== 'string') throw new ProjectFormatError(`${path}: malla inválida`);
+      if (typeof x.positions !== 'string') throw new ProjectFormatError(tr(`${path}: malla inválida`, `${path}: invalid mesh`));
       break;
     case 'group':
-      if (!Array.isArray(x.children) || x.children.length === 0) throw new ProjectFormatError(`${path}: grupo sin hijos`);
-      if (x.mode !== undefined && !['union', 'bundle', 'intersect'].includes(x.mode as string)) throw new ProjectFormatError(`${path}: tipo de grupo inválido`);
+      if (!Array.isArray(x.children) || x.children.length === 0) throw new ProjectFormatError(tr(`${path}: grupo sin hijos`, `${path}: group without children`));
+      if (x.mode !== undefined && !['union', 'bundle', 'intersect'].includes(x.mode as string)) throw new ProjectFormatError(tr(`${path}: tipo de grupo inválido`, `${path}: invalid group type`));
       x.children.forEach((c, i) => validateObject(c, `${path}.children[${i}]`));
       break;
     default:
-      throw new ProjectFormatError(`${path}: tipo desconocido`);
+      throw new ProjectFormatError(tr(`${path}: tipo desconocido`, `${path}: unknown type`));
   }
   return o as SceneObject;
 }
@@ -90,14 +91,14 @@ export function parseProject(text: string): { doc: DocumentState; name: string }
   try {
     data = JSON.parse(text);
   } catch {
-    throw new ProjectFormatError('El archivo no es JSON válido.');
+    throw new ProjectFormatError(tr('El archivo no es JSON válido.', 'The file is not valid JSON.'));
   }
   const f = data as Partial<ProjectFile>;
-  if (!f || f.format !== PROJECT_FORMAT) throw new ProjectFormatError(`No es un proyecto de ${APP_NAME}.`);
+  if (!f || f.format !== PROJECT_FORMAT) throw new ProjectFormatError(tr(`No es un proyecto de ${APP_NAME}.`, `Not an ${APP_NAME} project.`));
   if (typeof f.version !== 'number' || f.version > PROJECT_VERSION) {
-    throw new ProjectFormatError('Versión de proyecto no compatible.');
+    throw new ProjectFormatError(tr('Versión de proyecto no compatible.', 'Unsupported project version.'));
   }
-  if (!Array.isArray(f.objects)) throw new ProjectFormatError('El proyecto no tiene lista de objetos.');
+  if (!Array.isArray(f.objects)) throw new ProjectFormatError(tr('El proyecto no tiene lista de objetos.', 'The project has no object list.'));
   const objects = f.objects.map((o, i) => validateObject(o, `objects[${i}]`));
   const s = (f.settings ?? {}) as Partial<DocumentState['settings']>;
   const settings = {
@@ -108,15 +109,15 @@ export function parseProject(text: string): { doc: DocumentState; name: string }
   };
   const notes: Note[] = [];
   if (f.notes !== undefined) {
-    if (!Array.isArray(f.notes)) throw new ProjectFormatError('Notas inválidas.');
+    if (!Array.isArray(f.notes)) throw new ProjectFormatError(tr('Notas inválidas.', 'Invalid notes.'));
     f.notes.forEach((n, i) => {
       const x = n as unknown as Record<string, unknown>;
-      if (!x || typeof x.id !== 'string' || typeof x.text !== 'string' || !isVec3(x.position)) throw new ProjectFormatError(`notes[${i}]: nota inválida`);
+      if (!x || typeof x.id !== 'string' || typeof x.text !== 'string' || !isVec3(x.position)) throw new ProjectFormatError(tr(`notes[${i}]: nota inválida`, `notes[${i}]: invalid note`));
       notes.push({ id: x.id, text: x.text.slice(0, 140), position: x.position });
     });
   }
   for (const ext of extensions.values()) {
     try { ext.load(f[ext.key]); } catch (e) { throw new ProjectFormatError(`${ext.key}: ${e instanceof Error ? e.message : String(e)}`); }
   }
-  return { doc: { objects, settings, ...(notes.length ? { notes } : {}) }, name: typeof f.name === 'string' ? f.name : 'Proyecto' };
+  return { doc: { objects, settings, ...(notes.length ? { notes } : {}) }, name: typeof f.name === 'string' ? f.name : tr('Proyecto', 'Project') };
 }

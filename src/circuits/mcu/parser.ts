@@ -1,4 +1,5 @@
 /** Recursive-descent parser for the supported C/C++ sketch subset → AST. */
+import { tr } from '../../core/lang';
 import { CompileError, lex, type Tok } from './lexer';
 
 export type Ty = 'void' | 'bool' | 'char' | 'i8' | 'u8' | 'i16' | 'u16' | 'i32' | 'u32' | 'f' | 'servo' | 'str';
@@ -284,7 +285,7 @@ export function parseSketch(src: string): Program {
         const pn = ident();
         let arr = false;
         if (accept('[')) { arr = true; expect(']'); }
-        if (is('=')) throw new CompileError('unsupported', pn.line, ['parámetros por defecto']);
+        if (is('=')) throw new CompileError('unsupported', pn.line, [tr('parámetros por defecto', 'default parameters')]);
         params.push({ name: pn.v, ty: pt.ty, arr });
       } while (accept(','));
       expect(')');

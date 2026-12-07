@@ -1,3 +1,4 @@
+import { tr } from './lang';
 import { BufferAttribute, BufferGeometry } from 'three';
 
 /**
@@ -124,16 +125,21 @@ export function stripDegenerateTriangles(geo: BufferGeometry, minArea = 1e-9): B
 const MAX_EXTENT = 1e8;
 
 /** Reject NaN/Inf coordinates and zero- or absurd-sized meshes with a clear error. */
-export function assertValidPositions(arr: Float32Array, what = 'La malla'): void {
-  if (arr.length < 9 || arr.length % 9 !== 0) throw new Error(`${what} no contiene triángulos válidos.`);
+export type MeshSource = 'mesh' | 'stl' | 'obj' | 'svg';
+const SOURCE_ES: Record<MeshSource, string> = { mesh: 'La malla', stl: 'El archivo STL', obj: 'El archivo OBJ', svg: 'El archivo SVG' };
+const SOURCE_EN: Record<MeshSource, string> = { mesh: 'The mesh', stl: 'The STL file', obj: 'The OBJ file', svg: 'The SVG file' };
+
+export function assertValidPositions(arr: Float32Array, source: MeshSource = 'mesh'): void {
+  const es = SOURCE_ES[source], en = SOURCE_EN[source];
+  if (arr.length < 9 || arr.length % 9 !== 0) throw new Error(tr(`${es} no contiene triángulos válidos.`, `${en} has no valid triangles.`));
   let min = Infinity, max = -Infinity;
   for (let i = 0; i < arr.length; i++) {
     const v = arr[i];
-    if (!Number.isFinite(v)) throw new Error(`${what} contiene valores inválidos.`);
-    if (Math.abs(v) > MAX_EXTENT) throw new Error(`${what} tiene un tamaño no válido.`);
+    if (!Number.isFinite(v)) throw new Error(tr(`${es} contiene valores inválidos.`, `${en} contains invalid values.`));
+    if (Math.abs(v) > MAX_EXTENT) throw new Error(tr(`${es} tiene un tamaño no válido.`, `${en} has an invalid size.`));
     if (v < min) min = v;
     if (v > max) max = v;
   }
-  if (!(max - min > 0) || max - min > MAX_EXTENT) throw new Error(`${what} tiene un tamaño no válido.`);
+  if (!(max - min > 0) || max - min > MAX_EXTENT) throw new Error(tr(`${es} tiene un tamaño no válido.`, `${en} has an invalid size.`));
 }
 

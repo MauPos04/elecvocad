@@ -1,3 +1,4 @@
+import { tr } from './lang';
 import { BufferGeometry, ExtrudeGeometry, Mesh, Vector3 } from 'three';
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
 import { SVGLoader } from 'three/examples/jsm/loaders/SVGLoader.js';
@@ -23,7 +24,7 @@ export function parseOBJ(text: string): Float32Array {
   });
   if (!geos.length) throw new Error('El archivo OBJ no contiene caras.');
   const out = collectPositions(geos);
-  assertValidPositions(out, 'El archivo OBJ');
+  assertValidPositions(out, 'obj');
   return out;
 }
 
@@ -49,14 +50,14 @@ export function svgUnitScale(svg: Element): number {
 /** Reject SVGs with active or external content instead of trying to render them. */
 export function validateSVG(text: string): Document {
   const doc = new DOMParser().parseFromString(text, 'image/svg+xml');
-  if (doc.getElementsByTagName('parsererror').length) throw new Error('SVG no válido.');
+  if (doc.getElementsByTagName('parsererror').length) throw new Error(tr('SVG no válido.', 'Invalid SVG.'));
   const root = doc.documentElement;
-  if (root.nodeName.toLowerCase() !== 'svg') throw new Error('SVG no válido.');
+  if (root.nodeName.toLowerCase() !== 'svg') throw new Error(tr('SVG no válido.', 'Invalid SVG.'));
   for (const el of Array.from(doc.getElementsByTagName('*'))) {
     const tag = el.nodeName.toLowerCase();
-    if (['script', 'foreignobject', 'iframe', 'image', 'use'].includes(tag)) throw new Error(`Elemento no soportado en el SVG: <${tag}>`);
+    if (['script', 'foreignobject', 'iframe', 'image', 'use'].includes(tag)) throw new Error(tr(`Elemento no soportado en el SVG: <${tag}>`, `Unsupported element in the SVG: <${tag}>`));
     for (const a of Array.from(el.attributes)) {
-      if (/^on/i.test(a.name)) throw new Error('El SVG contiene código (atributos on*).');
+      if (/^on/i.test(a.name)) throw new Error(tr('El SVG contiene código (atributos on*).', 'The SVG contains code (on* attributes).'));
       if (/href$/i.test(a.name) && !a.value.startsWith('#')) throw new Error('El SVG contiene referencias externas.');
     }
   }
@@ -67,7 +68,7 @@ export function validateSVG(text: string): Document {
 export function svgToPositions(text: string, height = 10): Float32Array {
   const doc = validateSVG(text);
   const k = svgUnitScale(doc.documentElement);
-  if (!Number.isFinite(k) || k <= 0) throw new Error('El SVG tiene un tamaño no válido.');
+  if (!Number.isFinite(k) || k <= 0) throw new Error(tr('El SVG tiene un tamaño no válido.', 'The SVG has an invalid size.'));
   const data = new SVGLoader().parse(text);
   const geos: BufferGeometry[] = [];
   for (const path of data.paths) {
@@ -81,7 +82,7 @@ export function svgToPositions(text: string, height = 10): Float32Array {
   }
   if (!geos.length) throw new Error('No se encontraron contornos.');
   const out = collectPositions(geos);
-  assertValidPositions(out, 'El archivo SVG');
+  assertValidPositions(out, 'svg');
   return out;
 }
 

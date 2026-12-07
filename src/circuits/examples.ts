@@ -3,8 +3,10 @@ import { CATALOG, pinWorld } from './catalog';
 import type { CircuitDoc, CPart, CWire, PartType, Pt, Rot } from './model';
 import { newId } from './model';
 import type { CKey } from './i18n';
+import { getLang } from '../core/lang';
 
-export const SKETCHES = {
+/** Example sketches in Spanish (default UI language). */
+export const SKETCHES_ES = {
   blink: `// Parpadeo: el LED del pin 13 se enciende 1 s y se apaga 1 s.
 void setup() {
   pinMode(13, OUTPUT);
@@ -110,6 +112,118 @@ void loop() {
 `,
 };
 
+type SketchKey = keyof typeof SKETCHES_ES;
+
+/** The same sketches with English comments and identifiers (same behaviour, line for line). */
+export const SKETCHES_EN: Record<SketchKey, string> = {
+  blink: `// Blink: the LED on pin 13 turns on for 1 s and off for 1 s.
+void setup() {
+  pinMode(13, OUTPUT);
+}
+
+void loop() {
+  digitalWrite(13, HIGH);
+  delay(1000);
+  digitalWrite(13, LOW);
+  delay(1000);
+}
+`,
+  traffic: `// Traffic light: green, yellow and red on pins 10, 11 and 12.
+const int GREEN = 10;
+const int YELLOW = 11;
+const int RED = 12;
+
+void turnOn(int pin, int ms) {
+  digitalWrite(pin, HIGH);
+  delay(ms);
+  digitalWrite(pin, LOW);
+}
+
+void setup() {
+  pinMode(GREEN, OUTPUT);
+  pinMode(YELLOW, OUTPUT);
+  pinMode(RED, OUTPUT);
+}
+
+void loop() {
+  turnOn(GREEN, 3000);
+  turnOn(YELLOW, 1000);
+  turnOn(RED, 3000);
+}
+`,
+  button: `// Push button on pin 2 (with the internal pull-up resistor) that turns on the LED on pin 13.
+void setup() {
+  pinMode(2, INPUT_PULLUP);
+  pinMode(13, OUTPUT);
+  Serial.begin(9600);
+}
+
+void loop() {
+  int pressed = digitalRead(2) == LOW;
+  digitalWrite(13, pressed ? HIGH : LOW);
+  delay(10);
+}
+`,
+  pot: `// The potentiometer (A0) sets the brightness of the LED on pin 9 and is shown in the serial monitor.
+void setup() {
+  Serial.begin(9600);
+}
+
+void loop() {
+  int reading = analogRead(A0);
+  analogWrite(9, reading / 4);
+  Serial.println(reading);
+  delay(100);
+}
+`,
+  servo: `// The servo on pin 9 sweeps from 0° to 180° and back.
+#include <Servo.h>
+
+Servo arm;
+
+void setup() {
+  arm.attach(9);
+}
+
+void loop() {
+  for (int a = 0; a <= 180; a += 10) {
+    arm.write(a);
+    delay(60);
+  }
+  for (int a = 180; a >= 0; a -= 10) {
+    arm.write(a);
+    delay(60);
+  }
+}
+`,
+  melody: `// Short melody on the buzzer on pin 8.
+int notes[] = {262, 294, 330, 349, 392, 440, 494, 523};
+
+void setup() {
+}
+
+void loop() {
+  for (int i = 0; i < 8; i++) {
+    tone(8, notes[i], 200);
+    delay(250);
+  }
+  noTone(8);
+  delay(1000);
+}
+`,
+  empty: `void setup() {
+  // runs once at start
+}
+
+void loop() {
+  // runs over and over
+}
+`,
+};
+
+/** Example sketches in the current UI language. */
+export function sketches(): Record<SketchKey, string> { return getLang() === 'en' ? SKETCHES_EN : SKETCHES_ES; }
+
 class B {
   parts: CPart[] = [];
   wires: CWire[] = [];
@@ -162,13 +276,13 @@ export const EXAMPLES: { id: string; name: CKey; build: () => CircuitDoc }[] = [
     return b.doc();
   } },
   { id: 'blink', name: 'ex_blink', build: () => {
-    const { b, u } = withBoard(SKETCHES.blink);
+    const { b, u } = withBoard(sketches().blink);
     b.ledCell(10, 'red', 220);
     b.wire(b.pin(u, 'D13'), [10, 5], 4, [[12, 18], [10, 18]]);
     return b.doc();
   } },
   { id: 'traffic', name: 'ex_traffic', build: () => {
-    const { b, u } = withBoard(SKETCHES.traffic);
+    const { b, u } = withBoard(sketches().traffic);
     b.ledCell(16, 'green', 220); b.ledCell(20, 'yellow', 220); b.ledCell(26, 'red', 220);
     b.wire(b.pin(u, 'D10'), [16, 5], 4, [[15, 20], [17.5, 20], [17.5, 14.5], [16, 14.5]]);
     b.wire(b.pin(u, 'D11'), [20, 5], 2, [[14, 19], [19.5, 19], [19.5, 14.5], [20, 14.5]]);
@@ -176,7 +290,7 @@ export const EXAMPLES: { id: string; name: CKey; build: () => CircuitDoc }[] = [
     return b.doc();
   } },
   { id: 'button', name: 'ex_button', build: () => {
-    const { b, u } = withBoard(SKETCHES.button);
+    const { b, u } = withBoard(sketches().button);
     b.ledCell(10, 'red', 220);
     b.add('button', 20, 7);
     b.wire(b.pin(u, 'D13'), [10, 5], 4, [[12, 18], [10, 18]]);
@@ -185,7 +299,7 @@ export const EXAMPLES: { id: string; name: CKey; build: () => CircuitDoc }[] = [
     return b.doc();
   } },
   { id: 'pot', name: 'ex_pot', build: () => {
-    const { b, u } = withBoard(SKETCHES.pot);
+    const { b, u } = withBoard(sketches().pot);
     b.ledCell(10, 'green', 220);
     b.add('pot', 20, 3);
     b.wire(b.pin(u, 'D9'), [10, 5], 4, [[16, 19], [10, 19]]);
@@ -197,7 +311,7 @@ export const EXAMPLES: { id: string; name: CKey; build: () => CircuitDoc }[] = [
   } },
   { id: 'servo', name: 'ex_servo', build: () => {
     const b = new B();
-    const u = b.add('ev1', UNO_X, UNO_Y, { code: SKETCHES.servo, program: 'code' });
+    const u = b.add('ev1', UNO_X, UNO_Y, { code: sketches().servo, program: 'code' });
     const s = b.add('servo', 36, 14);
     b.wire(b.pin(u, 'GND'), b.pin(s, 'gnd'), 0, [[11, 13]]);
     b.wire(b.pin(u, '5V'), b.pin(s, 'v'), 1, [[13, 44], [34, 44], [34, 14]]);
@@ -205,7 +319,7 @@ export const EXAMPLES: { id: string; name: CKey; build: () => CircuitDoc }[] = [
     return b.doc();
   } },
   { id: 'melody', name: 'ex_melody', build: () => {
-    const { b, u } = withBoard(SKETCHES.melody);
+    const { b, u } = withBoard(sketches().melody);
     b.add('piezo', 20, 7);
     b.wire(b.pin(u, 'D8'), [20, 5], 4, [[17, 19], [19, 19], [19, 8.5], [20, 8.5]]);
     b.wire([22, 6], [22, 16], 0, [[23, 8], [23, 15]]);

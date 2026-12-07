@@ -112,3 +112,6 @@ const LED_NAMES: Record<'es' | 'en', Record<string, string>> = {
   es: { red: 'rojo', yellow: 'amarillo', green: 'verde', blue: 'azul', white: 'blanco' }, en: { red: 'red', yellow: 'yellow', green: 'green', blue: 'blue', white: 'white' },
 };
 export const ledName = (c: string) => LED_NAMES[getLang()][c] ?? c;
+/** Terminal names are written in Spanish in the catalogue; this gives the English label (symbols and header names such as D13 or GND stay as they are). */
+const PIN_EN: Record<string, string> = { 'ánodo +': 'anode +', 'cátodo −': 'cathode −', 'ánodo': 'anode', 'cátodo': 'cathode', 'común': 'common', cursor: 'wiper', 'señal': 'signal' };
+export const pinLabel = (name: string) => (getLang() === 'en' ? PIN_EN[name] ?? name : name);

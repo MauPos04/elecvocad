@@ -2,6 +2,7 @@
  * Pure editor commands: (document, args) -> new document. Objects are treated as immutable,
  * so untouched objects are shared between history snapshots.
  */
+import { tr } from './lang';
 import { Box3, Matrix4, Vector3 } from 'three';
 import { exactWorldBounds, localBounds } from './geometry';
 import { assertValidPositions, encodeFloat32 } from './geometry-utils';
@@ -70,7 +71,7 @@ function mapIds(doc: DocumentState, ids: string[], fn: (o: SceneObject) => Scene
   return changed ? { ...doc, objects } : doc;
 }
 
-export interface AddOptions { position?: Vec3; id?: string; params?: PrimitiveParams; hole?: boolean }
+export interface AddOptions { position?: Vec3; id?: string; params?: PrimitiveParams; hole?: boolean; name?: string }
 
 export function addPrimitive(doc: DocumentState, type: PrimitiveType, opts: AddOptions = {}): { doc: DocumentState; id: string } {
   const d = SHAPE_DEFAULTS[type];
@@ -79,7 +80,7 @@ export function addPrimitive(doc: DocumentState, type: PrimitiveType, opts: AddO
     id,
     kind: 'primitive',
     primitive: type,
-    name: d.name,
+    name: opts.name ?? d.name,
     color: d.color,
     hole: opts.hole ?? false,
     params: { ...d.params, ...opts.params },
@@ -215,7 +216,7 @@ export function group(doc: DocumentState, ids: string[], mode: GroupMode = 'unio
   const g: GroupObject = {
     id: newId(),
     kind: 'group',
-    name: mode === 'bundle' ? 'Haz' : 'Grupo',
+    name: mode === 'bundle' ? tr('Haz', 'Bundle') : tr('Grupo', 'Group'),
     mode,
     color: firstSolid ? firstSolid.color : holeColor(),
     hole: allHoles,
@@ -290,7 +291,7 @@ export function mirror(doc: DocumentState, ids: string[], axis: 0 | 1 | 2): Docu
 
 /** Import a triangle soup; it is centred in XY and rested on the workplane. */
 export function importMesh(doc: DocumentState, positions: Float32Array, name = 'Malla importada'): { doc: DocumentState; id: string } {
-  assertValidPositions(positions, 'La malla');
+  assertValidPositions(positions, 'mesh');
   let minX = Infinity, minY = Infinity, minZ = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (let i = 0; i < positions.length; i += 3) {
     minX = Math.min(minX, positions[i]); maxX = Math.max(maxX, positions[i]);
