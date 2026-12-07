@@ -1,7 +1,7 @@
 # Design system — specification
 
 **Feature:** 003-design-system  
-**Status:** Shipped in 1.0 on `master` (Taller de cobre default, official Muesca logo).  
+**Status:** Shipped in 1.0 on `main` (Taller de cobre default, official Muesca logo).  
 **Source of detailed checkpoints:** `docs/ACCEPTANCE-DESIGN-V2.md`, `docs/THEMING.md` and `docs/BRANDING.md`.
 
 ## Why

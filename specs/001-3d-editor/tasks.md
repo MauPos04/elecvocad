@@ -1,6 +1,6 @@
 # 3D editor — tasks
 
-Checkbox state is relative to the **1.0 release candidate on `master`** (2026-12-07). Reconcile this list if `docs/ACCEPTANCE.md` is updated.
+Checkbox state is relative to the **1.0 release candidate on `main`** (2026-12-07). Reconcile this list if `docs/ACCEPTANCE.md` is updated.
 
 ## Done
 

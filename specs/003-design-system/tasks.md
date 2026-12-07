@@ -1,6 +1,6 @@
 # Design system — tasks
 
-Checkbox state is relative to the **1.0 release candidate on `master`** (2026-12-07). The design system was merged with a two-parent merge of `theme-tokens` into `master`.
+Checkbox state is relative to the **1.0 release candidate on `main`** (2026-12-07). The design system was merged with a two-parent merge of `theme-tokens` into `main`.
 
 ## Done
 
@@ -11,7 +11,7 @@ Checkbox state is relative to the **1.0 release candidate on `master`** (2026-12
 - [x] Sectioned inspector, catalogue tabs and drawer, My parts, view cube, scheme control
 - [x] `check:theme` and v2 acceptance map (`docs/ACCEPTANCE-DESIGN-V2.md`)
 - [x] Foldable / resizable panels and light/dark scheme persistence
-- [x] Merged into `master` with brand + theme + license checks all in `npm run check`
+- [x] Merged into `main` with brand + theme + license checks all in `npm run check`
 - [x] Circuit colours mapped to theme tokens (no leftover hard-coded circuit palette); Blockly and CodeMirror themed
 - [x] Official logo B (Muesca) installed in `public/brand/` under the fixed filenames; provisional wordmark removed; SVGs audited
 - [x] README screenshots regenerated (`docs/img/editor.png`, `docs/img/circuits.png` via `scripts/capture-readme.mjs`)

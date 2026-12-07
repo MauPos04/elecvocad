@@ -57,7 +57,7 @@ rendimiento que solo corre con `PERF=1`). Capturas reales en
   `public/brand/`, auditado (sin scripts ni referencias externas, texto en
   trazos, colores en `src/theme/`); ver [BRANDING.md](BRANDING.md).
 
-## Integración con Circuitos (master)
+## Integración con Circuitos (main)
 
 - `src/circuits/colors.ts` ya no tiene colores propios: lee `ThemeCss`, `ThemeCircuits` y el grupo nuevo `ThemeParts` (piezas físicas, LED y bandas de resistencias, iguales en claro y noche). `C`, `WIRE_COLORS`, `LED_HEX` y `BAND_HEX` se refrescan al cambiar de tema o esquema. Prueba: `tests/unit/circuit-colors.test.ts` (AA de la protoboard en los 4 temas, claro y noche).
 - La protoboard se queda clara de noche en todos los temas; `boardEdge` es `#8c7f70` en Taller de cobre.

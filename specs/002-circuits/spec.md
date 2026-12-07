@@ -1,7 +1,7 @@
 # Circuits — specification
 
 **Feature:** 002-circuits  
-**Status:** Shipped in 1.0 on `master` (merge `1c60a53`). Some criteria are manual or partial; six are in 1.1 (four deferred plus the two priority-S items F2-US-14.5 and F2-US-22.1).  
+**Status:** Shipped in 1.0 on `main` (merge `1c60a53`). Some criteria are manual or partial; six are in 1.1 (four deferred plus the two priority-S items F2-US-14.5 and F2-US-22.1).  
 **Source of detailed criteria:** [docs/ACCEPTANCE-PHASE2.md](../../docs/ACCEPTANCE-PHASE2.md) (104 items: 64 automated, 34 manual or partial, 4 deferred to 1.1, 2 priority-S items moved to 1.1).
 
 ## Product focus

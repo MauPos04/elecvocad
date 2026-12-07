@@ -10,7 +10,7 @@ Elecvocad es un simulador de circuitos con placa EV-1 y vista 3D que corre por c
 
 Elecvocad is an open-source, browser-only **circuit simulator with the EV-1 board and a 3D view**. The app opens in Circuit mode; 3D serves the circuits (enclosures from box, cylinder holes and text, exported as meshes for 3D printing; a 3D circuit view is planned, see ROADMAP P-111). In the same project file users wire a breadboard and an EV-1 board (ATmega328P, pin- and sketch-compatible with Arduino Uno). Nothing leaves the browser (IndexedDB / local files).
 
-Public repository: `github.com/<owner>/elecvocad` (push only `master`, after the checks below are green; never `--all`). Demo: GitHub Pages via `.github/workflows/pages.yml`. License: Apache-2.0. Copyright holder in `NOTICE`: "The Elecvocad Authors".
+Public repository: `github.com/<owner>/elecvocad` (push only `main`, after the checks below are green; never `--all`). Demo: GitHub Pages via `.github/workflows/pages.yml`. License: Apache-2.0. Copyright holder in `NOTICE`: "The Elecvocad Authors".
 
 Before changing behavior, read [STATUS.md](STATUS.md), [docs/METHODOLOGY.md](docs/METHODOLOGY.md), and the relevant `specs/*/tasks.md`.
 
@@ -42,7 +42,7 @@ npm run check        # typecheck + unit tests + licenses + compliance + brand + 
 npm run perf:csg     # quick CSG performance smoke (also run in CI)
 ```
 
-CI (`.github/workflows/ci.yml`) runs `npm run check`, the CSG smoke, the build and the Playwright suite on every push to `master` and on pull requests. To test a production build under a sub-path: `BASE_PATH=/elecvocad/ npm run build && BASE_PATH=/elecvocad/ npx vite preview`, then `SMOKE_URL=http://localhost:4173/elecvocad/ node scripts/smoke-preview.mjs`. Production builds do not expose `window.__elecvocad` / `window.__elecvocadCircuits`; the dev server (used by e2e) and builds with `VITE_TEST_HOOKS=1` do.
+CI (`.github/workflows/ci.yml`) runs `npm run check`, the CSG smoke, the build and the Playwright suite on every push to `main` and on pull requests. To test a production build under a sub-path: `BASE_PATH=/elecvocad/ npm run build && BASE_PATH=/elecvocad/ npx vite preview`, then `SMOKE_URL=http://localhost:4173/elecvocad/ node scripts/smoke-preview.mjs`. Production builds do not expose `window.__elecvocad` / `window.__elecvocadCircuits`; the dev server (used by e2e) and builds with `VITE_TEST_HOOKS=1` do.
 
 Before calling a feature or a release done, run `npm run check` and the e2e suite that covers the change. An optional performance e2e may be gated on `PERF=1`; do not treat a skipped perf test as a failure.
 
@@ -64,7 +64,7 @@ Before calling a feature or a release done, run `npm run check` and the e2e suit
 - Default UI language is Spanish; English is complete for shipped strings. Keep both in sync (`src/ui/i18n.ts`, `src/circuits/i18n.ts`).
 - Units are millimetres internally; Z is up; the default workplane is XY at Z = 0.
 - Prefer small, explicit TypeScript modules. Do not introduce a frontend framework.
-- Git: conventional prefixes already used in history (`feat:`, `fix:`, `docs:`, `chore:`, `ui:`, `test:`). Branch from `master`. Push only `master` to the public remote, never `--all` (other local branches may exist).
+- Git: conventional prefixes already used in history (`feat:`, `fix:`, `docs:`, `chore:`, `ui:`, `test:`). Branch from `main`. Push only `main` to the public remote, never `--all` (other local branches may exist).
 - Commits in this repository must keep the generic identity already used in history (`Factory Dev <dev@example.invalid>`). Do not commit with a personal name or email. `npm run check:compliance` fails otherwise.
 - New tests go next to the existing Vitest or Playwright files and use the criterion id in the title when they cover one (`F1-US-…` or `F2-US-…`).
 

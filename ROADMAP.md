@@ -12,7 +12,7 @@ Stable IDs. Do not renumber after other documents cite them. Status is one of: `
 | P-104 | Official Muesca logo in `public/brand/` | done | Full kit (wordmark light/dark, icon, favicons, apple-touch); audited, see `docs/BRANDING.md`. |
 | P-105 | Public documentation cleanup | done | Stale plans, acceptance headers, compliance, README screenshots and notices, `package.json` description, internal names removed. |
 | P-106 | Circuit 1.0 leftovers | active | Done: Circuits entry in the 3D catalogue (open workspace + examples). Open, non-blocking: "New → Circuit" in the project dialog (F2-US-01.1), deep reopen comparison (F2-US-19.2), cross-browser file check (F2-US-19.3), wire-preview tooltip with net name, dedicated motor/RGB e2e. |
-| P-107 | Release: CI, Pages workflow, hardening, secret scan, push only `master` | active | CI and Pages workflows, production CSP without `unsafe-eval`, test hooks hidden in production, gitleaks clean. Remaining: final independent QA on the exact release commit, then create the public repository and push `master` only (never `--all`). |
+| P-107 | Release: CI, Pages workflow, hardening, secret scan, push only `main` | active | CI and Pages workflows, production CSP without `unsafe-eval`, test hooks hidden in production, gitleaks clean. Remaining: final independent QA on the exact release commit, then create the public repository and push `main` only (never `--all`). |
 | P-108 | Accepted 1.0 gaps in the 3D acceptance table | deferred | Corner-handle scale, workplane-relative paste, per-face group colours, rotation angle overlay, formal fps numbers and similar partials — documented, not blocking. |
 
 ## Circuits refocus (post-1.0)

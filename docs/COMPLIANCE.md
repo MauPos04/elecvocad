@@ -42,7 +42,7 @@ Documento de cumplimiento del proyecto. Todo lo que aquí se afirma se puede com
 ## 4. Datos personales y secretos
 - Autor y committer de todos los commits: `Factory Dev <dev@example.invalid>` (configurado en `.git/config` local del repo).
 - Sin archivos `.env` (ignorados en `.gitignore`), sin claves ni tokens. La app no hace peticiones de red con datos del usuario: todo se guarda en `localStorage`/IndexedDB del navegador.
-- Publicación: solo se publica la rama `master` (nunca `git push --all`), después de que `npm run check`, las pruebas e2e y el build estén en verde. La demo de GitHub Pages se construye desde `master` con `.github/workflows/pages.yml` (sitio estático, sin backend).
+- Publicación: solo se publica la rama `main` (nunca `git push --all`), después de que `npm run check`, las pruebas e2e y el build estén en verde. La demo de GitHub Pages se construye desde `main` con `.github/workflows/pages.yml` (sitio estático, sin backend).
 - Escaneo de secretos antes de publicar: `gitleaks` sobre todo el historial y el árbol de trabajo, además de `npm run check:compliance`. Para reportar una vulnerabilidad, ver `SECURITY.md`.
 - Endurecimiento del build de producción: CSP sin `'unsafe-eval'` ni `'unsafe-inline'` en `script-src` (solo `'self' 'wasm-unsafe-eval'` para el motor CSG en WebAssembly) y sin `ws:` en `connect-src`; los ganchos de prueba `window.__elecvocad` y `window.__elecvocadCircuits` solo existen en el servidor de desarrollo (e2e) o en builds con `VITE_TEST_HOOKS=1`. Comprobación: `scripts/smoke-preview.mjs`.
 

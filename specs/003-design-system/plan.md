@@ -24,7 +24,7 @@ The official Muesca artwork is the product mark and is installed in `public/bran
 
 ## Merge history
 
-`theme-tokens` was merged into `master` with a two-parent merge; `npm run check` includes both `check:brand` and `check:theme`, and the editor, circuits, v2 and showcase e2e suites pass.
+`theme-tokens` was merged into `main` with a two-parent merge; `npm run check` includes both `check:brand` and `check:theme`, and the editor, circuits, v2 and showcase e2e suites pass.
 
 ## Testing
 

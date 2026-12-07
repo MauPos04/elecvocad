@@ -1,6 +1,6 @@
 # Circuits — tasks
 
-Checkbox state is relative to the **1.0 release candidate on `master`** (2026-12-07). Temperature sensor and DC motor are in 1.0.
+Checkbox state is relative to the **1.0 release candidate on `main`** (2026-12-07). Temperature sensor and DC motor are in 1.0.
 
 ## Done (1.0 core)
 

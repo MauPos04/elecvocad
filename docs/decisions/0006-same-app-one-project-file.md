@@ -22,5 +22,5 @@ Chosen option: "The same app and one project file." The top-level control switch
 ### Consequences
 
 * Good, because a case and its electronics travel together.
-* Neutral, because the design-system work and the circuits work can land on separate branches but must integrate on `master` before release.
+* Neutral, because the design-system work and the circuits work can land on separate branches but must integrate on `main` before release.
 

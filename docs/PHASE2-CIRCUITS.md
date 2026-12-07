@@ -1,4 +1,4 @@
-# Fase 2: Circuitos (estado en master)
+# Fase 2: Circuitos (estado en main)
 
 > **Vigente en la 1.0.** Ya no es un plan: el editor de circuitos está implementado en la misma app. Este archivo resume lo que el código hace hoy. El detalle de hitos está en `PHASE2-MILESTONES.md`, los 104 criterios en `ACCEPTANCE-PHASE2.md`, el compilador en `FIRMWARE-COMPILE.md` y lo diferido a 1.1 en `ROADMAP.md`.
 

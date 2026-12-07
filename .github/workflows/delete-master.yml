@@ -1,0 +1,34 @@
+name: Delete remote master
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/delete-master.yml
+
+permissions:
+  contents: write
+
+concurrency:
+  group: delete-master
+  cancel-in-progress: false
+
+jobs:
+  finalize:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Delete remote master, remove this workflow, commit
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git push origin --delete master
+          git rm -f .github/workflows/delete-master.yml
+          git commit -m "Usar main como rama principal"
+          git push origin HEAD:main

@@ -13,14 +13,14 @@ Elecvocad is a **circuit simulator with the EV-1 board and a 3D view**. Circuits
 
 | Item | State |
 |---|---|
-| Release | **1.0.0** published from `master` (QA passed on `ab6b05d`). The circuits refocus (phase A) lives on `refocus/circuitos` until it is merged into `master`. |
-| Public remote | Not created yet. Publish **only** `master` (`git push origin master`), never `--all`; other local branches are work in progress. |
+| Release | **1.0.0** published from `main` (QA passed on `ab6b05d`). The circuits refocus (phase A) lives on `refocus/circuitos` until it is merged into `main`. |
+| Public remote | Not created yet. Publish **only** `main` (`git push origin main`), never `--all`; other local branches are work in progress. |
 | App version | `1.0.0` in `package.json` and `src/config.ts` |
 | License | Apache-2.0, NOTICE holder "The Elecvocad Authors" |
 | CI | `.github/workflows/ci.yml`: `npm run check`, CSG performance smoke, build, Playwright e2e (Chromium) |
-| Demo | `.github/workflows/pages.yml` deploys `master` to GitHub Pages (`BASE_PATH=/<repo>/`) once Pages is enabled with source "GitHub Actions" |
+| Demo | `.github/workflows/pages.yml` deploys `main` to GitHub Pages (`BASE_PATH=/<repo>/`) once Pages is enabled with source "GitHub Actions" |
 
-## What works on `master`
+## What works on `main`
 
 **3D editor.** Catalogue: box, cylinder (also as a hole) and text; the engine still supports sixteen primitives (including a parametric gear) for old projects. Workplane and ruler, gizmos, body-drag move, Alt+drag copy, solid/hole grouping with manifold CSG, align, mirror, repeat, notes, local library and "My parts", import STL/OBJ/SVG, export STL/OBJ/glTF/SVG, view cube, real 3D catalogue thumbnails, sectioned inspector, Spanish/English UI. 152 criteria: 129 met, 18 partial, 5 not met. See [specs/001-3d-editor](specs/001-3d-editor/spec.md) and [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md).
 
@@ -33,7 +33,7 @@ Elecvocad is a **circuit simulator with the EV-1 board and a 3D view**. Circuits
 ## What is pending before publishing 1.0
 
 1. Independent QA on the exact release commit (re-run `npm run check`, e2e and the compliance scans on that SHA).
-2. Create the public GitHub repository, push `master` only, optionally push the `v1.0.0` tag, enable Pages (source: GitHub Actions).
+2. Create the public GitHub repository, push `main` only, optionally push the `v1.0.0` tag, enable Pages (source: GitHub Actions).
 3. Optional: a formal trademark search for the name and logo (SIC/USPTO/WIPO) if the project wants to register them; only a visual check was done.
 
 ## 1.1 backlog (not 1.0)
@@ -53,5 +53,5 @@ Oscilloscope (F2-US-13.1, 13.2), serial plotter (F2-US-16.6), schematic view (F2
 
 ## Next
 
-1. Independent QA on the release SHA, then publish `master` (see `ROADMAP.md` P-107).
+1. Independent QA on the release SHA, then publish `main` (see `ROADMAP.md` P-107).
 2. Start 1.1 (`ROADMAP.md`), beginning with circuit-canvas notes and two boards.

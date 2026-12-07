@@ -81,7 +81,7 @@ npm run dev          # http://localhost:5173
 
 El build es un sitio estático: se puede servir desde cualquier hosting de archivos. Por defecto usa rutas relativas; para servirlo bajo una subruta fija (por ejemplo GitHub Pages en `https://<usuario>.github.io/elecvocad/`) usa `BASE_PATH=/elecvocad/ npm run build`. `scripts/smoke-preview.mjs` comprueba un build de producción servido con `vite preview` (WASM, fuentes, medios de Blockly, simulador, CSP).
 
-**Integración continua.** `.github/workflows/ci.yml` ejecuta `npm run check`, la prueba de rendimiento del CSG, el build y las e2e de Playwright (Chromium) en cada push a `master` y en cada pull request. `.github/workflows/pages.yml` publica la demo en GitHub Pages desde `master`.
+**Integración continua.** `.github/workflows/ci.yml` ejecuta `npm run check`, la prueba de rendimiento del CSG, el build y las e2e de Playwright (Chromium) en cada push a `main` y en cada pull request. `.github/workflows/pages.yml` publica la demo en GitHub Pages desde `main`.
 
 ## Atajos de teclado
 

@@ -7,7 +7,7 @@
 | 1.0.x | ✅ |
 | < 1.0 | ❌ |
 
-Security fixes are released as 1.0.x patch versions from the `master` branch.
+Security fixes are released as 1.0.x patch versions from the `main` branch.
 
 ## Reporting a vulnerability
 

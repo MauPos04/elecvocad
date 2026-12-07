@@ -1,7 +1,7 @@
 # 3D editor — specification
 
 **Feature:** 001-3d-editor  
-**Status:** Shipped in 1.0 on `master`. Remaining gaps are listed in `tasks.md` and [docs/ACCEPTANCE.md](../../docs/ACCEPTANCE.md).  
+**Status:** Shipped in 1.0 on `main`. Remaining gaps are listed in `tasks.md` and [docs/ACCEPTANCE.md](../../docs/ACCEPTANCE.md).  
 **Source of detailed criteria:** `docs/ACCEPTANCE.md` (152 items: 129 met, 18 partial, 5 not met, as reviewed for 1.0).
 
 ## Role since the circuits refocus

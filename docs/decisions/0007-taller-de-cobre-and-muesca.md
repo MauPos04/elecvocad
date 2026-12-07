@@ -25,5 +25,5 @@ Chosen option: "Taller de cobre" as the default theme (with a night scheme), and
 ### Consequences
 
 * Good, because the product has a distinct, AA-checked identity and a color-blind-friendly wire palette.
-* Bad, because the merge into `master` had to remap every circuit colour to tokens and replace the earlier placeholder favicon (done before 1.0).
+* Bad, because the merge into `main` had to remap every circuit colour to tokens and replace the earlier placeholder favicon (done before 1.0).
 
