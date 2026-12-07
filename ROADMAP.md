@@ -20,8 +20,8 @@ Stable IDs. Do not renumber after other documents cite them. Status is one of: `
 | ID | Item | Status | Notes |
 |---|---|---|---|
 | P-110 | Phase A: circuits-first app (opens in Circuit mode with Blink running), catalogue reduced to box / cylinder / text, circuit-simulator README, tagline, description and `llms.txt`, compliance check accepts GitHub and Actions authors | done | Branch `refocus/circuitos`. Old projects with hidden primitives still load. |
-| P-111 | Phase B: 3D view of the circuit from the circuit document, procedural three.js models (EV-1, breadboard, LED that glows when lit in the simulation, resistor with color bands, push button, potentiometer, servo, 9 V battery, wires), 2D/3D toggle in Circuit mode | planned | No third-party assets; models follow the same theme tokens. Acceptance criteria to be written (Apollo). |
-| P-112 | Phase B: "Generate case" button for the EV-1 that exports an STL enclosure | planned | Reuses the box + cylinder-hole CSG and the STL exporter. |
+| P-111 | Phase B: 3D view of the circuit from the circuit document, procedural three.js models (EV-1, breadboard, LED that glows when lit in the simulation, resistor with color bands, push button, potentiometer, servo, 9 V battery, wires), 2D/3D toggle in Circuit mode | done | In `src/circuit3d/`. No third-party assets; models follow the same theme tokens. Acceptance criteria still to be written (Apollo). |
+| P-112 | Phase B: "Generate case" button for the EV-1 that exports an STL enclosure | done | Reuses the box + cylinder-hole CSG and the STL exporter. |
 | P-113 | Phase B: quick Argus smoke on every green milestone | planned | Short run, not a full QA. |
 
 ## 1.1
@@ -52,5 +52,5 @@ Stable IDs. Do not renumber after other documents cite them. Status is one of: `
 
 ## Next (for agents)
 
-1. Phase B of the circuits refocus (P-111, P-112), then the rest.
+1. Acceptance criteria and the Argus smoke for phase B (P-111 notes, P-113), then the rest.
 2. Suggested 1.1 order, unless `STATUS.md` says otherwise: P-206 → P-205 → P-202 → P-201 → P-203 → P-209, with P-106 leftovers as small fill-in tasks.
