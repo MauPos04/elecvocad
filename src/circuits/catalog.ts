@@ -90,6 +90,13 @@ const defs: PartDef[] = [
   { type: 'servo', category: 'output', body: [0.6, -2.2, 8, 2.2], pins: [p('gnd', 0, -1, 'GND'), p('v', 0, 0, '+5V'), p('sig', 0, 1, 'señal')], defaults: {}, tags: 'servo motor 180' },
   { type: 'motor', category: 'output', body: [-1, -5, 3, -0.4], pins: [p('p1', 0, 0, '1'), p('p2', 2, 0, '2')], defaults: {}, tags: 'motor dc' },
   { type: 'multimeter', category: 'instrument', body: [-1, -9, 6, -0.4], pins: [p('pos', 0, 0, 'V/A/Ω'), p('com', 5, 0, 'COM')], defaults: { mode: 'V' }, tags: 'multimetro multimeter voltimetro amperimetro' },
+  { type: 'capacitor', category: 'basic', body: [-0.6, -2.9, 2.6, -0.2], pins: [p('p1', 0, 0, '+'), p('p2', 2, 0, '−')], defaults: { farads: 10e-6 }, tags: 'condensador capacitor capacitancia electrolitico ceramico faradio' },
+  { type: 'inductor', category: 'basic', body: [0.5, -0.6, 3.5, 0.6], pins: [p('p1', 0, 0, '1'), p('p2', 4, 0, '2')], defaults: { henries: 10e-3 }, tags: 'bobina inductor inductancia henrio choke' },
+  { type: 'npn', category: 'basic', body: [-0.6, -1.9, 2.6, -0.2], pins: [p('e', 0, 0, 'E'), p('b', 1, 0, 'B'), p('c', 2, 0, 'C')], defaults: { beta: 100 }, tags: 'transistor npn bjt bipolar interruptor switch' },
+  { type: 'pnp', category: 'basic', body: [-0.6, -1.9, 2.6, -0.2], pins: [p('e', 0, 0, 'E'), p('b', 1, 0, 'B'), p('c', 2, 0, 'C')], defaults: { beta: 100 }, tags: 'transistor pnp bjt bipolar interruptor switch' },
+  { type: 'nmos', category: 'basic', body: [-0.9, -4.6, 2.9, -0.2], pins: [p('g', 0, 0, 'G'), p('d', 1, 0, 'D'), p('s', 2, 0, 'S')], defaults: { vth: 2 }, tags: 'mosfet transistor canal n nmos potencia interruptor switch' },
+  { type: 'funcgen', category: 'instrument', body: [-1, -7.4, 9, -0.4], pins: [p('pos', 0, 0, '+'), p('neg', 3, 0, 'COM')], defaults: { wave: 'sine', freq: 1000, amp: 2, offset: 0 }, tags: 'generador funciones señales signal generator seno cuadrada triangular onda' },
+  { type: 'scope', category: 'instrument', body: [-1.4, -12.8, 16.4, -0.4], pins: [p('ch1', 0, 0, 'CH1'), p('ch2', 4, 0, 'CH2'), p('gnd', 8, 0, 'GND')], defaults: { tdiv: 1e-3 }, tags: 'osciloscopio oscilloscope scope forma onda canal' },
   {
     type: 'ev1', category: 'board', body: [0, 0, UNO_W, UNO_H],
     pins: [...UNO_TOP.map(([id, x]) => p(id, x, 0, id)), ...UNO_BOTTOM.map(([id, x]) => p(id, x, UNO_H, id.startsWith('GND') ? 'GND' : id))],
@@ -99,15 +106,16 @@ const defs: PartDef[] = [
 
 export const CATALOG: Record<PartType, PartDef> = Object.fromEntries(defs.map((d) => [d.type, d])) as Record<PartType, PartDef>;
 export const PALETTE_ORDER: PartType[] = ['breadboard_full', 'breadboard_half', 'resistor', 'led', 'led_rgb', 'diode', 'button', 'switch_slide', 'pot', 'ldr', 'tmp36',
-  'piezo', 'servo', 'motor', 'battery9v', 'battery_aa', 'coin3v', 'ev1', 'multimeter'];
+  'piezo', 'servo', 'motor', 'battery9v', 'battery_aa', 'coin3v', 'ev1', 'multimeter', 'capacitor', 'inductor', 'npn', 'pnp', 'nmos', 'funcgen', 'scope'];
 
 /** Palette groups, circuits first (C3D-US-07.1). Order inside a group is the display order; every part appears once. */
-export const PALETTE_GROUPS: { id: 'boards' | 'basic' | 'actuators' | 'power' | 'instruments'; types: PartType[] }[] = [
+export const PALETTE_GROUPS: { id: 'boards' | 'basic' | 'semis' | 'actuators' | 'power' | 'instruments'; types: PartType[] }[] = [
   { id: 'boards', types: ['ev1', 'breadboard_full', 'breadboard_half'] },
-  { id: 'basic', types: ['led', 'resistor', 'button', 'pot', 'diode', 'led_rgb', 'switch_slide', 'ldr', 'tmp36'] },
+  { id: 'basic', types: ['led', 'resistor', 'button', 'pot', 'diode', 'led_rgb', 'switch_slide', 'ldr', 'tmp36', 'capacitor', 'inductor'] },
+  { id: 'semis', types: ['npn', 'pnp', 'nmos'] },
   { id: 'actuators', types: ['servo', 'motor', 'piezo'] },
   { id: 'power', types: ['battery9v', 'battery_aa', 'coin3v'] },
-  { id: 'instruments', types: ['multimeter'] },
+  { id: 'instruments', types: ['multimeter', 'scope', 'funcgen'] },
 ];
 
 export function pinWorld(part: CPart, pin: PinDef): [number, number] {

@@ -6,7 +6,8 @@ import { CATALOG, unoPinNumber } from '../catalog';
 import type { CircuitDoc, CPart } from '../model';
 import { AvrBoard } from '../mcu/avr-board';
 import { compileSketch, CompileError, PWM_PINS, RuntimeError, type McuHost, type SketchRunner } from '../mcu/interp';
-import { evaluateCircuit, type Alert, type CircuitResult, type PartState, type PinDrive } from './circuit';
+import { evaluateCircuit, needsAnalog, type Alert, type CircuitInputs, type CircuitResult, type PartState, type PinDrive } from './circuit';
+import { TransientCircuit } from './transient';
 
 export interface BoardError { partId: string; kind: 'compile' | 'runtime' | 'hex' | 'extraBoard'; key: string; line: number; args: string[] }
 export interface FrameView { timeUs: number; parts: Map<string, PartState>; alerts: Alert[]; result: CircuitResult; realtime: number }
@@ -38,6 +39,10 @@ export class SimEngine {
   private lastInt = 0;
   private acc = new Map<string, { b: number; rgb: [number, number, number]; r: number; s: number; w: number }>();
   private accT = 0;
+  /** Time-domain solver, when the circuit has capacitors, inductors, transistors, a generator or an oscilloscope. */
+  analog: TransientCircuit | null = null;
+  /** The network itself changed (button, switch, part value, damage): rebuild instead of only updating pin sources. */
+  private topoDirty = true;
 
   constructor(readonly doc: CircuitDoc) {}
 
@@ -70,14 +75,15 @@ export class SimEngine {
       }
       this.boards.push(b);
     });
+    if (needsAnalog(this.doc)) this.analog = new TransientCircuit(this.doc, this.inputs());
     this.markDirty();
     this.ensureSolved();
     return errors.filter((e) => e.kind !== 'extraBoard').length ? errors : errors;
   }
 
   // ---------- interaction ----------
-  press(id: string, down: boolean) { if (down) this.pressed.add(id); else this.pressed.delete(id); this.markDirty(); this.ensureSolved(); }
-  setLive(id: string, key: string, v: number | string) { this.live.set(id, { ...(this.live.get(id) ?? {}), [key]: v }); this.markDirty(); this.ensureSolved(); }
+  press(id: string, down: boolean) { if (down) this.pressed.add(id); else this.pressed.delete(id); this.topoDirty = true; this.markDirty(); this.ensureSolved(); }
+  setLive(id: string, key: string, v: number | string) { this.live.set(id, { ...(this.live.get(id) ?? {}), [key]: v }); this.topoDirty = true; this.markDirty(); this.ensureSolved(); }
   serialSend(partId: string, text: string) {
     const b = this.boards.find((x) => x.part.id === partId) ?? this.boards[0];
     if (!b) return;
@@ -89,12 +95,16 @@ export class SimEngine {
     const t0 = performance.now();
     const start = this.timeUs;
     this.acc.clear(); this.accT = 0; this.lastInt = this.timeUs;
-    const target = this.timeUs + Math.min(Math.max(realMs, 0), 100) * 1000;
+    let target = this.timeUs + Math.min(Math.max(realMs, 0), 100) * 1000;
     const deadline = t0 + budgetMs;
+    const an = this.analog;
+    // Time domain: never ask for more steps than the budget allows (the simulation runs slower than real time instead).
+    if (an) target = Math.min(target, this.timeUs + Math.max(1, Math.floor((budgetMs * 0.8) / Math.max(an.stepMs, 1e-4))) * an.h * 1e6);
     const active = this.boards.find((b) => b.runner || b.avr);
     try {
       if (active?.runner) active.runner.run(target, deadline);
       else if (active?.avr) active.avr.run(target, deadline);
+      else if (an) { this.ensureSolved(); this.timeUs = Math.max(this.timeUs, an.advanceTo(target / 1e6, deadline) * 1e6); }
       else this.setTime(target);
     } catch (e) {
       if (e instanceof RuntimeError && active) this.onError?.({ partId: active.part.id, kind: 'runtime', key: e.key, line: e.line, args: e.args });
@@ -102,8 +112,21 @@ export class SimEngine {
       if (active) active.runner = undefined;
     }
     this.ensureSolved();
-    this.integrate();
-    const view = this.view();
+    let view: Omit<FrameView, 'realtime'>;
+    if (an) {
+      let r = an.frame();
+      if (r.newlyDamaged.length) {
+        for (const id of r.newlyDamaged) this.damaged.add(id);
+        for (const a of r.alerts) if (a.kind === 'ledDamaged') this.runtimeAlerts.set(`dmg:${a.partId}`, a);
+        this.topoDirty = true; this.markDirty(); this.ensureSolved();
+        r = { ...r, parts: new Map([...r.parts].map(([id, s]) => [id, this.damaged.has(id) ? { ...s, damaged: true, brightness: 0, rgb: s.rgb ? [0, 0, 0] : undefined } : s])) };
+      }
+      this.result = an.current();
+      view = { timeUs: this.timeUs, parts: r.parts, alerts: [...r.alerts.filter((a) => a.kind !== 'ledDamaged'), ...this.runtimeAlerts.values()], result: r };
+    } else {
+      this.integrate();
+      view = this.view();
+    }
     const simMs = (this.timeUs - start) / 1000;
     return { ...view, realtime: realMs > 0 ? simMs / realMs : 1 };
   }
@@ -116,11 +139,22 @@ export class SimEngine {
     if (us <= this.timeUs) return;
     if (this.dirty && this.result) this.ensureSolved(); // pin changes take effect at the instant they happen
     this.timeUs = us;
+    if (this.analog) this.analog.advanceTo(us / 1e6);
     for (const b of this.boards) for (const [pin, end] of b.toneEnd) if (end <= us) { b.toneEnd.delete(pin); b.drives[pin] = { mode: 'out', level: 0 }; this.markDirty(); }
   }
   private markDirty() { this.dirty = true; }
+  private inputs(): CircuitInputs {
+    return { pressed: this.pressed, damaged: this.damaged, drives: new Map(this.boards.map((b) => [b.part.id, b.drives] as const)), live: this.live };
+  }
   private ensureSolved() {
     if (!this.dirty) return;
+    if (this.analog) {
+      this.dirty = false;
+      if (this.topoDirty) this.analog.rebuild(this.inputs()); else this.analog.setDrives(this.inputs());
+      this.topoDirty = false;
+      this.result = this.analog.current();
+      return;
+    }
     this.integrate();
     this.dirty = false;
     const drives = new Map(this.boards.map((b) => [b.part.id, b.drives] as const));
@@ -165,6 +199,7 @@ export class SimEngine {
   }
   private pinVolts(b: Board, pin: number): number {
     const id = pinId(pin);
+    if (this.analog) return this.analog.pinVoltage(b.part.id, id);
     return this.result.pinVoltage(b.part.id, id);
   }
   private traceDrives(b: Board) {

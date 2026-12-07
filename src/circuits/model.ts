@@ -8,7 +8,8 @@ export type PartType =
   | 'resistor' | 'led' | 'led_rgb' | 'diode'
   | 'battery9v' | 'battery_aa' | 'coin3v'
   | 'button' | 'switch_slide' | 'pot' | 'ldr' | 'tmp36'
-  | 'piezo' | 'servo' | 'motor' | 'multimeter' | 'ev1';
+  | 'piezo' | 'servo' | 'motor' | 'multimeter' | 'ev1'
+  | 'capacitor' | 'inductor' | 'npn' | 'pnp' | 'nmos' | 'funcgen' | 'scope';
 
 export interface CPart { id: string; type: PartType; x: number; y: number; rot: Rot; props: Record<string, PropValue> }
 export interface CWire { id: string; a: Pt; b: Pt; bends: Pt[]; color: number }
