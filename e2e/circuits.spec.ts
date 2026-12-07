@@ -216,7 +216,7 @@ test.describe('bloques', () => {
     // Persisted with the project
     await page.waitForTimeout(800);
     await page.reload();
-    await page.waitForFunction(() => !!(window as any).__elecvocadCircuits?.ws);
+    await page.waitForFunction(() => !!(window as any).__elecvocadCircuits?.ws && (window as any).__elecvocad?.ready === true);
     const after = await page.evaluate(() => (window as any).__elecvocadCircuits.store.doc.parts.find((p: any) => p.type === 'ev1').props);
     expect(after.editMode).toBe('text');
     expect(after.blocks).toContain('ev_program');

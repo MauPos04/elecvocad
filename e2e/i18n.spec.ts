@@ -35,7 +35,7 @@ test('v1.0.2: Spanish by default; the language picker is visible in both modes a
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
 
   await page.reload();
-  await page.waitForFunction(() => !!(window as any).__elecvocadCircuits?.ws);
+  await page.waitForFunction(() => !!(window as any).__elecvocadCircuits?.ws && (window as any).__elecvocad?.ready === true);
   await expect(page.getByTestId('cx-lang')).toHaveValue('en');
   await expect(page.getByTestId('example-blink')).toHaveText('Blinking LED');
   await expect(page.getByTestId('cx-start')).toContainText('Start');
