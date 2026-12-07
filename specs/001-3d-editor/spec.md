@@ -4,13 +4,17 @@
 **Status:** Shipped in 1.0 on `master`. Remaining gaps are listed in `tasks.md` and [docs/ACCEPTANCE.md](../../docs/ACCEPTANCE.md).  
 **Source of detailed criteria:** `docs/ACCEPTANCE.md` (152 items: 129 met, 18 partial, 5 not met, as reviewed for 1.0).
 
+## Role since the circuits refocus
+
+3D serves the circuits: enclosures for the board (box + cylinder holes + text, exported to STL). Phase B adds a 3D view of the circuit itself and a "Generate case" button for the EV-1 (see `specs/002-circuits/spec.md` and ROADMAP P-111, P-112).
+
 ## Why
 
 Beginners, classrooms, and makers need a 3D editor that runs in the browser with no account: place simple solids, turn some into holes, group them, and export a printable mesh.
 
 ## In scope (1.0)
 
-- At least 16 closed primitives, including a parametric gear. Default new solid is 20×20×20 mm, sitting on Z = 0.
+- Closed primitives in the engine (16, including a parametric gear). **Since the circuits refocus the catalogue only offers box, cylinder (also as a hole) and text**; the other types stay valid so old projects load. Default new solid is 20×20×20 mm, sitting on Z = 0.
 - Workplane with a configurable grid (free, or 0.1–10 mm), plane size 10–1000 mm, millimetres or inches (internal unit remains mm). Alternate workplane on a face (W) and an explicit return to the base plane.
 - Select, move, rotate, scale (gizmos, arrows, inspector). Dragging a shape body moves it on the workplane with grid snap; Alt+drag copies.
 - Solid / hole, group (union with hole subtraction, unfused array, intersection) and ungroup, using robust CSG.

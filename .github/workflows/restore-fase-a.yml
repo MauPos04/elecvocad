@@ -1,0 +1,63 @@
+name: Restore Fase A PNGs
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths:
+      - .github/workflows/restore-fase-a.yml
+      - .release-binaries/fase-a-pngs.tar.gz.b64
+
+permissions:
+  contents: write
+
+concurrency:
+  group: restore-fase-a
+  cancel-in-progress: false
+
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: master
+          fetch-depth: 0
+
+      - name: Decode PNGs, drop staging files, commit, update master and main
+        run: |
+          set -euo pipefail
+          test -f .release-binaries/fase-a-pngs.tar.gz.b64
+          python3 - <<'PY'
+          import base64, pathlib, tarfile, io
+          b64 = pathlib.Path(".release-binaries/fase-a-pngs.tar.gz.b64").read_text()
+          raw = base64.b64decode(b64)
+          tf = tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz")
+          expected = {
+            "docs/img/blocks.png",
+            "docs/img/circuits.png",
+            "docs/img/editor.png",
+            "docs/img/multimeter.png",
+          }
+          names = [m.name for m in tf.getmembers() if m.isfile()]
+          if set(names) != expected:
+              raise SystemExit(f"unexpected archive members: {names}")
+          for m in tf.getmembers():
+              if not m.isfile():
+                  continue
+              if m.name.startswith("/") or ".." in m.name.split("/"):
+                  raise SystemExit(f"unsafe path {m.name}")
+              dest = pathlib.Path(m.name)
+              dest.parent.mkdir(parents=True, exist_ok=True)
+              dest.write_bytes(tf.extractfile(m).read())
+              print("wrote", dest, dest.stat().st_size)
+          PY
+          git rm -f .github/workflows/restore-fase-a.yml
+          git rm -rf .release-binaries
+          git add -- docs/img/blocks.png docs/img/circuits.png docs/img/editor.png docs/img/multimeter.png
+          git status --short
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Refocus: Elecvocad como plataforma de circuitos con placa EV-1 y vista 3D"
+          git push origin HEAD:master
+          git push --force origin HEAD:main

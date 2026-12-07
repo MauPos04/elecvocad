@@ -18,8 +18,10 @@ async function snap(page: Page, name: string) {
 async function demoScene(page: Page) {
   await page.evaluate(() => {
     const app = (window as any).__elecvocad.app;
-    app.addShape('box', [-40, -10, 0]); app.addShape('cylinder', [-5, 25, 0]); app.addShape('torus', [-30, 35, 0]);
-    app.addShape('cone', [-25, -45, 0]); app.addShape('sphere', [25, -15, 0]); app.addShape('star', [50, 20, 0]); app.addShape('gear', [5, -5, 0]);
+    // Enclosure for the EV-1: a box with cylinder holes (no loose primitives).
+    app.addShape('box', [0, 0, 0]);
+    app.addShape('cylinder', [-20, 0, 0], [0, 0, 0], { hole: true }); app.addShape('cylinder', [20, 0, 0], [0, 0, 0], { hole: true });
+    app.addShape('text', [0, -40, 0]);
   });
 }
 async function open(page: Page, s: 'light' | 'dark') {
@@ -39,7 +41,7 @@ async function snapLedOn(page: Page, name: string) {
   }
   throw new Error(`could not capture ${name} with the LED on`);
 }
-async function thumbs(page: Page) { await expect(page.locator('[data-testid=shape-gear] img')).toBeVisible({ timeout: 30_000 }); }
+async function thumbs(page: Page) { await expect(page.locator('[data-testid=shape-cylinder] img')).toBeVisible({ timeout: 30_000 }); }
 async function toCircuits(page: Page) { await page.getByTestId('mode-circuit').click(); await expect(page.getByTestId('circuits')).toBeVisible(); }
 async function runBlink(page: Page) {
   await page.getByTestId('example-blink').click();
@@ -50,13 +52,13 @@ async function runBlink(page: Page) {
 test('3D editor, light + catalogue drawer + inspector', async ({ page }) => {
   await open(page, 'light');
   await demoScene(page);
-  await page.evaluate(() => { const E = (window as any).__elecvocad; E.store.select([E.store.doc.objects[6].id]); });
+  await page.evaluate(() => { const E = (window as any).__elecvocad; E.store.select([E.store.doc.objects[0].id]); });
   await thumbs(page);
   await snap(page, '01-editor-3d-claro');
   await page.getByTestId('viewport-canvas').focus();
   await page.keyboard.press('/');
   await expect(page.getByTestId('catalog-drawer')).toBeVisible();
-  await page.getByTestId('drawer-shape-cone').first().hover();
+  await page.getByTestId('drawer-shape-cylinder').first().hover();
   await expect(page.getByTestId('catalog-pop')).toBeVisible();
   await snap(page, '03-catalogo-cajon');
   await page.keyboard.press('Escape');
@@ -64,7 +66,7 @@ test('3D editor, light + catalogue drawer + inspector', async ({ page }) => {
   await expect(page.getByTestId('circuits-open')).toBeVisible();
   await snap(page, '09-catalogo-pestana-circuitos');
   await page.getByTestId('tab-basicas').click();
-  await page.evaluate(() => { const E = (window as any).__elecvocad; E.store.select([E.store.doc.objects[6].id]); });
+  await page.evaluate(() => { const E = (window as any).__elecvocad; E.store.select([E.store.doc.objects[0].id]); });
   await expect(page.getByTestId('insp-sec-transform')).toBeVisible();
   await snap(page, '04-inspector');
 });
@@ -72,7 +74,7 @@ test('3D editor, light + catalogue drawer + inspector', async ({ page }) => {
 test('3D editor, night', async ({ page }) => {
   await open(page, 'dark');
   await demoScene(page);
-  await page.evaluate(() => { const E = (window as any).__elecvocad; E.store.select([E.store.doc.objects[6].id]); });
+  await page.evaluate(() => { const E = (window as any).__elecvocad; E.store.select([E.store.doc.objects[0].id]); });
   await thumbs(page);
   await expect(page.locator('html')).toHaveAttribute('data-scheme', 'dark');
   await snap(page, '02-editor-3d-noche');

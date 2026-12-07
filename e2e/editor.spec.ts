@@ -37,9 +37,12 @@ test('F1-US-01.2 click a shape, then click the plane to place it (snapped)', asy
   expect(o.transform.position[1]).toBeCloseTo(20, 6);
 });
 
-test('F1-US-01.3/.5 all 16 shapes (15 + gear) exist and search filters them', async ({ page }) => {
-  for (const s of ['box', 'cylinder', 'sphere', 'cone', 'pyramid', 'wedge', 'roof', 'halfsphere', 'torus', 'tube', 'paraboloid', 'polygon', 'star', 'heart', 'gear', 'text']) {
+test('catalogue (circuits focus) offers only box, cylinder and text; no loose primitives; search filters them', async ({ page }) => {
+  for (const s of ['box', 'cylinder', 'text']) {
     await expect(page.getByTestId(`shape-${s}`)).toBeVisible();
+  }
+  for (const s of ['sphere', 'cone', 'pyramid', 'wedge', 'roof', 'halfsphere', 'torus', 'tube', 'paraboloid', 'polygon', 'star', 'heart', 'gear']) {
+    await expect(page.getByTestId(`shape-${s}`)).toHaveCount(0);
   }
   await page.getByTestId('shape-search').fill('cil');
   await expect(page.getByTestId('shape-cylinder')).toBeVisible();
@@ -299,7 +302,7 @@ test('language switch, shortcuts dialog and settings persist', async ({ page }) 
   await page.getByTestId('btn-help').click();
   await expect(page.getByTestId('help-dialog')).toBeVisible();
   await expect(page.getByTestId('about')).toContainText('Elecvocad');
-  expect(await page.title()).toBe('Elecvocad');
+  expect(await page.title()).toBe('Elecvocad — circuit simulator with the EV-1 board and a 3D view');
   await shot(page, '11-help-en');
   await page.getByTestId('help-close').click();
   await page.reload();
@@ -309,7 +312,7 @@ test('language switch, shortcuts dialog and settings persist', async ({ page }) 
   await expect(page.getByTestId('btn-undo')).toHaveAttribute('aria-label', /Undo/);
 });
 
-test('every shape can be placed and the scene renders', async ({ page }) => {
+test('every shape type (catalogue ones and legacy ones from old projects) can be placed and the scene renders', async ({ page }) => {
   const types = ['box', 'cylinder', 'sphere', 'cone', 'pyramid', 'wedge', 'roof', 'halfsphere', 'torus', 'tube', 'paraboloid', 'polygon', 'star', 'heart', 'gear', 'text'];
   for (let i = 0; i < types.length; i++) {
     await placeShape(page, types[i], [-70 + (i % 5) * 35, -40 + Math.floor(i / 5) * 40, 0]);

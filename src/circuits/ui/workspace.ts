@@ -1,5 +1,5 @@
 /** Circuits workspace: palette, SVG canvas, inspector, code drawer, serial monitor and simulation loop. */
-import { CATALOG, LED_COLORS, PALETTE_ORDER, parseOhms, partBox, partPins, formatSi, formatValue } from '../catalog';
+import { CATALOG, LED_COLORS, PALETTE_GROUPS, parseOhms, partBox, partPins, formatSi, formatValue } from '../catalog';
 import { C, WIRE_COLORS } from '../colors';
 import { EXAMPLES, SKETCHES } from '../examples';
 import { ct, errText, ledName, partName, type CKey } from '../i18n';
@@ -23,7 +23,6 @@ type DragState =
   | { kind: 'press'; id: string };
 
 const SNAP = (v: number) => Math.round(v);
-const CATS = ['breadboard', 'basic', 'power', 'input', 'output', 'board', 'instrument'] as const;
 
 export class CircuitWorkspace {
   readonly el: HTMLElement;
@@ -129,16 +128,22 @@ export class CircuitWorkspace {
       const q = search.value.trim().toLowerCase();
       list.replaceChildren();
       let n = 0;
-      for (const cat of CATS) {
-        const types = PALETTE_ORDER.filter((t) => CATALOG[t].category === cat && (!q || `${partName(t)} ${CATALOG[t].tags}`.toLowerCase().includes(q)));
+      for (const g of PALETTE_GROUPS) {
+        const types = g.types.filter((t) => !q || `${partName(t)} ${CATALOG[t].tags}`.toLowerCase().includes(q));
         if (!types.length) continue;
-        list.append(h('h3', {}, ct(`cat_${cat}` as CKey)));
+        list.append(h('h3', { 'data-testid': `grp-${g.id}` }, ct(`grp_${g.id}` as CKey)));
         for (const t of types) {
           n++;
-          const b = h('button', { class: 'cx-pitem', 'data-testid': `part-${t}`, draggable: 'true', title: partName(t), onclick: () => this.startPlacing(t) }, h('span', { class: 'cx-pdot', 'data-cat': cat }), partName(t));
+          const b = h('button', { class: 'cx-pitem', 'data-testid': `part-${t}`, draggable: 'true', title: partName(t), onclick: () => this.startPlacing(t) }, h('span', { class: 'cx-pdot', 'data-cat': CATALOG[t].category }), partName(t));
           b.addEventListener('dragstart', (e) => { e.dataTransfer?.setData('text/x-elecvocad-part', t); });
           list.append(b);
         }
+      }
+      // Cases / accessories: placeholder until phase B ("Generate case" for the EV-1).
+      if (!q || `${ct('grp_cases')} ${ct('genCase')} caja case`.toLowerCase().includes(q)) {
+        n++;
+        list.append(h('h3', { 'data-testid': 'grp-cases' }, ct('grp_cases')),
+          h('button', { class: 'cx-pitem', disabled: 'true', 'data-testid': 'part-gencase', title: ct('genCaseSoon') }, h('span', { class: 'cx-pdot', 'data-cat': 'board' }), `${ct('genCase')} · ${ct('genCaseSoon')}`));
       }
       if (!n) list.append(h('p', { class: 'cx-muted' }, ct('noResults')));
     };

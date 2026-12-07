@@ -1,10 +1,10 @@
 # Elecvocad
 
-> Open-source, browser-only 3D modeling and beginner electronics. No account, no server. The simulated board is the EV-1, pin- and sketch-compatible with Arduino Uno. Apache-2.0.
+> Open-source circuit simulator with the EV-1 board and a 3D view (simulador de circuitos con placa EV-1 y vista 3D), browser-only. The app opens in Circuits mode with a Blink example; 3D serves the circuits (enclosures with STL export; a 3D circuit view is next). No account, no server. The simulated board is the EV-1, pin- and sketch-compatible with Arduino Uno. Apache-2.0.
 
 Agents should start with `AGENTS.md`, then `STATUS.md` and `docs/METHODOLOGY.md`. Detailed acceptance evidence lives in `docs/ACCEPTANCE.md` and `docs/ACCEPTANCE-PHASE2.md`.
 
-Arduino is a trademark of Arduino SA. Elecvocad is not affiliated with, associated with, authorized by, or endorsed by Arduino SA. Elecvocad is an independent project; the non-affiliation notice for the 3D editor that inspired it is in `README.md`.
+Arduino is a trademark of Arduino SA. Elecvocad is not affiliated with, associated with, authorized by, or endorsed by Arduino SA. Elecvocad is an independent project; the non-affiliation notice for the editor that inspired it is in `README.md`.
 
 ## Start here
 

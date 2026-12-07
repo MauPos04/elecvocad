@@ -18,11 +18,7 @@ async function demoScene(page: Page) {
     const app = (window as any).__elecvocad.app;
     app.addShape('box', [-40, -10, 0]);
     app.addShape('cylinder', [-5, 25, 0]);
-    app.addShape('torus', [-30, 35, 0]);
-    app.addShape('cone', [-25, -45, 0]);
-    app.addShape('sphere', [25, -15, 0]);
-    app.addShape('star', [50, 20, 0]);
-    app.addShape('gear', [5, -5, 0]);
+    app.addShape('text', [5, -45, 0]);
   });
 }
 
@@ -49,19 +45,19 @@ test('v2 P0 rich status bar: selection chip, counts, Claro/Noche/Sistema; dev-on
   await expect(page.getByTestId('status-selection')).toHaveText('Sin selección');
   await expect(page.getByTestId('theme-label')).toBeHidden();
   await demoScene(page);
-  await page.evaluate(() => { const E = (window as any).__elecvocad; E.store.select([E.store.doc.objects[6].id]); });
-  await expect(page.getByTestId('status-selection')).toContainText('Engranaje');
+  await page.evaluate(() => { const E = (window as any).__elecvocad; E.store.select([E.store.doc.objects[2].id]); });
+  await expect(page.getByTestId('status-selection')).toContainText('Texto');
   await expect(page.getByTestId('status-selection')).toContainText('mm');
-  await expect(page.getByTestId('counts')).toContainText('7 formas');
+  await expect(page.getByTestId('counts')).toContainText('3 formas');
   await page.getByTestId('scheme-light').click();
   await expect(page.locator('html')).toHaveAttribute('data-scheme', 'light');
-  await expect(page.locator('[data-testid=shape-gear] img')).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('[data-testid=shape-cylinder] img')).toBeVisible({ timeout: 20_000 });
   await snap(page, 'v2-01-editor-claro');
   await page.getByTestId('scheme-dark').click();
   await expect(page.locator('html')).toHaveAttribute('data-scheme', 'dark');
   expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--bg').trim())).toBe('#17130f');
   await expect(page.getByTestId('scheme-dark')).toHaveAttribute('aria-checked', 'true');
-  await expect(page.locator('[data-testid=shape-gear] img')).toBeVisible({ timeout: 20_000 }); // thumbnails re-render in the night palette
+  await expect(page.locator('[data-testid=shape-cylinder] img')).toBeVisible({ timeout: 20_000 }); // thumbnails re-render in the night palette
   await snap(page, 'v2-02-editor-noche');
   await page.getByTestId('scheme-system').click();
   await page.goto('/?dev=1');
@@ -71,7 +67,7 @@ test('v2 P0 rich status bar: selection chip, counts, Claro/Noche/Sistema; dev-on
 
 test('v2 P0 catalogue thumbnails are real 3D renders; skeleton only with motion allowed', async ({ page }) => {
   await expect(page.locator('[data-testid=shape-box] img')).toHaveAttribute('src', /^data:image\/png;base64,/);
-  await expect(page.locator('[data-testid=shape-gear] img')).toHaveAttribute('src', /^data:image\/png;base64,/, { timeout: 20_000 });
+  await expect(page.locator('[data-testid=shape-cylinder] img')).toHaveAttribute('src', /^data:image\/png;base64,/, { timeout: 20_000 });
   await snap(page, 'v2-03-catalogo-panel', { x: 0, y: 40, width: 260, height: 820 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   expect(await page.locator('[data-testid=shape-box]').evaluate((el) => getComputedStyle(el).transitionDuration)).toBe('0s');
@@ -103,7 +99,7 @@ test('v2 P0 contact shadows: on for a normal scene, auto-off above the measured 
   expect(await page.evaluate(() => (window as any).__elecvocad.viewport.shadowsActive)).toBe(false);
   await expect(page.getByTestId('status-shadows')).toBeVisible();
   await expect(page.getByTestId('counts')).toContainText('200 formas');
-  await expect(page.locator('[data-testid=shape-gear] img')).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('[data-testid=shape-cylinder] img')).toBeVisible({ timeout: 20_000 });
   await snap(page, 'v2-09-200-formas');
   await page.evaluate(() => { const E = (window as any).__elecvocad; E.store.run('menos', (d: any) => ({ ...d, objects: d.objects.slice(0, 20) })); });
   expect(await page.evaluate(() => (window as any).__elecvocad.viewport.shadowsActive)).toBe(true);
@@ -135,7 +131,7 @@ test('v2 P1 catalogue tabs: search inside the tab, empty state with clear, keybo
 });
 
 test('v2 P1 catalogue drawer: «/», 6 columns, favourites, most used, pop-over, ⇧+clic hole, Esc', async ({ page }) => {
-  await page.evaluate(() => { const app = (window as any).__elecvocad.app; app.addShape('torus', [60, 60, 0]); app.addShape('torus', [-60, 60, 0]); });
+  await page.evaluate(() => { const app = (window as any).__elecvocad.app; app.addShape('cylinder', [60, 60, 0]); app.addShape('cylinder', [-60, 60, 0]); });
   await page.getByTestId('viewport-canvas').focus();
   await page.keyboard.press('/');
   const drawer = page.getByTestId('catalog-drawer');
@@ -143,13 +139,13 @@ test('v2 P1 catalogue drawer: «/», 6 columns, favourites, most used, pop-over,
   await expect(page.getByTestId('drawer-search')).toBeFocused();
   const cols = await drawer.locator('.v2-grid').first().evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length);
   expect(cols).toBe(6);
-  await drawer.locator('[data-testid=drawer-sect-basicas] + .v2-grid').getByTestId('fav-star').click();
+  await drawer.locator('[data-testid=drawer-sect-basicas] + .v2-grid').getByTestId('fav-text').click();
   await expect(page.getByTestId('drawer-sect-fav')).toBeVisible();
-  await expect(drawer.locator('.v2-sect + .v2-grid').first().getByTestId('drawer-shape-star')).toBeVisible();
+  await expect(drawer.locator('.v2-sect + .v2-grid').first().getByTestId('drawer-shape-text')).toBeVisible();
   await page.getByTestId('drawer-sort').selectOption('used');
   const basics = drawer.locator('[data-testid=drawer-sect-basicas] + .v2-grid > *');
-  await expect(basics.first()).toHaveAttribute('data-testid', 'drawer-shape-torus');
-  await drawer.locator('[data-testid=drawer-sect-basicas] + .v2-grid').getByTestId('drawer-shape-cone').hover();
+  await expect(basics.first()).toHaveAttribute('data-testid', 'drawer-shape-cylinder');
+  await drawer.locator('[data-testid=drawer-sect-basicas] + .v2-grid').getByTestId('drawer-shape-box').hover();
   const pop = page.getByTestId('catalog-pop');
   await expect(pop).toBeVisible();
   await expect(pop).toContainText('Tamaño inicial');
@@ -168,8 +164,8 @@ test('v2 P1 catalogue drawer: «/», 6 columns, favourites, most used, pop-over,
   expect(last.hole).toBe(true);
   // favourites and usage persist
   const prefs = await page.evaluate(() => JSON.parse(localStorage.getItem('elecvocad:catalog') ?? '{}'));
-  expect(prefs.fav).toContain('star');
-  expect(prefs.used.torus).toBe(2);
+  expect(prefs.fav).toContain('text');
+  expect(prefs.used.cylinder).toBe(3);
 });
 
 test('v2 P1 Mis piezas: save the selection as a piece (IndexedDB), reinsert it, survives reload, delete', async ({ page }) => {
@@ -204,9 +200,9 @@ test('v2 P1 Mis piezas: save the selection as a piece (IndexedDB), reinsert it, 
 });
 
 test('v2 P1 inspector in sections: persisted open state, header actions, coloured axis scrub', async ({ page }) => {
-  await page.evaluate(() => { const app = (window as any).__elecvocad.app; app.addShape('gear', [0, 0, 0]); });
+  await page.evaluate(() => { const app = (window as any).__elecvocad.app; app.addShape('text', [0, 0, 0]); });
   for (const s of ['object', 'transform', 'params', 'align', 'notes']) await expect(page.getByTestId(`insp-sec-${s}`)).toBeVisible();
-  await expect(page.getByTestId('insp-header')).toContainText('Engranaje');
+  await expect(page.getByTestId('insp-header')).toContainText('Texto');
   await snap(page, 'v2-06-inspector');
   // scrub X position: 30 px → +10 mm, with Shift ×10
   const b = (await page.getByTestId('insp-pos-x-scrub').boundingBox())!;

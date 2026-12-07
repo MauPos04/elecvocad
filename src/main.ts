@@ -10,7 +10,7 @@ import { App } from './ui/app';
 import { mountCircuits } from './circuits';
 
 // Circuit workspace + [3D | Circuito] switch; registers its project section before the app restores the autosave.
-mountCircuits();
+const circuits = mountCircuits();
 const root = document.getElementById('app');
 if (!root) throw new Error('Missing #app root');
 root.textContent = '…';
@@ -18,4 +18,5 @@ root.textContent = '…';
 void initCsg(() => wasmUrl).finally(() => {
   root.textContent = '';
   new App(root);
+  circuits.seedWelcome();
 });

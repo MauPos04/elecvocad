@@ -15,6 +15,15 @@ Stable IDs. Do not renumber after other documents cite them. Status is one of: `
 | P-107 | Release: CI, Pages workflow, hardening, secret scan, push only `master` | active | CI and Pages workflows, production CSP without `unsafe-eval`, test hooks hidden in production, gitleaks clean. Remaining: final independent QA on the exact release commit, then create the public repository and push `master` only (never `--all`). |
 | P-108 | Accepted 1.0 gaps in the 3D acceptance table | deferred | Corner-handle scale, workplane-relative paste, per-face group colours, rotation angle overlay, formal fps numbers and similar partials — documented, not blocking. |
 
+## Circuits refocus (post-1.0)
+
+| ID | Item | Status | Notes |
+|---|---|---|---|
+| P-110 | Phase A: circuits-first app (opens in Circuit mode with Blink running), catalogue reduced to box / cylinder / text, circuit-simulator README, tagline, description and `llms.txt`, compliance check accepts GitHub and Actions authors | done | Branch `refocus/circuitos`. Old projects with hidden primitives still load. |
+| P-111 | Phase B: 3D view of the circuit from the circuit document, procedural three.js models (EV-1, breadboard, LED that glows when lit in the simulation, resistor with color bands, push button, potentiometer, servo, 9 V battery, wires), 2D/3D toggle in Circuit mode | planned | No third-party assets; models follow the same theme tokens. Acceptance criteria to be written (Apollo). |
+| P-112 | Phase B: "Generate case" button for the EV-1 that exports an STL enclosure | planned | Reuses the box + cylinder-hole CSG and the STL exporter. |
+| P-113 | Phase B: quick Argus smoke on every green milestone | planned | Short run, not a full QA. |
+
 ## 1.1
 
 | ID | Item | Status | Notes |
@@ -43,5 +52,5 @@ Stable IDs. Do not renumber after other documents cite them. Status is one of: `
 
 ## Next (for agents)
 
-1. Finish P-107: independent QA on the exact release commit, then publish `master` only.
+1. Phase B of the circuits refocus (P-111, P-112), then the rest.
 2. Suggested 1.1 order, unless `STATUS.md` says otherwise: P-206 → P-205 → P-202 → P-201 → P-203 → P-209, with P-106 leftovers as small fill-in tasks.

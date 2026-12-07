@@ -1,6 +1,7 @@
 /** Mounts the circuit workspace next to the 3D editor, with a [Diseño 3D | Circuito] switch. */
 import { TEST_HOOKS } from '../config';
 import './circuits.css';
+import { AUTOSAVE_KEY, loadFromStorage } from '../core/persistence';
 import { notifyProjectExtensionChange, registerProjectExtension } from '../core/serialize';
 import { getLang } from '../ui/i18n';
 import { brandLogoSrc } from '../brand';
@@ -13,9 +14,15 @@ import { CircuitStore } from './store';
 import { CircuitWorkspace } from './ui/workspace';
 
 const MODE_KEY = 'elecvocad:mode';
+const WELCOME_KEY = 'elecvocad:welcomed';
 type Mode = '3d' | 'circuit';
 
-export function mountCircuits(): void {
+export interface CircuitsHandle {
+  /** First run only (nothing saved yet): load the Blink example on the EV-1 and start the simulation. */
+  seedWelcome(): void;
+}
+
+export function mountCircuits(): CircuitsHandle {
   const store = new CircuitStore();
   let loading = false;
   registerProjectExtension({
@@ -39,8 +46,17 @@ export function mountCircuits(): void {
     const logo = document.querySelector<HTMLImageElement>('[data-testid=cx-brand-logo]');
     if (logo) logo.src = brandLogoSrc(resolvedScheme());
   });
+  // Circuits focus: the app opens in Circuit mode unless the user last left it in 3D.
   let mode: Mode = 'circuit';
-  try { mode = localStorage.getItem(MODE_KEY) === '3d' ? '3d' : localStorage.getItem(MODE_KEY) === 'circuit' ? 'circuit' : '3d'; } catch { mode = '3d'; }
+  try {
+    const stored = localStorage.getItem(MODE_KEY);
+    mode = stored === '3d' ? '3d' : 'circuit';
+    // A legacy project that only has 3D solids (no circuit) opens in 3D so it does not look lost (C3D-US-06.3).
+    if (!stored) {
+      const raw = localStorage.getItem(AUTOSAVE_KEY);
+      if (raw) { const p = JSON.parse(raw) as { objects?: unknown[]; circuit?: unknown }; if (Array.isArray(p.objects) && p.objects.length > 0 && !p.circuit) mode = '3d'; }
+    }
+  } catch { /* private mode or damaged autosave: keep the default */ }
 
   const bar = document.createElement('nav');
   bar.className = 'cx-modebar';
@@ -53,7 +69,7 @@ export function mountCircuits(): void {
     const group = document.createElement('div');
     group.className = 'cx-seg';
     group.setAttribute('role', 'tablist');
-    for (const [m, label] of [['3d', ct('mode3d')], ['circuit', ct('modeCircuit')]] as const) {
+    for (const [m, label] of [['circuit', ct('modeCircuit')], ['3d', ct('mode3d')]] as const) {
       const b = document.createElement('button');
       b.textContent = label;
       b.dataset.testid = `mode-${m}`;
@@ -164,4 +180,17 @@ export function mountCircuits(): void {
     };
   };
   if (document.body) start(); else document.addEventListener('DOMContentLoaded', start);
+
+  return {
+    seedWelcome() {
+      try {
+        if (localStorage.getItem(WELCOME_KEY) || loadFromStorage(localStorage)) return;
+        localStorage.setItem(WELCOME_KEY, '1');
+      } catch { return; }
+      if (!ws || store.doc.parts.length || store.doc.wires.length) return;
+      ws.insertExample('blink');
+      ws.fit();
+      if (mode === 'circuit') ws.startSim();
+    },
+  };
 }

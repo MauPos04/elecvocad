@@ -17,7 +17,8 @@ export interface CatalogItem {
   name?: string;
 }
 
-const BASIC: PrimitiveType[] = ['box', 'cylinder', 'sphere', 'cone', 'pyramid', 'wedge', 'roof', 'halfsphere', 'torus', 'tube', 'paraboloid', 'polygon', 'star', 'heart', 'gear', 'text'];
+/** Circuits focus: the catalogue only offers what an enclosure needs. Other primitives still load from old projects (types.ts / geometry.ts keep them). */
+const BASIC: PrimitiveType[] = ['box', 'cylinder', 'text'];
 
 export const CATALOG_ITEMS: CatalogItem[] = [
   ...BASIC.map((type) => ({ id: type, type, tab: 'basicas' as const })),

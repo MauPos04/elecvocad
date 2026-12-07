@@ -4,11 +4,11 @@ Instructions for coding agents and humans continuing Elecvocad. This is the sing
 
 ## Spanish (short)
 
-Elecvocad es un editor 3D y de circuitos que corre por completo en el navegador: sin cuenta, sin servidor y sin enviar datos a ningún sitio. La interfaz está en español por defecto, con inglés opcional. La placa del simulador se llama EV-1; en la interfaz no aparece la marca Arduino. En la documentación sí se puede decir que es compatible con Arduino Uno, siempre con la nota de no afiliación. Las reglas largas para agentes están en inglés en el resto de este archivo.
+Elecvocad es un simulador de circuitos con placa EV-1 y vista 3D que corre por completo en el navegador (la app abre en Circuitos; el 3D está al servicio de los circuitos): sin cuenta, sin servidor y sin enviar datos a ningún sitio. La interfaz está en español por defecto, con inglés opcional. La placa del simulador se llama EV-1; en la interfaz no aparece la marca Arduino. En la documentación sí se puede decir que es compatible con Arduino Uno, siempre con la nota de no afiliación. Las reglas largas para agentes están en inglés en el resto de este archivo.
 
 ## Project
 
-Elecvocad is an open-source, browser-only 3D modeler and beginner electronics workspace. Users combine shapes (including holes and groups), export meshes for 3D printing, and — in the same project file — wire a breadboard and an EV-1 board (ATmega328P, pin- and sketch-compatible with Arduino Uno). Nothing leaves the browser (IndexedDB / local files).
+Elecvocad is an open-source, browser-only **circuit simulator with the EV-1 board and a 3D view**. The app opens in Circuit mode; 3D serves the circuits (enclosures from box, cylinder holes and text, exported as meshes for 3D printing; a 3D circuit view is planned, see ROADMAP P-111). In the same project file users wire a breadboard and an EV-1 board (ATmega328P, pin- and sketch-compatible with Arduino Uno). Nothing leaves the browser (IndexedDB / local files).
 
 Public repository: `github.com/<owner>/elecvocad` (push only `master`, after the checks below are green; never `--all`). Demo: GitHub Pages via `.github/workflows/pages.yml`. License: Apache-2.0. Copyright holder in `NOTICE`: "The Elecvocad Authors".
 

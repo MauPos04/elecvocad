@@ -5,7 +5,7 @@
  *     (descriptive reference + non-affiliation notice): checked in the working tree, in file and
  *     folder names, and in the whole git history (contents and commit messages).
  *  2. No obvious secrets (API keys, tokens, private keys, passwords) and no .env files.
- *  3. No personal data: commit authors must use the generic identity; no e-mail addresses in
+ *  3. No personal data: commit authors must use the generic identity or GitHub's noreply/Actions identities; no e-mail addresses in
  *     project files except the generic placeholder domains.
  * Exit code 1 on any finding.
  */
@@ -36,6 +36,15 @@ const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
 // Third-party notices legitimately contain their authors' contact data.
 const EMAIL_EXEMPT = [/^THIRD_PARTY_LICENSES$/, /^vendor\//, /^package-lock\.json$/];
 const ALLOWED_AUTHORS = new Set(['Factory Dev <dev@example.invalid>']);
+// Commits made on GitHub (web editor, connector uploads, merges) or by Actions are not personal data leaks:
+// the generic "GitHub" identity, GitHub's own noreply addresses and the Actions bot are accepted.
+// A real person's name with a private e-mail is still rejected.
+const GITHUB_IDENTITY = [
+  /^GitHub <noreply@github\.com>$/,
+  /^github-actions\[bot\] <(?:\d+\+)?github-actions\[bot\]@users\.noreply\.github\.com>$/,
+  /^[^<>]+ <(?:\d+\+)?[A-Za-z0-9-]+(?:\[bot\])?@users\.noreply\.github\.com>$/,
+];
+const isAllowedIdentity = (id) => ALLOWED_AUTHORS.has(id) || GITHUB_IDENTITY.some((re) => re.test(id));
 
 const findings = [];
 const files = [...new Set([...git('ls-files').split('\n'), ...git('ls-files', '--others', '--exclude-standard').split('\n')])].filter(Boolean);
@@ -75,8 +84,8 @@ if (revs.length) {
   }
   for (const l of git('log', '--all', '--format=%an <%ae>|%cn <%ce>|%s').split('\n').filter(Boolean)) {
     const [author, committer, subject] = l.split('|');
-    if (!ALLOWED_AUTHORS.has(author)) findings.push(`commit author is not the generic identity: ${author}`);
-    if (!ALLOWED_AUTHORS.has(committer)) findings.push(`commit committer is not the generic identity: ${committer}`);
+    if (!isAllowedIdentity(author)) findings.push(`commit author is not the generic or GitHub noreply identity: ${author}`);
+    if (!isAllowedIdentity(committer)) findings.push(`commit committer is not the generic or GitHub noreply identity: ${committer}`);
     if (BRAND_RE.test(subject)) findings.push(`forbidden brand word in commit message: ${subject}`);
   }
 }

@@ -4,6 +4,7 @@ import { getLang } from '../ui/i18n';
 const es = {
   mode3d: 'Diseño 3D', modeCircuit: 'Circuito', modeSwitch: 'Tipo de editor', schemeLabel: 'Apariencia', schemeLight: 'Claro', schemeNight: 'Noche', schemeSystem: 'Sistema',
   parts: 'Piezas', searchParts: 'Buscar pieza…', noResults: 'Sin resultados', examples: 'Ejemplos',
+  grp_boards: 'Placas', grp_basic: 'Básicos', grp_actuators: 'Actuadores', grp_power: 'Alimentación', grp_instruments: 'Instrumentos', grp_cases: 'Cajas / accesorios', genCase: 'Generar caja', genCaseSoon: 'próximamente',
   cat_breadboard: 'Protoboards', cat_basic: 'Básicos', cat_power: 'Alimentación', cat_input: 'Entrada', cat_output: 'Salida', cat_board: 'Microcontrolador', cat_instrument: 'Instrumentos',
   undo: 'Deshacer', redo: 'Rehacer', rotate: 'Rotar (R)', duplicate: 'Duplicar (Ctrl+D)', delete: 'Borrar (Supr)', newCircuit: 'Circuito nuevo', confirmNew: '¿Vaciar el circuito? Puedes deshacerlo con Ctrl+Z.',
   start: 'Iniciar', stop: 'Detener', startHint: 'Iniciar/detener la simulación (Ctrl+Enter)', code: 'Código', codeHint: 'Panel de código (Ctrl+Shift+K)', fit: 'Encuadrar (F)', zoomIn: 'Acercar', zoomOut: 'Alejar',
@@ -38,13 +39,14 @@ const es = {
   e_unknownType: '«{0}» no es un tipo conocido', e_badNumber: 'Número no válido', e_noBody: 'La función «{0}» se declaró pero no se definió', e_returnValue: '«{0}» debe devolver un valor',
   e_returnVoid: '«{0}» es void y no puede devolver un valor', e_badType: 'Tipo no válido para «{0}»', e_badArray: 'Tamaño de array no válido en «{0}»', e_tooManyInit: 'Demasiados valores iniciales en «{0}»',
   e_tooLong: 'Bucle demasiado largo dentro de una función usada en una expresión', e_hexError: 'Archivo .hex no válido: {0}', e_extraBoard: 'Solo se simula una placa por circuito en esta versión',
-  ex_led: 'LED con pila', ex_series: 'Serie y paralelo', ex_blink: 'Parpadeo', ex_traffic: 'Semáforo', ex_button: 'Pulsador', ex_pot: 'Potenciómetro → LED', ex_servo: 'Servo', ex_melody: 'Melodía',
+  ex_led: 'LED con pila', ex_series: 'Serie y paralelo', ex_blink: 'LED parpadeante', ex_traffic: 'Semáforo', ex_button: 'Pulsador', ex_pot: 'Potenciómetro → LED', ex_servo: 'Servo', ex_melody: 'Melodía',
   disclaimer: 'Simulación educativa simplificada (DC + digital): no certifica el comportamiento del hardware real.',
 };
 type Dict = typeof es;
 const en: Dict = {
   mode3d: '3D design', modeCircuit: 'Circuit', modeSwitch: 'Editor type', schemeLabel: 'Appearance', schemeLight: 'Light', schemeNight: 'Night', schemeSystem: 'System',
   parts: 'Parts', searchParts: 'Search parts…', noResults: 'No results', examples: 'Examples',
+  grp_boards: 'Boards', grp_basic: 'Basics', grp_actuators: 'Actuators', grp_power: 'Power', grp_instruments: 'Instruments', grp_cases: 'Cases / accessories', genCase: 'Generate case', genCaseSoon: 'coming soon',
   cat_breadboard: 'Breadboards', cat_basic: 'Basic', cat_power: 'Power', cat_input: 'Input', cat_output: 'Output', cat_board: 'Microcontroller', cat_instrument: 'Instruments',
   undo: 'Undo', redo: 'Redo', rotate: 'Rotate (R)', duplicate: 'Duplicate (Ctrl+D)', delete: 'Delete (Del)', newCircuit: 'New circuit', confirmNew: 'Clear the circuit? You can undo with Ctrl+Z.',
   start: 'Start', stop: 'Stop', startHint: 'Start/stop the simulation (Ctrl+Enter)', code: 'Code', codeHint: 'Code panel (Ctrl+Shift+K)', fit: 'Fit (F)', zoomIn: 'Zoom in', zoomOut: 'Zoom out',
@@ -79,7 +81,7 @@ const en: Dict = {
   e_unknownType: '"{0}" is not a known type', e_badNumber: 'Invalid number', e_noBody: 'Function "{0}" is declared but not defined', e_returnValue: '"{0}" must return a value',
   e_returnVoid: '"{0}" is void and cannot return a value', e_badType: 'Invalid type for "{0}"', e_badArray: 'Invalid array size in "{0}"', e_tooManyInit: 'Too many initial values in "{0}"',
   e_tooLong: 'Loop too long inside a function used in an expression', e_hexError: 'Invalid .hex file: {0}', e_extraBoard: 'Only one board per circuit is simulated in this version',
-  ex_led: 'LED and battery', ex_series: 'Series and parallel', ex_blink: 'Blink', ex_traffic: 'Traffic light', ex_button: 'Push button', ex_pot: 'Potentiometer → LED', ex_servo: 'Servo', ex_melody: 'Melody',
+  ex_led: 'LED and battery', ex_series: 'Series and parallel', ex_blink: 'Blinking LED', ex_traffic: 'Traffic light', ex_button: 'Push button', ex_pot: 'Potentiometer → LED', ex_servo: 'Servo', ex_melody: 'Melody',
   disclaimer: 'Simplified educational simulation (DC + digital): it does not certify real hardware behaviour.',
 };
 

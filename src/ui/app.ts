@@ -108,7 +108,7 @@ export class App {
   private render() {
     this.root.replaceChildren();
     document.documentElement.lang = getLang();
-    document.title = APP_NAME;
+    document.title = `${APP_NAME} — ${getLang() === 'en' ? 'circuit simulator with the EV-1 board and a 3D view' : 'simulador de circuitos con placa EV-1 y vista 3D'}`;
     const btn = (id: string, ic: string, label: string, onclick: () => void, extra: Record<string, string> = {}) =>
       h('button', { class: 'tb', 'data-testid': id, title: label, 'aria-label': label, onclick: () => onclick(), ...extra }, icon(ic), h('span', { class: 'tb-label' }, label));
 
@@ -1377,7 +1377,7 @@ function helpDialog(): HTMLDialogElement {
   const d = h('dialog', { class: 'help', 'data-testid': 'help-dialog', 'aria-label': t('shortcuts') },
     h('h2', {}, t('shortcuts')),
     h('table', {}, h('tbody', {}, ...rows.map(([a, b]) => h('tr', {}, h('td', {}, a), h('td', {}, h('kbd', {}, b)))))),
-    h('p', { class: 'about', 'data-testid': 'about' }, `${APP_NAME} ${APP_VERSION} · ${getLang() === 'en' ? 'Open source 3D and circuits editor that runs in your browser' : 'Editor 3D y de circuitos open source que funciona en tu navegador'} · Apache-2.0`),
+    h('p', { class: 'about', 'data-testid': 'about' }, `${APP_NAME} ${APP_VERSION} · ${getLang() === 'en' ? 'Circuit simulator with the EV-1 board and a 3D view, open source, in your browser' : 'Simulador de circuitos con placa EV-1 y vista 3D, open source, en tu navegador'} · Apache-2.0`),
     h('form', { method: 'dialog' }, h('button', { class: 'primary', 'data-testid': 'help-close' }, t('close'))));
   return d;
 }

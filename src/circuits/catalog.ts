@@ -101,6 +101,15 @@ export const CATALOG: Record<PartType, PartDef> = Object.fromEntries(defs.map((d
 export const PALETTE_ORDER: PartType[] = ['breadboard_full', 'breadboard_half', 'resistor', 'led', 'led_rgb', 'diode', 'button', 'switch_slide', 'pot', 'ldr', 'tmp36',
   'piezo', 'servo', 'motor', 'battery9v', 'battery_aa', 'coin3v', 'ev1', 'multimeter'];
 
+/** Palette groups, circuits first (C3D-US-07.1). Order inside a group is the display order; every part appears once. */
+export const PALETTE_GROUPS: { id: 'boards' | 'basic' | 'actuators' | 'power' | 'instruments'; types: PartType[] }[] = [
+  { id: 'boards', types: ['ev1', 'breadboard_full', 'breadboard_half'] },
+  { id: 'basic', types: ['led', 'resistor', 'button', 'pot', 'diode', 'led_rgb', 'switch_slide', 'ldr', 'tmp36'] },
+  { id: 'actuators', types: ['servo', 'motor', 'piezo'] },
+  { id: 'power', types: ['battery9v', 'battery_aa', 'coin3v'] },
+  { id: 'instruments', types: ['multimeter'] },
+];
+
 export function pinWorld(part: CPart, pin: PinDef): [number, number] {
   const r = rotatePt(pin.at, part.rot);
   return [part.x + r[0], part.y + r[1]];

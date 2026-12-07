@@ -11,7 +11,16 @@ export async function shot(page: Page, name: string) {
   await page.screenshot({ path: resolve(SHOTS, `${name}.png`) });
 }
 
-export async function openApp(page: Page) {
+/** Types the catalogue no longer offers (circuits focus): they are still valid in documents, so tests add them through the app API. */
+const HIDDEN_TYPES = new Set(['sphere', 'cone', 'pyramid', 'wedge', 'roof', 'halfsphere', 'torus', 'tube', 'paraboloid', 'polygon', 'star', 'heart', 'gear']);
+
+/** Opens the app the way the 3D editor tests expect: 3D mode, no first-run welcome example. Pass `{ fresh: true }` for the real first-run experience. */
+export async function openApp(page: Page, opts: { fresh?: boolean } = {}) {
+  if (!opts.fresh) {
+    await page.addInitScript(() => {
+      try { if (!localStorage.getItem('elecvocad:mode')) localStorage.setItem('elecvocad:mode', '3d'); localStorage.setItem('elecvocad:welcomed', '1'); } catch { /* */ }
+    });
+  }
   await page.goto('/');
   await page.waitForFunction(() => (window as any).__elecvocad?.ready === true);
 }
@@ -31,8 +40,11 @@ export async function canvasBox(page: Page) {
 /** Click a shape in the panel, then click the plane at the screen point of a world position. */
 export async function placeShape(page: Page, type: string, world: [number, number, number] = [0, 0, 0]) {
   const p = await page.evaluate((w) => (window as any).__elecvocad.viewport.worldToScreen(w), world);
-  await page.getByTestId(`shape-${type}`).click();
-  await page.mouse.click(p.x, p.y);
+  if (HIDDEN_TYPES.has(type)) await page.evaluate(([t, w]) => (window as any).__elecvocad.app.addShape(t, w), [type, world] as const);
+  else {
+    await page.getByTestId(`shape-${type}`).click();
+    await page.mouse.click(p.x, p.y);
+  }
   await expect.poll(async () => (await objects(page)).length).toBeGreaterThan(0);
 }
 

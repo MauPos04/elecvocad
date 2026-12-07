@@ -2,29 +2,48 @@
 
 ![Elecvocad](public/brand/logo.svg)
 
-**From solid to circuit, in the browser.**
+**Simulador de circuitos con placa EV-1 y vista 3D.** · *Circuit simulator with the EV-1 board and a 3D view.*
 
-Editor open source que funciona 100 % en el navegador, pensado para principiantes, aulas y makers: modela en 3D con formas, huecos y grupos, exporta a STL, y monta y simula circuitos con la placa EV-1. Sin cuenta, sin servidor y sin enviar datos a ningún sitio: todo se guarda en tu navegador.
+Simulador open source que funciona 100 % en el navegador, pensado para principiantes, aulas y makers: monta circuitos en una protoboard, programa la placa EV-1 con bloques o código, mide con el multímetro y comprueba el resultado en tiempo real. La app abre directamente en **Circuitos**, con un ejemplo listo (Blink en la EV-1). El 3D está al servicio de los circuitos: una vista 3D del circuito y cajas a medida (caja y huecos cilíndricos, exportables a STL). Sin cuenta, sin servidor y sin enviar datos a ningún sitio: todo se guarda en tu navegador.
 
-> **Aviso de no afiliación (ES).** Elecvocad es un proyecto independiente inspirado en la forma de trabajar de editores 3D educativos como Tinkercad. No está afiliado, patrocinado ni respaldado por Autodesk, Inc. Tinkercad y Autodesk son marcas comerciales de Autodesk, Inc. Elecvocad no usa código, recursos, iconos, fuentes, textos ni servicios de ese producto.
+> **Aviso de no afiliación (ES).** Elecvocad es un proyecto independiente inspirado en la forma de trabajar de editores educativos de 3D y electrónica como Tinkercad. No está afiliado, patrocinado ni respaldado por Autodesk, Inc. Tinkercad y Autodesk son marcas comerciales de Autodesk, Inc. Elecvocad no usa código, recursos, iconos, fuentes, textos ni servicios de ese producto.
 >
-> **Non-affiliation notice (EN).** Elecvocad is an independent project inspired by the way educational 3D editors such as Tinkercad work. It is not affiliated with, sponsored by, or endorsed by Autodesk, Inc. Tinkercad and Autodesk are trademarks of Autodesk, Inc. Elecvocad does not use any code, assets, icons, fonts, text, or services from that product.
+> **Non-affiliation notice (EN).** Elecvocad is an independent project inspired by the way educational 3D and electronics editors such as Tinkercad work. It is not affiliated with, sponsored by, or endorsed by Autodesk, Inc. Tinkercad and Autodesk are trademarks of Autodesk, Inc. Elecvocad does not use any code, assets, icons, fonts, text, or services from that product.
 >
 > **Nota de marca (ES).** Arduino es una marca registrada de Arduino SA. Elecvocad no está afiliado, asociado, autorizado ni respaldado por Arduino SA. La placa EV-1 es un diseño propio de Elecvocad, compatible a nivel de pines y de sketches con Arduino Uno (ATmega328P).
 >
 > **Trademark note (EN).** Arduino is a trademark of Arduino SA. Elecvocad is not affiliated with, associated with, authorized by, or endorsed by Arduino SA. The EV-1 board is an original Elecvocad design that is pin- and sketch-compatible with Arduino Uno (ATmega328P).
 
-![Editor 3D](docs/img/editor.png)
+![Blink en la placa EV-1: el LED parpadea mientras corre la simulación](docs/img/circuits.png)
 
-![Editor de circuitos con la placa EV-1](docs/img/circuits.png)
+![Multímetro midiendo un circuito en serie](docs/img/multimeter.png)
 
-Capturas de la versión 1.0 con el tema por defecto «Taller de cobre» y el logo «Muesca»: arriba el editor 3D, abajo el editor de circuitos con la placa EV-1 (selector [Diseño 3D | Circuito] en la barra superior).
+![Editor de bloques de la EV-1](docs/img/blocks.png)
 
-**English.** Elecvocad is an open-source editor that runs entirely in the browser, for beginners, classrooms and makers: model in 3D with shapes, holes and groups, export to STL, then build and simulate circuits on the EV-1 board (blocks or code). No account, no server, no data sent anywhere. The UI is in Spanish by default with a complete English option (header selector). Agents and contributors: start with [AGENTS.md](AGENTS.md) and [STATUS.md](STATUS.md).
+![Vista 3D: caja a medida con huecos](docs/img/editor.png)
 
-## Funciones (fase 1)
+Capturas con el tema por defecto «Taller de cobre» y el logo «Muesca»: primero el circuito (Blink en la EV-1), luego el multímetro, el editor de bloques y la vista 3D de caja (selector [Diseño 3D | Circuito] en la barra superior).
 
-- **16 formas**: caja (con bisel), cilindro y polígono (lados 3–64), esfera, cono, pirámide, cuña, techo, media esfera, toroide, tubo, paraboloide, estrella, corazón, texto (fuente 5×7 hecha para el proyecto, siguiendo la convención habitual de mapas de bits 5×7) y **engranaje paramétrico** (dientes 6–60, módulo). Todas son mallas cerradas.
+**English.** Elecvocad is an open-source **circuit simulator with the EV-1 board and a 3D view** that runs entirely in the browser, for beginners, classrooms and makers: build circuits on a breadboard, program the EV-1 (blocks or code), measure with the multimeter, and get an STL enclosure from the 3D view. It opens in Circuit mode with a ready-to-run Blink example. Next up (phase B): a 3D view of the circuit itself (procedural models, a 2D/3D toggle) and a "Generate case" button for the EV-1. No account, no server, no data sent anywhere. The UI is in Spanish by default with a complete English option (header selector). Agents and contributors: start with [AGENTS.md](AGENTS.md) and [STATUS.md](STATUS.md).
+
+## Circuitos (el centro de la app)
+La app abre en **Circuito**, con el ejemplo Blink funcionando en la EV-1. Cambia a **Diseño 3D** con el selector [Diseño 3D | Circuito] de arriba. El circuito se guarda en el mismo proyecto que el diseño 3D.
+
+- Protoboards de 830 y 400 puntos con tiras y rieles que conectan como en una real; resaltado de la tira al pasar el ratón.
+- Piezas: resistencia (valor editable y bandas de color), LED de colores y RGB, diodo, pilas de 9 V, AA ×1–4 y de botón, pulsador, interruptor deslizante, potenciómetro, fotorresistencia, sensor de temperatura, zumbador, servo, motor DC, multímetro (V, A, Ω) y la **placa EV-1** (ATmega328P).
+- Cables por clic o arrastre, 10 colores (teclas 0–9), codos, mover, rotar (R), duplicar (Ctrl+D), borrar (Supr), deshacer/rehacer.
+- Simulación DC en tiempo real (Ctrl+Enter): LED que se enciende, avisa (> 20 mA) o se daña (≥ 100 mA), cortocircuitos, patas sin conectar, polaridad, sobrecorriente de pines (> 40 mA). Panel «Comprobación» antes de simular.
+- Programación de la EV-1: **Texto** (subconjunto de C/C++ para sketches `.ino`, errores en español con línea), **Bloques** y **Bloques + Texto** (Blockly), o **Cargar firmware (.hex)** compilado fuera y ejecutado con avr8js. Monitor serie con envío. Exportar `.ino` y lista de componentes (CSV).
+- 8 ejemplos propios: LED con pila, serie y paralelo, parpadeo, semáforo, pulsador, potenciómetro → LED, servo y melodía.
+
+Detalles: [docs/PHASE2-CIRCUITS.md](docs/PHASE2-CIRCUITS.md) (qué hay implementado), [docs/FIRMWARE-COMPILE.md](docs/FIRMWARE-COMPILE.md), [docs/PHASE2-MILESTONES.md](docs/PHASE2-MILESTONES.md), [docs/ACCEPTANCE-PHASE2.md](docs/ACCEPTANCE-PHASE2.md). Lo que queda para 1.1 está en [ROADMAP.md](ROADMAP.md).
+
+La placa EV-1 es compatible a nivel de pines y de sketches con Arduino Uno (ATmega328P); ver la nota de marca al principio de este README.
+
+## Diseño 3D (cajas para tus circuitos)
+
+El catálogo ofrece lo útil para una caja: **caja** (con bisel), **cilindro** (también como hueco, para agujeros de LED, cables o tornillos) y **texto** (fuente 5×7 hecha para el proyecto, siguiendo la convención habitual de mapas de bits 5×7). Los proyectos antiguos que contienen otras formas (esfera, cono, toroide, etc.) se siguen abriendo sin cambios; solo dejaron de ofrecerse en el catálogo.
+
 - **Plano de trabajo** con rejilla configurable (libre, 0,1–10 mm), tamaño de plano 10–1000 mm, unidades mm o pulgadas; **plano de trabajo alternativo** sobre cualquier cara (W) y botón para volver al plano base.
 - **Regla** (R) con desfases X/Y/Z editables y modo simétrico.
 - **Selección** por clic, Shift+clic, recuadro y Ctrl+A.
@@ -37,20 +56,6 @@ Capturas de la versión 1.0 con el tema por defecto «Taller de cobre» y el log
 - Interfaz en **español** (por defecto) e **inglés**. Tema visual por defecto **Taller de cobre** en claro (papel y cobre), con variante oscura; se puede cambiar a Clásico, Plano de ingeniería o Caja de bloques (`?theme=`, `?scheme=` o los selectores de la barra de estado). La apariencia sigue `prefers-color-scheme` salvo elección manual. Fuentes Inter e IBM Plex Mono autoalojadas (OFL-1.1), sin peticiones externas. Logo y favicon (variante «Muesca») en `public/brand/` (ver [docs/BRANDING.md](docs/BRANDING.md)).
 
 Estado detallado de cada criterio de aceptación: [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md).
-
-## Circuitos (fase 2)
-Cambia a **Circuito** con el selector [Diseño 3D | Circuito] de arriba. El circuito se guarda en el mismo proyecto que el diseño 3D.
-
-- Protoboards de 830 y 400 puntos con tiras y rieles que conectan como en una real; resaltado de la tira al pasar el ratón.
-- Piezas: resistencia (valor editable y bandas de color), LED de colores y RGB, diodo, pilas de 9 V, AA ×1–4 y de botón, pulsador, interruptor deslizante, potenciómetro, fotorresistencia, sensor de temperatura, zumbador, servo, motor DC, multímetro (V, A, Ω) y la **placa EV-1** (ATmega328P).
-- Cables por clic o arrastre, 10 colores (teclas 0–9), codos, mover, rotar (R), duplicar (Ctrl+D), borrar (Supr), deshacer/rehacer.
-- Simulación DC en tiempo real (Ctrl+Enter): LED que se enciende, avisa (> 20 mA) o se daña (≥ 100 mA), cortocircuitos, patas sin conectar, polaridad, sobrecorriente de pines (> 40 mA). Panel «Comprobación» antes de simular.
-- Programación de la EV-1: **Texto** (subconjunto de C/C++ para sketches `.ino`, errores en español con línea), **Bloques** y **Bloques + Texto** (Blockly), o **Cargar firmware (.hex)** compilado fuera y ejecutado con avr8js. Monitor serie con envío. Exportar `.ino` y lista de componentes (CSV).
-- 8 ejemplos propios: LED con pila, serie y paralelo, parpadeo, semáforo, pulsador, potenciómetro → LED, servo y melodía.
-
-Detalles: [docs/PHASE2-CIRCUITS.md](docs/PHASE2-CIRCUITS.md) (qué hay implementado), [docs/FIRMWARE-COMPILE.md](docs/FIRMWARE-COMPILE.md), [docs/PHASE2-MILESTONES.md](docs/PHASE2-MILESTONES.md), [docs/ACCEPTANCE-PHASE2.md](docs/ACCEPTANCE-PHASE2.md). Lo que queda para 1.1 está en [ROADMAP.md](ROADMAP.md).
-
-La placa EV-1 es compatible a nivel de pines y de sketches con Arduino Uno (ATmega328P); ver la nota de marca al principio de este README.
 
 ## Cómo correrlo
 

@@ -52,6 +52,7 @@ body.mode-circuit #app { visibility: hidden; }
 .cx-plist { display: flex; flex-direction: column; }
 .cx-pitem { display: flex; align-items: center; gap: 8px; background: none; border: 0; border-radius: 6px; padding: 5px 6px; text-align: left; cursor: pointer; }
 .cx-pitem:hover { background: var(--cx-bg); }
+.cx-pitem:disabled { opacity: 0.6; cursor: not-allowed; }
 .cx-pdot { width: 10px; height: 10px; border-radius: 3px; background: var(--cx-primary); flex: none; }
 .cx-pdot[data-cat=power] { background: var(--cx-danger); }
 .cx-pdot[data-cat=input] { background: var(--cx-secondary); }

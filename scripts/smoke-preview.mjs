@@ -29,7 +29,8 @@ await page.addInitScript(() => {
 });
 
 await page.goto(url, { waitUntil: 'networkidle' });
-await page.getByTestId('viewport-canvas').waitFor({ timeout: 30_000 });
+// The app opens in Circuit mode, so the 3D canvas is attached but hidden until the mode switch.
+await page.getByTestId('viewport-canvas').waitFor({ state: 'attached', timeout: 30_000 });
 const hooks = await page.evaluate(() => ({ app: '__elecvocad' in window, cx: '__elecvocadCircuits' in window }));
 if (hooks.app || hooks.cx) failures.push(`test hooks exposed in production: ${JSON.stringify(hooks)}`);
 
@@ -45,6 +46,8 @@ if (!seen.some((u) => /\.woff2$/.test(u))) failures.push('no woff2 font fetched'
 // Circuits: example, blocks editor (lazy chunk + media) and the simulator.
 await page.getByTestId('mode-circuit').click();
 await page.getByTestId('circuits').waitFor();
+// The first run starts Blink by itself; stop it so the code mode can be changed, then start again below.
+if ((await page.getByTestId('cx-start').textContent())?.includes('■')) await page.getByTestId('cx-start').click();
 await page.getByTestId('example-blink').click();
 await page.getByTestId('cx-code-toggle').click();
 page.on('dialog', (d) => void d.accept());

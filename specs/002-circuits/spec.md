@@ -4,6 +4,12 @@
 **Status:** Shipped in 1.0 on `master` (merge `1c60a53`). Some criteria are manual or partial; six are in 1.1 (four deferred plus the two priority-S items F2-US-14.5 and F2-US-22.1).  
 **Source of detailed criteria:** [docs/ACCEPTANCE-PHASE2.md](../../docs/ACCEPTANCE-PHASE2.md) (104 items: 64 automated, 34 manual or partial, 4 deferred to 1.1, 2 priority-S items moved to 1.1).
 
+## Product focus
+
+Since 2026-12-07 circuits are the product ("circuit simulator with the EV-1 board and a 3D view"). The app opens in Circuit mode; on a first run it loads the Blink example on the EV-1 and starts the simulation.
+
+**Phase B (planned, ROADMAP P-111…P-113):** 3D view of the circuit generated from the same circuit document with procedural three.js models (EV-1, breadboard, LED that glows when lit in the simulation, resistor with color bands, push button, potentiometer, servo, 9 V battery, wires), a 2D/3D toggle in Circuit mode, and a "Generate case" button for the EV-1 that exports an STL.
+
 ## Why
 
 The same beginner who models a case should be able, in the same app and the same project file, to wire a breadboard, write a starter sketch, and see LEDs, motors, and the serial monitor respond — without installing a toolchain or sending code to a server.

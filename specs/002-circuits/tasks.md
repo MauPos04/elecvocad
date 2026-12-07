@@ -19,6 +19,13 @@ Checkbox state is relative to the **1.0 release candidate on `master`** (2026-12
 - [x] Circuit colours read from theme tokens (`ThemeCircuits`), repainted on theme/scheme change; Blockly and CodeMirror themed
 - [x] Circuits tab in the 3D catalogue opens the workspace and the LED / Blink / traffic-light examples
 
+## Circuits refocus (2026-12-07)
+
+- [x] Phase A: opens in Circuit mode, Blink example seeded and running on a first run; 3D catalogue reduced to box / cylinder / text; circuit-simulator README, tagline, description, `llms.txt`
+- [ ] Phase B: 3D view of the circuit (procedural models: EV-1, breadboard, LED glow, resistor bands, push button, potentiometer, servo, 9 V battery, wires)
+- [ ] Phase B: 2D/3D toggle in Circuit mode
+- [ ] Phase B: "Generate case" for the EV-1 exporting STL
+
 ## Open, small (not blocking 1.0; candidates for 1.0.x / 1.1)
 
 - [ ] F2-US-01.1 — "New → Circuit" entry in the project dialog

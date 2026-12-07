@@ -1,12 +1,19 @@
 # STATUS
 
-Living snapshot of the repository. Rewrite the current-state sections when they change. Do not append a diary here. Last reviewed: **2026-12-07** (1.0 release candidate).
+Living snapshot of the repository. Rewrite the current-state sections when they change. Do not append a diary here. Last reviewed: **2026-12-07** (circuits refocus, phase A).
+
+## Product focus (since 2026-12-07)
+
+Elecvocad is a **circuit simulator with the EV-1 board and a 3D view**. Circuits are the product; 3D serves the circuits.
+
+- **Phase A (done on `refocus/circuitos`):** the app opens in Circuit mode; on a first run (nothing saved) it loads the Blink example on the EV-1 and starts the simulation. The 3D catalogue offers only **box, cylinder (use it as a hole) and text**; the other primitives (sphere, cone, pyramid, wedge, roof, half sphere, torus, tube, paraboloid, polygon, star, heart, gear) are hidden from the catalogue but still valid in documents, so old projects load unchanged. README, tagline, `package.json` description and `llms.txt` present the circuit-simulator focus; README screenshots lead with the circuit, the multimeter and blocks (none with loose primitives). `check:compliance` accepts commits authored by GitHub (noreply identities, web or connector uploads) and by `github-actions[bot]`, and still rejects personal names with private e-mails.
+- **Phase B (next, planned):** a 3D view of the circuit generated from the same circuit document, with procedural three.js models (no third-party assets) of the EV-1, breadboard, LED (glows in 3D when lit in the simulation), resistors with color bands, push button, potentiometer, servo, 9 V battery and wires; a 2D/3D toggle in Circuit mode; and a **"Generate case"** button for the EV-1 that exports an STL. See ROADMAP P-111…P-113.
 
 ## Snapshot
 
 | Item | State |
 |---|---|
-| Release | **1.0.0 release candidate** on `master` (local tag `v1.0.0-rc1`). Final independent QA on the exact commit is still pending before publishing. |
+| Release | **1.0.0** published from `master` (QA passed on `ab6b05d`). The circuits refocus (phase A) lives on `refocus/circuitos` until it is merged into `master`. |
 | Public remote | Not created yet. Publish **only** `master` (`git push origin master`), never `--all`; other local branches are work in progress. |
 | App version | `1.0.0` in `package.json` and `src/config.ts` |
 | License | Apache-2.0, NOTICE holder "The Elecvocad Authors" |
@@ -15,7 +22,7 @@ Living snapshot of the repository. Rewrite the current-state sections when they 
 
 ## What works on `master`
 
-**3D editor.** Sixteen primitives (including a parametric gear), workplane and ruler, gizmos, body-drag move, Alt+drag copy, solid/hole grouping with manifold CSG, align, mirror, repeat, notes, local library and "My parts", import STL/OBJ/SVG, export STL/OBJ/glTF/SVG, view cube, real 3D catalogue thumbnails, sectioned inspector, Spanish/English UI. 152 criteria: 129 met, 18 partial, 5 not met. See [specs/001-3d-editor](specs/001-3d-editor/spec.md) and [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md).
+**3D editor.** Catalogue: box, cylinder (also as a hole) and text; the engine still supports sixteen primitives (including a parametric gear) for old projects. Workplane and ruler, gizmos, body-drag move, Alt+drag copy, solid/hole grouping with manifold CSG, align, mirror, repeat, notes, local library and "My parts", import STL/OBJ/SVG, export STL/OBJ/glTF/SVG, view cube, real 3D catalogue thumbnails, sectioned inspector, Spanish/English UI. 152 criteria: 129 met, 18 partial, 5 not met. See [specs/001-3d-editor](specs/001-3d-editor/spec.md) and [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md).
 
 **Circuits.** Mode switch, breadboards, EV-1, the 1.0 parts catalogue (including multimeter, temperature sensor and DC motor), DC simulation and alerts, interpreter + `.hex` (avr8js), Blockly (blocks / blocks + text / text), serial monitor, eight examples (also reachable from the Circuits tab of the 3D catalogue), `.ino` and CSV export, brand gate. 104 criteria: 64 automated, 34 manual/partial, 6 in 1.1. See [specs/002-circuits](specs/002-circuits/spec.md) and [docs/ACCEPTANCE-PHASE2.md](docs/ACCEPTANCE-PHASE2.md).
 

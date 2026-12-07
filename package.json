@@ -2,7 +2,7 @@
   "name": "elecvocad",
   "version": "1.0.0",
   "private": true,
-  "description": "Elecvocad — From solid to circuit, in the browser. Open-source 3D modeling (shapes, holes, groups, STL/OBJ export) and a circuits editor/simulator (EV-1 board, breadboard, blocks and code), 100% in the browser.",
+  "description": "Elecvocad — circuit simulator with the EV-1 board and a 3D view, in the browser (simulador de circuitos con placa EV-1 y vista 3D). Breadboard, blocks and code, multimeter, and 3D enclosures with STL export; 100% in the browser.",
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {
