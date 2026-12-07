@@ -19,8 +19,10 @@ export const EV1_PCB_TOP = EV1_FOOT + EV1_PCB_T;
 export const EV1_PIN_TOP = EV1_PCB_TOP + EV1_HEADER_H;
 /** EV-1 PCB outline in local mm (x from the connector side; z = document y). 68.58 × 53.34 mm (C3D-US-02.1). */
 export const EV1_PCB = { x0: 0, x1: 27 * PITCH, z0: -0.5 * PITCH, z1: 20.5 * PITCH } as const;
-/** Mounting holes (C3D-US-05.1), mm from the PCB corner on the connector side (x along the long edge, y into the board). */
-export const EV1_HOLES_MM: [number, number][] = [[13.97, 2.54], [15.24, 50.8], [66.04, 7.62], [66.04, 35.56]];
+/** Mounting hole diameter (mm). */
+export const EV1_HOLE_D = 3.2;
+/** Mounting holes (C3D-US-05.1), mm from the PCB corner on the connector side (x along the long edge, y into the board). An M3 screw head fits on each one. */
+export const EV1_HOLES_MM: [number, number][] = [[5.08, 2.54], [15.24, 50.8], [66.04, 7.62], [66.04, 35.56]];
 export const ev1HoleLocal = ([x, y]: [number, number]): [number, number] => [EV1_PCB.x0 + x, EV1_PCB.z0 + y];
 
 export const toMm = (p: Pt): [number, number] => [p[0] * PITCH, p[1] * PITCH];

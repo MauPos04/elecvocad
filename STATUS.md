@@ -15,7 +15,7 @@ Elecvocad is a **circuit simulator with the EV-1 board and a 3D view**. Circuits
 |---|---|
 | Release | **1.0.0** published from `main` (QA passed on `ab6b05d`). The circuits refocus (phase A) lives on `refocus/circuitos` until it is merged into `main`. |
 | Public remote | Not created yet. Publish **only** `main` (`git push origin main`), never `--all`; other local branches are work in progress. |
-| App version | `1.0.0` in `package.json` and `src/config.ts` |
+| App version | `1.0.1` in `package.json` and `src/config.ts` |
 | License | Apache-2.0, NOTICE holder "The Elecvocad Authors" |
 | CI | `.github/workflows/ci.yml`: `npm run check`, CSG performance smoke, build, Playwright e2e (Chromium) |
 | Demo | `.github/workflows/pages.yml` deploys `main` to GitHub Pages (`BASE_PATH=/<repo>/`) once Pages is enabled with source "GitHub Actions" |

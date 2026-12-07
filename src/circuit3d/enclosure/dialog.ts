@@ -80,9 +80,9 @@ export function openEnclosureDialog(host: HTMLElement, projectName: () => string
     current = generateEnclosure(params);
     const { box, lid: lidGeo, dims } = current;
     addMesh(box, mat(t.css.panel));
-    // posts highlighted in the selection colour; ghost board resting on them
+    // posts highlighted in the selection colour (open sleeve, so the screw hole stays visible); ghost board resting on them
     for (const [x, z] of dims.posts) {
-      const g = new CylinderGeometry(params.postDiameter / 2 + 0.03, params.postDiameter / 2 + 0.03, params.postHeight + 0.02, 24);
+      const g = new CylinderGeometry(params.postDiameter / 2 + 0.08, params.postDiameter / 2 + 0.08, params.postHeight, 32, 1, true);
       g.translate(x, params.wall + params.postHeight / 2, z);
       addMesh(g, mat(t.scene.select), false);
     }
