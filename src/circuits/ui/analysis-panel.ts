@@ -14,7 +14,8 @@ import { getLang } from '../../ui/i18n';
 export interface Series { name: string; x: number[]; y: number[] }
 export interface PlotSpec { xUnit: string; xLog: boolean; yUnit: string; series: Series[] }
 
-const traceColors = () => [C.scopeTrace1, C.scopeTrace2, WIRE_COLORS[1].hex, WIRE_COLORS[4].hex, WIRE_COLORS[7].hex, WIRE_COLORS[2].hex, WIRE_COLORS[5].hex, WIRE_COLORS[3].hex];
+/** Trace colours from the wire palette (Okabe-Ito based), without yellow: it does not read on a light background. */
+const traceColors = () => [5, 1, 4, 2, 7, 6, 0].map((i) => WIRE_COLORS[i].hex);
 
 /** Axis ticks: decades for a log axis, a 1-2-5 step otherwise. */
 export function ticks(lo: number, hi: number, log: boolean): number[] {
@@ -43,13 +44,14 @@ export function plotSvg(spec: PlotSpec, testid: string): SVGSVGElement {
   const label = (v: number, u: string) => (u === 'dB' || u === '°' ? `${+v.toFixed(Math.abs(v) < 10 ? 1 : 0)}${u === '°' ? '°' : ''}` : formatValue(v, u, lang).replace(/ /, ' '));
   for (const v of ticks(x0, x1, spec.xLog)) {
     svg.append(s('line', { x1: X(v), y1: T, x2: X(v), y2: H - B, stroke: C.border, 'stroke-width': 0.5 }),
-      s('text', { x: X(v), y: H - B + 10, 'font-size': 7, fill: C.textMuted, 'text-anchor': 'middle' }, label(v, spec.xUnit)));
+      s('text', { x: X(v), y: H - B + 10, 'font-size': 7, fill: C.textMuted, 'text-anchor': X(v) > W - R - 12 ? 'end' : 'middle' }, label(v, spec.xUnit)));
   }
   for (const v of ticks(y0, y1, false)) {
     svg.append(s('line', { x1: L, y1: Y(v), x2: W - R, y2: Y(v), stroke: C.border, 'stroke-width': 0.5 }),
       s('text', { x: L - 3, y: Y(v) + 2.5, 'font-size': 7, fill: C.textMuted, 'text-anchor': 'end' }, label(v, spec.yUnit)));
   }
-  svg.append(s('rect', { x: L, y: T, width: W - L - R, height: H - T - B, fill: 'none', stroke: C.borderStrong, 'stroke-width': 0.6 }));
+  svg.append(s('rect', { x: L, y: T, width: W - L - R, height: H - T - B, fill: 'none', stroke: C.borderStrong, 'stroke-width': 0.6 }),
+    s('text', { x: 4, y: 10.5, 'font-size': 7, fill: C.textMuted, 'font-weight': 600, 'data-unit': spec.yUnit }, spec.yUnit));
   const cols = traceColors();
   let lx = L;
   spec.series.forEach((q, k) => {
@@ -68,7 +70,12 @@ export function plotSvg(spec: PlotSpec, testid: string): SVGSVGElement {
 }
 
 /** Standalone SVG text (for the download): the plot already carries explicit colours. */
-export const svgText = (svg: SVGSVGElement) => `<?xml version="1.0" encoding="UTF-8"?>\n${new XMLSerializer().serializeToString(Object.assign(svg.cloneNode(true) as SVGSVGElement, {})).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ')}\n`;
+/** Standalone SVG file of a plot (the namespace is added only when the serializer left it out). */
+export function svgText(svg: SVGSVGElement): string {
+  let t = new XMLSerializer().serializeToString(svg);
+  if (!/^<svg[^>]*\sxmlns="/.test(t)) t = t.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ');
+  return `<?xml version="1.0" encoding="UTF-8"?>\n${t}\n`;
+}
 
 type Kind = 'dc' | 'ac' | 'param';
 

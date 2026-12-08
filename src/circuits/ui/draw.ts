@@ -1120,7 +1120,10 @@ function meter(part: CPart, g: SVGGElement): Drawn {
 /** Hierarchical port (1.8.0): a flag with the port name, the connection point at its tip. */
 function port(part: CPart, g: SVGGElement): Drawn {
   g.append(s('path', { class: 'cx-body', d: 'M0,0 L0.6,-0.55 L2.6,-0.55 L2.6,0.55 L0.6,0.55 Z', transform: 'translate(0.15,0)', fill: C.breadboardBody, stroke: C.boardInk, 'stroke-width': 0.08 }));
-  g.append(label(1.75, 0.22, String(part.props.name ?? 'P').slice(0, 12), 0.55, C.boardInk));
+  const name = label(1.75, 0.22, String(part.props.name ?? 'P').slice(0, 12), 0.55, C.boardInk);
+  // Turned around (a port on the left edge of a sheet), the name is turned back so it stays readable.
+  if (part.rot === 180) name.setAttribute('transform', 'rotate(180 1.75 0)');
+  g.append(name);
   pinsOf(part, g);
   return { g, update() {} };
 }

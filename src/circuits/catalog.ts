@@ -227,7 +227,7 @@ const defs: PartDef[] = [
   { type: 'voltmeter', category: 'instrument', body: [-1, -5, 4, -0.4], pins: [p('pos', 0, 0, '+'), p('neg', 3, 0, '−')], defaults: {}, tags: 'voltimetro voltmeter tension medidor' },
   { type: 'ammeter', category: 'instrument', body: [-1, -5, 4, -0.4], pins: [p('pos', 0, 0, '+'), p('neg', 3, 0, '−')], defaults: {}, tags: 'amperimetro ammeter corriente medidor' },
   // 1.8.0: hierarchical sheets. A port connects a subcircuit sheet to the outside; a subckt part is one instance (pins from its definition).
-  { type: 'port', category: 'basic', body: [-0.7, -0.7, 0.7, 0.7], pins: [p('p', 0, 0, 'P')], defaults: { name: 'IN' }, tags: 'puerto port subcircuito hoja jerarquica conexion etiqueta' },
+  { type: 'port', category: 'basic', body: [-0.2, -0.7, 2.9, 0.7], pins: [p('p', 0, 0, 'P')], defaults: { name: 'IN' }, tags: 'puerto port subcircuito hoja jerarquica conexion etiqueta' },
   { type: 'subckt', category: 'ic', body: [-0.6, -3, 1.6, -0.4], pins: [], defaults: { def: '', name: 'SUB', ports: '' }, tags: 'subcircuito subcircuit bloque hoja jerarquica modulo' },
   {
     type: 'ev1', category: 'board', body: [0, 0, UNO_W, UNO_H],

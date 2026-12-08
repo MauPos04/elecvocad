@@ -1827,11 +1827,12 @@ function bodeDoc(): CircuitDoc {
 /** 1.8.0: an RC block (ports IN, OUT, GND) used twice in cascade; the voltmeter reads the second output. */
 function subcktDoc(): CircuitDoc {
   const d = new B();
-  const pin = d.add('port', 2, 10, { name: 'IN' }), pout = d.add('port', 16, 10, { name: 'OUT' }), pg = d.add('port', 2, 14, { name: 'GND' });
+  // IN and GND are turned around so their flags point away from the wires.
+  const pin = d.add('port', 2, 10, { name: 'IN' }, 180), pout = d.add('port', 16, 10, { name: 'OUT' }), pg = d.add('port', 2, 14, { name: 'GND' }, 180);
   const r = d.add('resistor', 6, 10, { ohms: 1000 }), c = d.add('capacitor', 12, 10, { farads: 100e-9 }, 90);
   d.wire(d.pin(pin, 'p'), d.pin(r, 'p1'), 1);
   d.wire(d.pin(r, 'p2'), d.pin(c, 'p1'), 1);
-  d.wire(d.pin(c, 'p1'), d.pin(pout, 'p'), 1);
+  d.wire(d.pin(c, 'p1'), d.pin(pout, 'p'), 1, [[12, 8], [16, 8]]);
   d.wire(d.pin(c, 'p2'), d.pin(pg, 'p'), 0, [[12, 14]]);
   const def: SubcktDef = { id: 'rc', name: 'RC', parts: d.parts, wires: d.wires };
   const b = new B();
