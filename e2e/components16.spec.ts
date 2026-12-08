@@ -105,7 +105,8 @@ test('F2-US-33.2/33.5: keypad lock opens with 1234; BCD decoder counts; PIR alar
   await page.getByTestId('cx-start').click();
 });
 
-test('F2-US-33.4/33.7/33.8: regulator holds 5 V; four-digit counter; 4017 chaser; English names', async ({ page }) => {
+// Split in three (regulator, counter, chaser): together they went past the 60 s budget on a slow CI runner.
+test('F2-US-33.4: regulator holds 5 V from the 9 V battery', async ({ page }) => {
   await openCircuits(page);
   await example(page, 'regulator');
   await page.getByTestId('cx-start').click();
@@ -113,7 +114,10 @@ test('F2-US-33.4/33.7/33.8: regulator holds 5 V; four-digit counter; 4017 chaser
   await expect(page.locator('[data-type=led]').first()).toHaveAttribute('data-state', 'on');
   await shot(page, 'k08-regulador-claro');
   await page.getByTestId('cx-start').click();
+});
 
+test('F2-US-33.7: four-digit counter shows 0000 then counts, at night', async ({ page }) => {
+  await openCircuits(page);
   await example(page, 'seg4');
   await page.getByTestId('cx-start').click();
   const disp = page.locator('[data-type=seg7x4]').first();
@@ -123,7 +127,10 @@ test('F2-US-33.4/33.7/33.8: regulator holds 5 V; four-digit counter; 4017 chaser
   await shot(page, 'k09-contador-4-digitos-noche');
   await page.getByTestId('cx-scheme-light').click();
   await page.getByTestId('cx-start').click();
+});
 
+test('F2-US-33.8: 4017 chaser lights every LED in turn; English names', async ({ page }) => {
+  await openCircuits(page);
   await example(page, 'chaser4017');
   await page.getByTestId('cx-start').click();
   const leds = page.locator('[data-type=led]');

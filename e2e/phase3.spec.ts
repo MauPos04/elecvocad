@@ -30,7 +30,7 @@ const select = (page: Page, type: string, i = 0) => page.evaluate(([t, k]) => {
   const c = (window as any).__elecvocadCircuits; const p = c.store.doc.parts.filter((x: any) => x.type === t)[k as number]; c.store.select({ parts: [p.id], wires: [] });
 }, [type, i] as const);
 
-test('F2-US-29: LCD example shows the greeting and counts, light and night, 3D, saved and reopened', async ({ page }) => {
+test('F2-US-29: LCD example shows the greeting and counts, light and night, 3D', async ({ page }) => {
   await openCircuits(page);
   await example(page, 'lcd');
   await page.getByTestId('cx-start').click();
@@ -47,6 +47,12 @@ test('F2-US-29: LCD example shows the greeting and counts, light and night, 3D, 
   await page.getByTestId('circuit-view-2d').click();
   await page.getByTestId('cx-start').click();
   await expect(lcd).toHaveAttribute('data-lines', '');
+});
+
+// Separate from the running example above: together they came close to the 60 s budget on the CI runner.
+test('F2-US-29: the 20 × 4 LCD variant is saved and reopened', async ({ page }) => {
+  await openCircuits(page);
+  await example(page, 'lcd');
   // Variant: 20 × 4 panel from the inspector; the document keeps it after a reload.
   await select(page, 'lcd');
   await page.getByTestId('size-select').selectOption('20x4');
