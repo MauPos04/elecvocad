@@ -1,28 +1,28 @@
 # STATUS
 
-Living snapshot of the repository. Rewrite the current-state sections when they change. Do not append a diary here. Last reviewed: **2026-12-07** (1.3.0 on `development`: character LCD, ultrasonic sensor, several boards over serial, serial plotter, starter tutorials, ATtiny85 evaluation).
+Living snapshot of the repository. Rewrite the current-state sections when they change. Do not append a diary here. Last reviewed: **2026-12-07** (1.4.0 on `development`: all sixteen 3D shapes back in the catalogue, five 3D examples).
 
 ## Product focus (since 2026-12-07)
 
 Elecvocad is a **circuit simulator with the EV-1 board and a 3D view**. Circuits are the product; 3D serves the circuits.
 
-- **Phase A (done, on `main`):** the app opens in Circuit mode; on a first run (nothing saved) it loads the Blink example on the EV-1 and starts the simulation. The 3D catalogue offers only **box, cylinder (use it as a hole) and text**; the other primitives (sphere, cone, pyramid, wedge, roof, half sphere, torus, tube, paraboloid, polygon, star, heart, gear) are hidden from the catalogue but still valid in documents, so old projects load unchanged. README, tagline, `package.json` description and `llms.txt` present the circuit-simulator focus; README screenshots lead with the circuit, the multimeter and blocks (none with loose primitives). `check:compliance` accepts commits authored by GitHub (noreply identities, web or connector uploads) and by `github-actions[bot]`, and still rejects personal names with private e-mails.
+- **Phase A (done, on `main`):** the app opens in Circuit mode; on a first run (nothing saved) it loads the Blink example on the EV-1 and starts the simulation. Phase A reduced the 3D catalogue to box, cylinder and text; 1.4.0 (P-404, ADR 0014) brings the other thirteen shapes back with box and cylinder first, and old projects always kept loading. README, tagline, `package.json` description and `llms.txt` present the circuit-simulator focus; README screenshots lead with the circuit, the multimeter and blocks (none with loose primitives). `check:compliance` accepts commits authored by GitHub (noreply identities, web or connector uploads) and by `github-actions[bot]`, and still rejects personal names with private e-mails.
 - **Phase B (done, on `main`):** a 3D view of the circuit generated from the same circuit document (`src/circuit3d/`), with procedural three.js models (no third-party assets) of the EV-1, breadboard, LED (glows in 3D when lit in the simulation), resistors with color bands, push button, potentiometer, servo, batteries, diode, RGB LED and wires (other parts as simple blocks); a 2D/3D toggle (V) in Circuit mode; and a **"Generate case"** dialog for the EV-1 (posts for M3 screws, USB-C and power openings, optional lid) that exports STL. The case fit was corrected in 1.0.1. See ROADMAP P-111…P-113.
 
 ## Snapshot
 
 | Item | State |
 |---|---|
-| Release | **1.3.0** on `development` (`main` still carries 1.0.2). Phased plan 1.1.0–1.11.0 in `ROADMAP.md` (P-401…P-411); each phase goes work branch → `development` with checks, build, full Playwright and CI green. See `CHANGELOG.md`. |
+| Release | **1.4.0** on `development` (`main` still carries 1.0.2). Phased plan 1.1.0–1.11.0 in `ROADMAP.md` (P-401…P-411); each phase goes work branch → `development` with checks, build, full Playwright and CI green. See `CHANGELOG.md`. |
 | Public remote | Public GitHub repository with `main` (release line) and `development` (integration). Never `git push --all`; other local branches are work in progress. |
-| App version | `1.3.0` in `package.json`, `package-lock.json` and `src/config.ts` |
+| App version | `1.4.0` in `package.json`, `package-lock.json` and `src/config.ts` |
 | License | Apache-2.0, NOTICE holder "The Elecvocad Authors" |
 | CI | `.github/workflows/ci.yml`: `npm run check`, CSG performance smoke, build, Playwright e2e (Chromium) |
 | Demo | `.github/workflows/pages.yml` deploys `main` to GitHub Pages (`BASE_PATH=/<repo>/`) once Pages is enabled with source "GitHub Actions"; Pages is not enabled yet, so that workflow fails |
 
 ## What works on `development`
 
-**3D editor.** Catalogue: box, cylinder (also as a hole) and text; the engine still supports sixteen primitives (including a parametric gear) for old projects. Workplane and ruler, gizmos, body-drag move, Alt+drag copy, solid/hole grouping with manifold CSG, align, mirror, repeat, notes, local library and "My parts", import STL/OBJ/SVG, export STL/OBJ/glTF/SVG, view cube, real 3D catalogue thumbnails, sectioned inspector, Spanish/English UI (Spanish by default; globe language picker in the header, remembered in the browser). 152 criteria: 129 met, 18 partial, 5 not met. See [specs/001-3d-editor](specs/001-3d-editor/spec.md) and [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md).
+**3D editor.** Catalogue: all sixteen shapes again since 1.4.0 (box and cylinder first; sphere, cone, pyramid, wedge, roof, half sphere, torus, tube, paraboloid, polygon, star, heart, parametric gear, text; ADR 0014) and five 3D examples (house, rocket, key ring, pair of gears, snowman; [specs/007-3d-shapes](specs/007-3d-shapes/spec.md)). Workplane and ruler, gizmos, body-drag move, Alt+drag copy, solid/hole grouping with manifold CSG, align, mirror, repeat, notes, local library and "My parts", import STL/OBJ/SVG, export STL/OBJ/glTF/SVG, view cube, real 3D catalogue thumbnails, sectioned inspector, Spanish/English UI (Spanish by default; globe language picker in the header, remembered in the browser). 155 criteria: 132 met, 18 partial, 5 not met. See [specs/001-3d-editor](specs/001-3d-editor/spec.md) and [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md).
 
 **Circuits.** Mode switch, breadboards, EV-1, the 1.0 parts catalogue (including multimeter, temperature sensor and DC motor), DC simulation and alerts, interpreter + `.hex` (avr8js), Blockly (blocks / blocks + text / text), serial monitor and plotter, twenty-two examples and five starter tutorials (examples also reachable from the Circuits tab of the 3D catalogue), `.ino` and CSV export, brand gate. See [specs/002-circuits](specs/002-circuits/spec.md) and [docs/ACCEPTANCE-PHASE2.md](docs/ACCEPTANCE-PHASE2.md) (129 criteria: 91 automated, 37 manual/partial, 1 pending priority S).
 
@@ -44,7 +44,7 @@ Elecvocad is a **circuit simulator with the EV-1 board and a 3D view**. Circuits
 
 ## 1.1 backlog (not 1.0)
 
-The phased plan is in `ROADMAP.md` (P-404 next: bring back the hidden 3D shapes). Still open from the original 1.1 list: notes on the circuit canvas (F2-US-22.1), large STL import (500k triangles in ≤ 10 s, F1-US-21.8), dedicated touch mode, CSG on a worker, formal fps measurements. After 1.0: micro:bit and ATtiny (P-302, see ADR 0013); optional avr-gcc WASM as a separate package (phase 2.2); 3D-shape codeblocks. Details and IDs: [ROADMAP.md](ROADMAP.md).
+The phased plan is in `ROADMAP.md` (P-405 next: basic PCB editor). Still open from the original 1.1 list: notes on the circuit canvas (F2-US-22.1), large STL import (500k triangles in ≤ 10 s, F1-US-21.8), dedicated touch mode, CSG on a worker, formal fps measurements. After 1.0: micro:bit and ATtiny (P-302, see ADR 0013); optional avr-gcc WASM as a separate package (phase 2.2); 3D-shape codeblocks. Details and IDs: [ROADMAP.md](ROADMAP.md).
 
 ## Known issues
 
@@ -59,5 +59,5 @@ The phased plan is in `ROADMAP.md` (P-404 next: bring back the hidden 3D shapes)
 
 ## Next
 
-1. P-404 (1.4.0): bring back the 3D shapes hidden by the circuits refocus; the app still opens in Circuit mode.
-2. Then P-405 … P-411 in order (`ROADMAP.md`).
+1. P-405 (1.5.0): basic PCB editor (footprints, placement, two-layer tracks, outline, simple DRC, Gerber and Excellon); spec and ADR first; exports validated with an independent reader used only in tests.
+2. Then P-406 … P-411 in order (`ROADMAP.md`).

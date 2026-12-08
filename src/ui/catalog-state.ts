@@ -18,8 +18,12 @@ export interface CatalogItem {
   name?: string;
 }
 
-/** Circuits focus: the catalogue only offers what an enclosure needs. Other primitives still load from old projects (types.ts / geometry.ts keep them). */
-const BASIC: PrimitiveType[] = ['box', 'cylinder', 'text'];
+/**
+ * All sixteen shapes (1.4.0, ADR 0014). Box and cylinder stay first: they are what an enclosure for a circuit needs;
+ * the cylinder doubles as a hole.
+ */
+export const BASIC_SHAPES: PrimitiveType[] = ['box', 'cylinder', 'sphere', 'cone', 'pyramid', 'wedge', 'roof', 'halfsphere', 'torus', 'tube', 'paraboloid', 'polygon', 'star', 'heart', 'gear', 'text'];
+const BASIC = BASIC_SHAPES;
 
 export const CATALOG_ITEMS: CatalogItem[] = [
   ...BASIC.map((type) => ({ id: type, type, tab: 'basicas' as const })),

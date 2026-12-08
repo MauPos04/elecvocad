@@ -1,5 +1,5 @@
 {
-  "feature": "006-lcd-boards-plotter",
+  "feature": "007-3d-shapes",
   "updated": "2026-12-07",
-  "note": "Active feature folder under specs/. 1.3.0 adds the character LCD, the ultrasonic sensor, several boards with serial links, the serial plotter and five starter tutorials, and records the ATtiny85 evaluation (ROADMAP P-403, P-202, P-204, P-205). Changing a Git branch does not change this value; edit this file when you start a different feature."
+  "note": "Active feature folder under specs/. 1.4.0 brings the sixteen 3D shapes back to the catalogue and adds five 3D examples (ROADMAP P-404, ADR 0014). Changing a Git branch does not change this value; edit this file when you start a different feature."
 }

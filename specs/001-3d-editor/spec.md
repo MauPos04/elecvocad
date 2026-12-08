@@ -6,7 +6,7 @@
 
 ## Role since the circuits refocus
 
-3D serves the circuits: enclosures for the board (box + cylinder holes + text, exported to STL). Phase B adds a 3D view of the circuit itself and a "Generate case" button for the EV-1 (see `specs/002-circuits/spec.md` and ROADMAP P-111, P-112).
+3D serves the circuits: enclosures for the board (box + cylinder holes + text, exported to STL). Since 1.4.0 the catalogue offers all sixteen shapes again, with box and cylinder first, and five 3D examples ([specs/007-3d-shapes](../007-3d-shapes/spec.md), ADR 0014). Phase B adds a 3D view of the circuit itself and a "Generate case" button for the EV-1 (see `specs/002-circuits/spec.md` and ROADMAP P-111, P-112).
 
 ## Why
 
@@ -14,7 +14,7 @@ Beginners, classrooms, and makers need a 3D editor that runs in the browser with
 
 ## In scope (1.0)
 
-- Closed primitives in the engine (16, including a parametric gear). **Since the circuits refocus the catalogue only offers box, cylinder (also as a hole) and text**; the other types stay valid so old projects load. Default new solid is 20×20×20 mm, sitting on Z = 0.
+- Closed primitives in the engine (16, including a parametric gear). The circuits refocus reduced the catalogue to box, cylinder and text; **1.4.0 brings all sixteen back** (box and cylinder first). Default new solid is 20×20×20 mm, sitting on Z = 0.
 - Workplane with a configurable grid (free, or 0.1–10 mm), plane size 10–1000 mm, millimetres or inches (internal unit remains mm). Alternate workplane on a face (W) and an explicit return to the base plane.
 - Select, move, rotate, scale (gizmos, arrows, inspector). Dragging a shape body moves it on the workplane with grid snap; Alt+drag copies.
 - Solid / hole, group (union with hole subtraction, unfused array, intersection) and ungroup, using robust CSG.

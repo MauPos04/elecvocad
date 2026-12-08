@@ -21,3 +21,4 @@ Do not delete an accepted ADR. If the choice changes, add a new record that supe
 | [0011](0011-mixed-signal-devices.md) | Mixed-signal devices on the time-domain solver | accepted |
 | [0012](0012-timed-peripherals-and-boards.md) | Timed peripherals on pin edges; several boards with their own clocks | accepted |
 | [0013](0013-attiny85-evaluation.md) | ATtiny85 evaluation: feasible on avr8js, part deferred | accepted |
+| [0014](0014-restore-3d-shapes.md) | Offer every 3D shape again, box and cylinder first | accepted |
