@@ -4,7 +4,7 @@ import { compileSketch, CompileError, type McuHost } from '../../src/circuits/mc
 /** Minimal host: records pin writes and serial output on a simulated clock. */
 function host(inputs: Record<number, number> = {}) {
   const h = {
-    t: 0, writes: [] as [number, number, number][], serial: '', open: false, rx: [] as number[], modes: new Map<number, number>(), analog: new Map<number, number>(), servo: new Map<number, number | null>(), tones: [] as [number, number][],
+    t: 0, writes: [] as [number, number, number][], serial: '', open: false, rx: [] as number[], modes: new Map<number, number>(), analog: new Map<number, number>(), servo: new Map<number, number | null>(), tones: [] as [number, number][], strips: [] as [number, number[]][],
   };
   const api: McuHost = {
     now: () => h.t, advance: (us) => { h.t += us; },
@@ -12,6 +12,7 @@ function host(inputs: Record<number, number> = {}) {
     analogRead: (p) => inputs[p] ?? 0, analogWrite: (p, v) => h.analog.set(p, v), tone: (p, f) => h.tones.push([p, f]), noTone: (p) => h.tones.push([p, 0]),
     servo: (p, a) => h.servo.set(p, a), pulseIn: () => 0, serialBegin: () => { h.open = true; }, serialWrite: (s) => { if (h.open) h.serial += s; },
     serialAvailable: () => h.rx.length, serialRead: () => (h.rx.length ? h.rx.shift()! : -1), serialPeek: () => (h.rx.length ? h.rx[0] : -1),
+    stripShow: (p, b) => { h.strips.push([p, [...b]]); h.t += (b.length / 3) * 30 + 50; },
   };
   return { h, api };
 }
