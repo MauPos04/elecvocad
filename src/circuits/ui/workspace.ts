@@ -1,4 +1,9 @@
 /** Circuits workspace: palette, SVG canvas, inspector, code drawer, serial monitor and simulation loop. */
+import { defOf, depsOf, makeSubckt, mergeSheet, outerId, portsOf, sheetDoc, type SubcktDef } from '../subckt';
+import { BOM_COLUMNS, bomCell, bomCsv, bomHeader, buildBom, loadBomOptions, saveBomOptions, type BomColumn, type BomOptions } from '../bom';
+import { exportSpice, importSpice } from '../spice';
+import { openAnalysisDialog } from './analysis-panel';
+import { APP_ID } from '../../config';
 import { CATALOG, LED_COLORS, PALETTE_GROUPS, parseOhms, parseQty, partBox, partPins, formatSi, formatValue } from '../catalog';
 import { TDIV_STEPS } from '../sim/transient';
 import { COUNTER_GATES, counterGate, ENC_PPR, encPpr, ENC_RATIOS, encRatio, EXPANDER_CHIPS, expanderAddr, LCD_I2C_ADDRS, LOGIC_TDIVS, logicTdiv, parsePattern, PATTERN_RATES, patternRate } from '../variants';
@@ -141,7 +146,16 @@ export class CircuitWorkspace {
       h('div', { class: 'cx-menu-pop' },
         h('button', { 'data-testid': 'cx-export-ino', onclick: () => this.exportIno() }, ct('exportIno')),
         h('button', { 'data-testid': 'cx-export-csv', onclick: () => this.exportCsv() }, ct('exportCsv')),
-        h('button', { 'data-testid': 'cx-bom', onclick: () => this.showBom() }, ct('bom'))));
+        h('button', { 'data-testid': 'cx-bom', onclick: () => this.showBom() }, ct('bom')),
+        h('button', { 'data-testid': 'cx-export-spice', onclick: () => this.exportSpiceFile() }, ct('exportSpice')),
+        h('button', { 'data-testid': 'cx-import-spice', onclick: () => { this.closeMenus(); this.els.spiceInput.click(); } }, ct('importSpice'))));
+    this.els.spiceInput = h('input', { type: 'file', accept: '.cir,.net,.sp,.spice,.txt,text/plain', hidden: true, 'data-testid': 'spice-input' });
+    this.els.spiceInput.addEventListener('change', async () => {
+      const f = (this.els.spiceInput as HTMLInputElement).files?.[0];
+      (this.els.spiceInput as HTMLInputElement).value = '';
+      if (f) this.importSpiceText(await f.text());
+    });
+    this.els.analysis = btn('analysis', `∿ ${ct('analysis')}`, ct('analysisHint'), () => this.openAnalysis());
     this.els.start = btn('start', `▶ ${ct('start')}`, ct('startHint'), () => this.toggleSim(), { class: 'cx-btn cx-primary' });
     this.els.debug = btn('debug', `⏯ ${ct('debug')}`, ct('debugHint'), () => { if (this.running) this.stopSim(); else this.startSim(true); });
     this.els.time = h('span', { class: 'cx-time', 'data-testid': 'cx-time' }, fmtTime(0));
@@ -153,7 +167,7 @@ export class CircuitWorkspace {
       btn('rotate', '⟳', ct('rotate'), () => this.rotateSel()), btn('duplicate', '⧉', ct('duplicate'), () => this.duplicateSel()), btn('delete', '🗑', ct('delete'), () => this.deleteSel()),
       h('span', { class: 'cx-sep' }),
       btn('new', ct('newCircuit'), ct('newCircuit'), () => this.newCircuit()),
-      exportMenu, this.els.saved,
+      exportMenu, this.els.spiceInput, this.els.analysis, btn('library', `▦ ${ct('library')}`, ct('library'), () => this.openLibrary()), this.els.saved,
       h('span', { class: 'cx-grow' }),
       this.buildViewSeg(),
       btn('fit', '⤢', ct('fit'), () => this.fit()), btn('zoom-out', '−', ct('zoomOut'), () => this.zoomBy(1 / 1.25)), btn('zoom-in', '+', ct('zoomIn'), () => this.zoomBy(1.25)),
@@ -215,7 +229,8 @@ export class CircuitWorkspace {
       h('div', { class: 'cx-3d-tools', role: 'toolbar' }, h('button', { class: 'cx-btn', 'data-testid': 'sch-export', onclick: () => this.exportSchematic() }, ct('exportSvg'))),
       h('div', { class: 'cx-3d-note', 'data-testid': 'cx-sch-note' }, ct('schematicHelp')));
     this.pcb = new PcbView(this.store, { guard: () => this.guard(), toast: (m) => this.toast(m), fileBase: () => this.fileBase() });
-    const canvas = h('div', { class: 'cx-canvas' }, this.svg as unknown as Node, this.els.host3d, this.els.hostSch, this.pcb.el, this.els.hint, this.els.tip, this.els.tut);
+    this.els.sheetBar = h('nav', { class: 'cx-sheetbar', 'data-testid': 'sheet-bar', hidden: true, 'aria-label': ct('subckt') });
+    const canvas = h('div', { class: 'cx-canvas' }, this.svg as unknown as Node, this.els.host3d, this.els.hostSch, this.pcb.el, this.els.hint, this.els.tip, this.els.tut, this.els.sheetBar);
     canvas.addEventListener('dragover', (e) => e.preventDefault());
     canvas.addEventListener('drop', (e) => { const t = e.dataTransfer?.getData('text/x-elecvocad-part') as PartType; if (t && CATALOG[t]) { e.preventDefault(); this.placeAt(t, this.toWorld(e.clientX, e.clientY)); } });
     this.bindCanvas();
@@ -786,6 +801,7 @@ export class CircuitWorkspace {
   }
   newCircuit() {
     if (!this.guard()) return;
+    this.exitAllSheets();
     if (this.store.doc.parts.length && !window.confirm(ct('confirmNew'))) return;
     this.store.run(ct('newCircuit'), () => ({ v: 1, parts: [], wires: [] }), { sel: { parts: [], wires: [] } });
     this.fit();
@@ -797,6 +813,7 @@ export class CircuitWorkspace {
     if (!this.guard()) return;
     const t = TUTORIALS.find((x) => x.id === id);
     if (!t) return;
+    this.exitAllSheets();
     const doc = t.build();
     const had = this.store.doc.parts.length > 0;
     this.store.run(tutorialText(t.title), () => doc, { sel: { parts: [], wires: [] } });
@@ -833,6 +850,7 @@ export class CircuitWorkspace {
     if (!this.guard()) return;
     const ex = EXAMPLES.find((x) => x.id === id);
     if (!ex) return;
+    this.exitAllSheets();
     const doc = ex.build();
     let dx = 0;
     if (this.store.doc.parts.length) dx = Math.ceil(Math.max(...this.store.doc.parts.map((p) => partBox(p)[2]))) + 6 - Math.floor(Math.min(...doc.parts.map((p) => partBox(p)[0])));
@@ -840,7 +858,8 @@ export class CircuitWorkspace {
     const wires = doc.wires.map((w) => ({ ...w, a: [w.a[0] + dx, w.a[1]] as Pt, b: [w.b[0] + dx, w.b[1]] as Pt, bends: w.bends.map((q) => [q[0] + dx, q[1]] as Pt) }));
     // An example with a board keeps it only on an empty canvas; otherwise its footprints join the current board.
     const pcb = doc.pcb && !this.store.doc.parts.length ? doc.pcb : this.store.doc.pcb;
-    this.store.run(ct(ex.name), (d) => ({ ...d, parts: [...d.parts, ...parts], wires: [...d.wires, ...wires], ...(pcb ? { pcb } : {}) }), { sel: { parts: [], wires: [] } });
+    const subckts = mergeDefs(this.store.doc.subckts, doc.subckts);
+    this.store.run(ct(ex.name), (d) => ({ ...d, parts: [...d.parts, ...parts], wires: [...d.wires, ...wires], ...(pcb ? { pcb } : {}), ...(subckts ? { subckts } : {}) }), { sel: { parts: [], wires: [] } });
     if (doc.pcb) void this.setView('pcb');
     this.fit();
   }
@@ -959,6 +978,7 @@ export class CircuitWorkspace {
   toggleSim() { if (this.running) this.stopSim(); else this.startSim(); }
   startSim(debug = false) {
     this.flushCode();
+    this.exitAllSheets();
     this.cancelModes();
     const eng = new SimEngine(this.store.doc);
     this.serialBy.clear();
@@ -1100,7 +1120,8 @@ export class CircuitWorkspace {
     const shorts = new Set<string>();
     const doc = this.store.doc;
     const byPart = new Map<string, Alert[]>();
-    for (const a of alerts) { byPart.set(a.partId, [...(byPart.get(a.partId) ?? []), a]); for (const w of a.wires ?? []) shorts.add(w); }
+    // Parts inside a subcircuit (ids `instance/part`) are shown on their instance (1.8.0).
+    for (const a of alerts) { const id = outerId(a.partId); byPart.set(id, [...(byPart.get(id) ?? []), a]); for (const w of a.wires ?? []) shorts.add(w); }
     for (const [id, list] of byPart) {
       const part = doc.parts.find((p) => p.id === id);
       const wire = doc.wires.find((w) => w.id === id);
@@ -1211,7 +1232,12 @@ export class CircuitWorkspace {
     const box = this.els.inspector;
     box.replaceChildren(h('h2', {}, ct('inspector')));
     const { parts, wires } = this.store.sel;
-    if (parts.length + wires.length > 1) { box.append(h('p', { class: 'cx-muted' }, `${parts.length + wires.length} ${ct('multiSel')}`)); return; }
+    if (parts.length + wires.length > 1) {
+      box.append(h('p', { class: 'cx-muted' }, `${parts.length + wires.length} ${ct('multiSel')}`));
+      if (parts.length) box.append(h('button', { class: 'cx-btn', 'data-testid': 'sel-make-subckt', title: ct('makeSubcktHint'), disabled: this.running, onclick: () => this.makeSubcktFromSel() }, `▣ ${ct('makeSubckt')}`),
+        h('p', { class: 'cx-muted cx-small' }, ct('makeSubcktHint')));
+      return;
+    }
     if (wires.length === 1) {
       const w = this.store.doc.wires.find((x) => x.id === wires[0]);
       if (!w) return;
@@ -1502,6 +1528,23 @@ export class CircuitWorkspace {
         box.append(field(ct('distance'), h('div', { class: 'cx-row' }, r, out)), ...qty('temp', ct('airTemp'), '', -20, 50, '', true), h('p', { class: 'cx-muted cx-small' }, ct('sonarHelp')));
         break;
       }
+      case 'port': {
+        const inp = h('input', { class: 'cx-mono', 'data-testid': 'port-name', value: String(p.props.name ?? 'P'), disabled: running, maxlength: 12, 'aria-label': ct('portName') }) as HTMLInputElement;
+        inp.addEventListener('change', () => this.setProp(p.id, 'name', inp.value.trim().replace(/[^A-Za-z0-9_]/g, '').slice(0, 12) || 'P', ct('portName')));
+        box.append(field(ct('portName'), inp), h('p', { class: 'cx-muted cx-small' }, ct('portHelp')));
+        break;
+      }
+      case 'subckt': {
+        const def = defOf(this.store.doc, p);
+        const inp = h('input', { 'data-testid': 'sub-name', value: String(p.props.name ?? def?.name ?? ''), disabled: running, maxlength: 16, 'aria-label': ct('subName') }) as HTMLInputElement;
+        inp.addEventListener('change', () => this.renameSubckt(p.id, inp.value.trim().slice(0, 16) || 'SUB'));
+        box.append(field(ct('subName'), inp), h('p', { class: 'cx-small cx-mono', 'data-testid': 'sub-ports' }, String(p.props.ports ?? '').split(',').join(' · ')),
+          h('div', { class: 'cx-row' },
+            h('button', { class: 'cx-btn', 'data-testid': 'sub-enter', disabled: running || !def, onclick: () => this.enterSheet(p.id) }, `↘ ${ct('enterSheet')}`),
+            h('button', { class: 'cx-btn', 'data-testid': 'sub-lib-save', disabled: !def, onclick: () => def && this.saveToLibrary(def) }, ct('libSave'))),
+          h('p', { class: 'cx-muted cx-small' }, ct('subHelp')));
+        break;
+      }
       case 'relay':
         box.append(choice('coil', ct('coil'), Object.values(RELAY_COILS).map((c) => [String(c.volts), `${c.volts} V · ${c.ohms} Ω`]), String(relayCoil(p.props.coil).volts), Number),
           h('p', { class: 'cx-muted cx-small' }, ct('relayHelp')), h('p', { class: 'cx-muted cx-small' }, ct('variantHelp')));
@@ -1524,12 +1567,13 @@ export class CircuitWorkspace {
     if (!alerts.length) list.append(h('li', { class: 'ok' }, `✓ ${ct('checkOk')}`));
     for (const a of alerts) {
       const danger = a.kind === 'short' || a.kind === 'ledDamaged';
-      list.append(h('li', { class: danger ? 'danger' : 'warn', 'data-kind': a.kind }, h('button', { onclick: () => this.store.select({ parts: this.store.doc.parts.some((p) => p.id === a.partId) ? [a.partId] : [], wires: a.wires ?? [] }) }, `${danger ? '✕' : '!'} ${this.alertText(a)}`)));
+      list.append(h('li', { class: danger ? 'danger' : 'warn', 'data-kind': a.kind }, h('button', { onclick: () => this.store.select({ parts: this.store.doc.parts.some((p) => p.id === outerId(a.partId)) ? [outerId(a.partId)] : [], wires: a.wires ?? [] }) }, `${danger ? '✕' : '!'} ${this.alertText(a)}`)));
     }
     box.append(h('h2', {}, ct('check')), list);
   }
 
   private renderStatus() {
+    this.renderSheetBar();
     const st = this.els.status;
     if (!st) return;
     const d = this.store.doc;
@@ -1554,33 +1598,157 @@ export class CircuitWorkspace {
     this.flushCode();
     download(`${sanitizeFileName(String(document.querySelector<HTMLInputElement>('[data-testid=project-name]')?.value ?? 'sketch'))}.ino`, String(b.props.code ?? ''), 'text/plain');
   }
-  bom(): { name: string; qty: number; type: string; value: string }[] {
-    const rows = new Map<string, { name: string; qty: number; type: string; value: string }>();
-    for (const p of this.store.doc.parts) {
-      if (p.type === 'multimeter') continue;
-      const value = p.type === 'resistor' || p.type === 'pot' ? formatValue(Number(p.props.ohms ?? CATALOG[p.type].defaults.ohms), 'Ω', getLang()) : p.type === 'led' ? ledName(String(p.props.color ?? 'red')) : p.type === 'battery_aa' ? `${p.props.count ?? 1} × AA` : '';
-      const name = `${partName(p.type)}${value ? ` ${value}` : ''}`;
-      const r = rows.get(name) ?? { name, qty: 0, type: p.type, value };
-      r.qty++;
-      rows.set(name, r);
-    }
-    return [...rows.values()].sort((a, b) => a.name.localeCompare(b.name));
-  }
+  /** Bill of materials with the saved options (1.8.0: references, package, grouping; subcircuits flattened). */
+  bom(opts: BomOptions = loadBomOptions()) { return buildBom(this.store.rootDoc, opts); }
   private exportCsv() {
-    const esc = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
-    const head = getLang() === 'en' ? 'Name,Quantity,Component,Value' : 'Nombre,Cantidad,Componente,Valor';
-    const csv = [head, ...this.bom().map((r) => [r.name, String(r.qty), r.type, r.value].map(esc).join(','))].join('\n') + '\n';
-    download('componentes.csv', csv, 'text/csv');
+    const o = loadBomOptions();
+    download('componentes.csv', bomCsv(this.bom(o), o.columns), 'text/csv');
   }
+  private closeMenus() { this.el.querySelectorAll('details.cx-menu').forEach((m) => ((m as HTMLDetailsElement).open = false)); }
   private showBom() {
-    this.el.querySelectorAll('details.cx-menu').forEach((m) => ((m as HTMLDetailsElement).open = false));
-    const rows = this.bom();
-    const d = h('dialog', { class: 'cx-dialog', 'data-testid': 'bom-dialog' }, h('h2', {}, ct('bom')),
-      rows.length ? h('ul', {}, ...rows.map((r) => h('li', {}, `${r.name} × ${r.qty}`))) : h('p', {}, ct('bomEmpty')),
-      h('button', { class: 'cx-btn', onclick: () => d.close() }, 'OK')) as HTMLDialogElement;
+    this.closeMenus();
+    let o = loadBomOptions();
+    const table = h('div', { class: 'cx-bom-table', 'data-testid': 'bom-table' });
+    const fill = () => {
+      const rows = this.bom(o);
+      table.replaceChildren(rows.length ? h('table', {}, h('thead', {}, h('tr', {}, ...o.columns.map((c) => h('th', {}, bomHeader(c))))),
+        h('tbody', {}, ...rows.map((r) => h('tr', { 'data-testid': 'bom-row' }, ...o.columns.map((c) => h('td', { 'data-col': c }, bomCell(r, c))))))) : h('p', {}, ct('bomEmpty')));
+    };
+    const check = (testid: string, label: string, on: boolean, set: (v: boolean) => void) => {
+      const i = h('input', { type: 'checkbox', 'data-testid': testid, checked: on }) as HTMLInputElement;
+      i.addEventListener('change', () => { set(i.checked); saveBomOptions(o); fill(); });
+      return h('label', { class: 'cx-check' }, i, ` ${label}`);
+    };
+    const cols = h('div', { class: 'cx-row cx-wrap', role: 'group', 'aria-label': ct('bomColumns') }, ...BOM_COLUMNS.map((c) => check(`bom-col-${c}`, bomHeader(c), o.columns.includes(c), (v) => {
+      const next: BomColumn[] = BOM_COLUMNS.filter((x) => (x === c ? v : o.columns.includes(x)));
+      o = { ...o, columns: next.length ? next : o.columns };
+    })));
+    const d = h('dialog', { class: 'cx-dialog cx-bom', 'data-testid': 'bom-dialog' }, h('h2', {}, ct('bom')),
+      h('div', { class: 'cx-row cx-wrap' }, check('bom-group', ct('bomGroup'), o.group, (v) => { o = { ...o, group: v }; }), check('bom-instruments', ct('bomInstruments'), o.instruments, (v) => { o = { ...o, instruments: v }; })),
+      h('p', { class: 'cx-small' }, ct('bomColumns')), cols, table,
+      h('div', { class: 'cx-row' },
+        h('button', { class: 'cx-btn', 'data-testid': 'bom-csv', onclick: () => download('componentes.csv', bomCsv(this.bom(o), o.columns), 'text/csv') }, ct('bomCsv')),
+        h('button', { class: 'cx-btn', onclick: () => d.close() }, 'OK'))) as HTMLDialogElement;
+    fill();
     d.addEventListener('close', () => d.remove());
     this.el.append(d);
     d.showModal();
+  }
+
+  // ---------------------------------------------------------------- analyses and SPICE (1.8.0)
+  openAnalysis() {
+    if (!this.guard()) return;
+    this.cancelModes();
+    openAnalysisDialog(this.el, this.store.rootDoc, this.fileBase());
+  }
+  private exportSpiceFile() {
+    this.closeMenus();
+    const r = exportSpice(this.store.rootDoc, this.fileBase());
+    download(`${this.fileBase()}.cir`, r.text, 'text/plain');
+  }
+  /** Add the parts of a SPICE netlist to the right of the drawing (one undo step) and list the lines left out. */
+  importSpiceText(text: string) {
+    if (!this.guard()) return;
+    this.exitAllSheets();
+    const r = importSpice(text);
+    if (r.doc.parts.length) {
+      const cur = this.store.doc;
+      const dx = cur.parts.length ? Math.ceil(Math.max(...cur.parts.map((p) => partBox(p)[2]))) + 6 : 0;
+      const parts = r.doc.parts.map((p) => ({ ...p, x: p.x + dx }));
+      const wires = r.doc.wires.map((w) => ({ ...w, a: [w.a[0] + dx, w.a[1]] as Pt, b: [w.b[0] + dx, w.b[1]] as Pt, bends: w.bends.map((q) => [q[0] + dx, q[1]] as Pt) }));
+      this.store.run(ct('importSpice'), (d) => ({ ...d, parts: [...d.parts, ...parts], wires: [...d.wires, ...wires] }), { sel: { parts: parts.map((p) => p.id), wires: [] } });
+      this.fit();
+    }
+    const d = h('dialog', { class: 'cx-dialog', 'data-testid': 'spice-dialog', 'data-parts': String(r.doc.parts.length), 'data-skipped': String(r.skipped.length) }, h('h2', {}, ct('spiceTitle')),
+      h('p', {}, r.doc.parts.length ? ct('spiceImported', r.doc.parts.length) : ct('spiceNone')),
+      r.skipped.length ? h('p', { class: 'cx-small' }, ct('spiceSkipped', r.skipped.length)) : '',
+      r.skipped.length ? h('ul', { class: 'cx-small cx-mono', 'data-testid': 'spice-skipped' }, ...r.skipped.slice(0, 50).map((x) => h('li', {}, `${x.line}: ${x.text}`))) : '',
+      h('button', { class: 'cx-btn', 'data-testid': 'spice-ok', onclick: () => d.close() }, 'OK')) as HTMLDialogElement;
+    d.addEventListener('close', () => d.remove());
+    this.el.append(d);
+    d.showModal();
+  }
+
+  // ---------------------------------------------------------------- subcircuits and sheets (1.8.0)
+  /** Selected parts (with at least one port) become a block definition and one instance in their place. */
+  makeSubcktFromSel() {
+    if (!this.guard()) return;
+    const n = (this.store.doc.subckts?.length ?? 0) + 1;
+    const r = makeSubckt(this.store.doc, this.store.sel.parts, this.store.sel.wires, newId('s'), newId('p'), `SUB${n}`);
+    if ('problems' in r) { this.toast(ct(`subErr_${r.problems[0]}` as CKey)); return; }
+    this.store.run(ct('makeSubckt'), () => r.doc, { sel: { parts: [r.instance.id], wires: [] } });
+  }
+  private renameSubckt(id: string, name: string) {
+    this.store.run(ct('subName'), (d) => {
+      const p = d.parts.find((x) => x.id === id);
+      const defId = p?.props.def;
+      return { ...d, parts: d.parts.map((x) => (x.id === id ? { ...x, props: { ...x.props, name } } : x)), subckts: d.subckts?.map((s) => (s.id === defId ? { ...s, name } : s)) };
+    });
+  }
+  /** Edit the definition behind an instance (its own undo history; leaving writes it back as one step). */
+  enterSheet(partId: string) {
+    if (this.running) { this.toast(ct('sheetBusy')); return; }
+    const p = this.store.doc.parts.find((x) => x.id === partId);
+    const def = p && defOf(this.store.doc, p);
+    if (!def) return;
+    this.cancelModes();
+    this.store.enterSheet(def.id, sheetDoc(this.store.doc, def), (parent, sheet) => mergeSheet(parent, def.id, sheet));
+    this.fit();
+  }
+  exitSheet() { if (!this.guard()) return; if (this.store.exitSheet(ct('subckt'))) this.fit(); }
+  private exitAllSheets() { let any = false; while (this.store.exitSheet(ct('subckt'))) any = true; if (any) this.fit(); }
+  private renderSheetBar() {
+    const bar = this.els.sheetBar;
+    if (!bar) return;
+    const path = this.store.sheetPath;
+    bar.hidden = !path.length;
+    if (!path.length) { bar.replaceChildren(); return; }
+    const root = this.store.rootDoc;
+    const names = path.map((id) => root.subckts?.find((d) => d.id === id)?.name ?? id);
+    bar.replaceChildren(
+      h('button', { class: 'cx-btn', 'data-testid': 'sheet-exit', onclick: () => this.exitSheet() }, `↖ ${ct('exitSheet')}`),
+      h('button', { class: 'cx-link', 'data-testid': 'sheet-root', onclick: () => { if (this.guard()) this.exitAllSheets(); } }, ct('sheetRoot')),
+      ...names.flatMap((n, i) => [h('span', { 'aria-hidden': 'true' }, '›'), h('span', { 'data-testid': `sheet-crumb-${i}`, class: i === names.length - 1 ? 'on' : '' }, n)]));
+  }
+
+  // Block library: definitions saved in this browser (with the blocks they use), inserted into any project.
+  private libKey = `${APP_ID}:subckt-library`;
+  private library(): SubcktDef[] {
+    try { const v = JSON.parse(localStorage.getItem(this.libKey) ?? '[]') as SubcktDef[]; return Array.isArray(v) ? v.filter((d) => d && typeof d.id === 'string' && Array.isArray(d.parts)) : []; } catch { return []; }
+  }
+  private saveToLibrary(def: SubcktDef) {
+    const all = this.store.rootDoc.subckts ?? [];
+    const lib = this.library().filter((d) => d.id !== def.id);
+    const entry = { ...def, deps: depsOf(all, def) } as SubcktDef & { deps: SubcktDef[] };
+    try { localStorage.setItem(this.libKey, JSON.stringify([...lib, entry])); this.toast(ct('libSaved')); } catch { /* private mode or full */ }
+    if (!this.els.lib?.isConnected) return;
+    this.openLibrary();
+  }
+  openLibrary() {
+    this.els.lib?.remove();
+    const lib = this.library() as (SubcktDef & { deps?: SubcktDef[] })[];
+    const d = h('dialog', { class: 'cx-dialog', 'data-testid': 'lib-dialog' }, h('h2', {}, ct('library')),
+      lib.length ? h('ul', { class: 'cx-lib' }, ...lib.map((def) => h('li', { 'data-testid': `lib-item-${def.id}` }, h('span', {}, def.name),
+        h('button', { class: 'cx-btn', 'data-testid': `lib-insert-${def.id}`, onclick: () => { d.close(); this.insertFromLibrary(def); } }, ct('libInsert')),
+        h('button', { class: 'cx-btn', 'data-testid': `lib-delete-${def.id}`, onclick: () => { try { localStorage.setItem(this.libKey, JSON.stringify(lib.filter((x) => x.id !== def.id))); } catch { /* ignore */ } d.close(); this.openLibrary(); } }, ct('libDelete'))))) : h('p', { 'data-testid': 'lib-empty' }, ct('libEmpty')),
+      h('button', { class: 'cx-btn', onclick: () => d.close() }, ct('close'))) as HTMLDialogElement;
+    this.els.lib = d;
+    d.addEventListener('close', () => d.remove());
+    this.el.append(d);
+    d.showModal();
+  }
+  private insertFromLibrary(entry: SubcktDef & { deps?: SubcktDef[] }) {
+    if (!this.guard()) return;
+    const { deps, ...def } = entry;
+    const doc = this.store.doc;
+    const subckts = mergeDefs(doc.subckts, [def, ...(deps ?? [])]) ?? [];
+    // Inside a sheet, a block cannot contain the sheet's own definition (directly or through the blocks it uses).
+    const used = subckts.find((x) => x.id === def.id)!;
+    const inner = new Set([used.id, ...depsOf(subckts, used).map((x) => x.id)]);
+    if (this.store.sheetPath.some((id) => inner.has(id))) { this.toast(ct('subErr_recursive')); return; }
+    const xs = doc.parts.map((p) => partBox(p)[2]);
+    const inst: CPart = { id: newId('p'), type: 'subckt', x: xs.length ? Math.ceil(Math.max(...xs)) + 4 : 4, y: 10, rot: 0, props: { def: used.id, name: used.name, ports: portsOfDef(used) } };
+    this.store.run(ct('libInsert'), (d) => ({ ...d, parts: [...d.parts, inst], subckts }), { sel: { parts: [inst.id], wires: [] } });
   }
 
   /** «Generar caja»: EV-1 enclosure preview and STL export (loaded on demand). */
@@ -1641,3 +1809,12 @@ export function fmtTime(us: number): string {
   return `${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}${getLang() === 'es' ? ',' : '.'}${d}`;
 }
 export type { CKey };
+
+/** Add definitions that the document does not have yet (same id = same block, kept as it is). */
+function mergeDefs(cur: SubcktDef[] | undefined, add: SubcktDef[] | undefined): SubcktDef[] | undefined {
+  if (!add?.length) return cur;
+  const out = [...(cur ?? [])];
+  for (const d of add) if (!out.some((x) => x.id === d.id)) out.push({ id: d.id, name: d.name, parts: d.parts, wires: d.wires });
+  return out;
+}
+const portsOfDef = (d: SubcktDef) => portsOf(d).join(',');

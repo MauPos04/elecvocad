@@ -294,3 +294,24 @@ body.mode-circuit #app { visibility: hidden; }
 .cx-la-tr.off { stroke: var(--cx-border-strong); }
 .cx-readout { padding: 4px 6px; background: var(--cx-code-bg); border: 1px solid var(--cx-border); border-radius: 4px; margin: 4px 0; }
 .cx-buslog { max-height: 14em; overflow: auto; margin: 4px 0; padding-left: 1.6em; font-size: 0.78rem; background: var(--cx-code-bg); border: 1px solid var(--cx-border); border-radius: 4px; }
+
+/* 1.8.0: analyses, bill of materials, hierarchical sheets */
+.cx-analysis { width: min(720px, 94vw); }
+.cx-analysis .cx-row { flex-wrap: wrap; gap: 8px; align-items: flex-end; }
+.cx-analysis .cx-field input { width: 7em; }
+.cx-analysis-out { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.cx-aplot { width: 100%; height: auto; background: var(--cx-surface2); border: 1px solid var(--cx-border); border-radius: 6px; }
+.cx-wrap { flex-wrap: wrap; gap: 8px; }
+.cx-bom { width: min(760px, 94vw); }
+.cx-bom-table { max-height: 50vh; overflow: auto; margin: 8px 0; }
+.cx-bom-table table { border-collapse: collapse; width: 100%; font-size: 12px; }
+.cx-bom-table th, .cx-bom-table td { border-bottom: 1px solid var(--cx-border); padding: 3px 6px; text-align: left; vertical-align: top; }
+.cx-bom-table th { position: sticky; top: 0; background: var(--cx-surface); }
+.cx-sheetbar { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; padding: 4px 8px; background: var(--cx-surface); color: var(--cx-text); border: 1px solid var(--cx-border); border-radius: var(--radius-lg, 10px); box-shadow: var(--shadow-md); z-index: 4; font-size: 13px; }
+.cx-sheetbar[hidden] { display: none; }
+.cx-sheetbar .on { font-weight: 600; }
+.cx-link { all: unset; cursor: pointer; color: var(--cx-text-muted); text-decoration: underline; }
+.cx-link:focus-visible { outline: 2px solid var(--cx-focus); outline-offset: 2px; }
+.cx-lib { list-style: none; padding: 0; margin: 0 0 8px; display: flex; flex-direction: column; gap: 6px; }
+.cx-lib li { display: flex; gap: 8px; align-items: center; }
+.cx-lib li span { flex: 1; }
