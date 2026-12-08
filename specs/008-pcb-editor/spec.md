@@ -21,7 +21,7 @@ A learner who has a circuit working on the breadboard wants to make it permanent
 - **Simple DRC:** clearance between copper of different nets (default 0.25 mm), minimum track width (0.25 mm), copper to board edge (0.5 mm), parts outside the outline, overlapping footprints (courtyards), unrouted connections, and a track that ends nowhere. Each error has a position and highlights on the board.
 - **Export:** a ZIP with Gerber RS-274X files (top and bottom copper, top and bottom solder mask, top silkscreen, board outline) and an Excellon drill file (plated holes, metric). The files are generated in the browser; nothing is uploaded.
 - **Validation:** the exported files are read back in the tests by an independent, MIT-licensed Gerber/Excellon parser used only as a development tool (not shipped).
-- Example: a small board with a 9 V terminal, resistor, LED and push button, already placed and routed, with DRC clean.
+- Example ("PCB: LED and battery"): a 34 × 22 mm board with the 9 V terminal block, the resistor and the LED, already placed and routed on both layers, with DRC clean. Loading it opens the PCB view.
 
 ## Acceptance
 

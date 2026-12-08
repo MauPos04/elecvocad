@@ -22,9 +22,10 @@ import { s } from './svg';
 import { h, download, sanitizeFileName } from '../../ui/dom';
 import { getLang } from '../../ui/i18n';
 import type { CameraPreset, Circuit3DView } from '../../circuit3d';
+import { PcbView } from '../pcb/view';
 
 const VIEW_KEY = 'elecvocad:circuit-view';
-export type CircuitView = '2d' | '3d' | 'sch';
+export type CircuitView = '2d' | '3d' | 'sch' | 'pcb';
 
 type DragState =
   | { kind: 'parts'; ids: string[]; start: Pt; dx: number; dy: number; ends: { wire: string; end: 'a' | 'b' }[]; moved: boolean }
@@ -72,12 +73,13 @@ export class CircuitWorkspace {
   private v3dLoading: Promise<Circuit3DView | null> | null = null;
   private viewMode: CircuitView = '2d';
   private schSvg!: SVGSVGElement;
+  pcb!: PcbView;
   onSaved: (() => void) | null = null;
 
   constructor(readonly store: CircuitStore) {
     this.el = h('div', { class: 'cx-root', 'data-testid': 'circuits' });
     this.build();
-    this.unsub = store.subscribe((why) => { if (why === 'doc') { this.renderDoc(); this.syncCode(); this.v3d?.setDoc(store.doc); } this.v3d?.setSelection(store.sel.parts); this.renderSel(); this.renderInspector(); this.renderStatus(); });
+    this.unsub = store.subscribe((why) => { if (why === 'doc') { this.renderDoc(); this.syncCode(); this.v3d?.setDoc(store.doc); this.pcb.render(); } this.v3d?.setSelection(store.sel.parts); this.renderSel(); this.renderInspector(); this.renderStatus(); });
     window.addEventListener('keydown', this.keyH, true);
     window.addEventListener('keyup', this.keyUpH, true);
     window.addEventListener('pointerup', this.upH);
@@ -107,7 +109,7 @@ export class CircuitWorkspace {
     this.visible = v;
     this.el.hidden = !v;
     if (v) { this.syncCode(); requestAnimationFrame(() => { if (!this.store.doc.parts.length) this.fit(); }); }
-    if (v && this.viewMode === '2d') { let saved: string | null = null; try { saved = localStorage.getItem(VIEW_KEY); } catch { /* private mode */ } if (saved === '3d' || saved === 'sch') void this.setView(saved); }
+    if (v && this.viewMode === '2d') { let saved: string | null = null; try { saved = localStorage.getItem(VIEW_KEY); } catch { /* private mode */ } if (saved === '3d' || saved === 'sch' || saved === 'pcb') void this.setView(saved); }
   }
   get isVisible() { return this.visible; }
   /** The theme or scheme changed: repaint everything that was drawn with literal colours (grid, parts, wires). */
@@ -115,6 +117,7 @@ export class CircuitWorkspace {
     this.el.querySelectorAll('#cx-grid circle').forEach((c) => c.setAttribute('fill', C.canvasGrid));
     this.renderDoc();
     this.v3d?.refreshTheme();
+    this.pcb.render();
   }
   get running() { return !!this.engine; }
 
@@ -199,7 +202,8 @@ export class CircuitWorkspace {
       this.schSvg as unknown as Node,
       h('div', { class: 'cx-3d-tools', role: 'toolbar' }, h('button', { class: 'cx-btn', 'data-testid': 'sch-export', onclick: () => this.exportSchematic() }, ct('exportSvg'))),
       h('div', { class: 'cx-3d-note', 'data-testid': 'cx-sch-note' }, ct('schematicHelp')));
-    const canvas = h('div', { class: 'cx-canvas' }, this.svg as unknown as Node, this.els.host3d, this.els.hostSch, this.els.hint, this.els.tip, this.els.tut);
+    this.pcb = new PcbView(this.store, { guard: () => this.guard(), toast: (m) => this.toast(m), fileBase: () => this.fileBase() });
+    const canvas = h('div', { class: 'cx-canvas' }, this.svg as unknown as Node, this.els.host3d, this.els.hostSch, this.pcb.el, this.els.hint, this.els.tip, this.els.tut);
     canvas.addEventListener('dragover', (e) => e.preventDefault());
     canvas.addEventListener('drop', (e) => { const t = e.dataTransfer?.getData('text/x-elecvocad-part') as PartType; if (t && CATALOG[t]) { e.preventDefault(); this.placeAt(t, this.toWorld(e.clientX, e.clientY)); } });
     this.bindCanvas();
@@ -287,8 +291,9 @@ export class CircuitWorkspace {
     const r = this.svg.getBoundingClientRect();
     return { x: r.left + this.view.tx + x * this.view.s, y: r.top + this.view.ty + y * this.view.s };
   }
-  get zoomPct() { return this.viewMode === '3d' && this.v3d ? this.v3d.zoomPct : Math.round((this.view.s / 16) * 100); }
+  get zoomPct() { return this.viewMode === '3d' && this.v3d ? this.v3d.zoomPct : this.viewMode === 'pcb' ? this.pcb.zoomPct : Math.round((this.view.s / 16) * 100); }
   zoomBy(f: number, cx?: number, cy?: number) {
+    if (this.viewMode === 'pcb') { this.pcb.zoomBy(f, cx, cy); this.renderStatus(); return; }
     if (this.viewMode === '3d') { this.v3d?.zoomBy(f); this.renderStatus(); return; }
     const r = this.svg.getBoundingClientRect();
     const px = cx ?? r.left + r.width / 2, py = cy ?? r.top + r.height / 2;
@@ -300,6 +305,7 @@ export class CircuitWorkspace {
   }
   fit() {
     if (this.viewMode === '3d') { this.v3d?.fit(); return; }
+    if (this.viewMode === 'pcb') { this.pcb.fit(); return; }
     const r = this.svg.getBoundingClientRect();
     const parts = this.store.doc.parts;
     if (!parts.length || !r.width) { this.view = { s: 16, tx: r.width / 2 || 60, ty: r.height / 2 || 50 }; this.applyView(); return; }
@@ -318,7 +324,7 @@ export class CircuitWorkspace {
   // ---------------------------------------------------------------- 2D / 3D view
   private buildViewSeg(): HTMLElement {
     const mk = (m: CircuitView, label: string, title: string) => h('button', { type: 'button', class: m === this.viewMode ? 'on' : '', 'data-testid': `circuit-view-${m}`, 'data-view': m, role: 'radio', 'aria-checked': String(m === this.viewMode), title, 'aria-label': title, onclick: () => void this.setView(m) }, label);
-    this.els.viewSeg = h('div', { class: 'cx-viewseg', role: 'radiogroup', 'aria-label': ct('viewSwitch'), 'data-testid': 'circuit-view' }, mk('2d', '2D', ct('view2dHint')), mk('3d', '3D', ct('view3dHint')), mk('sch', ct('viewSchematic'), ct('schematicHelp')));
+    this.els.viewSeg = h('div', { class: 'cx-viewseg', role: 'radiogroup', 'aria-label': ct('viewSwitch'), 'data-testid': 'circuit-view' }, mk('2d', '2D', ct('view2dHint')), mk('3d', '3D', ct('view3dHint')), mk('sch', ct('viewSchematic'), ct('schematicHelp')), mk('pcb', ct('viewPcb'), ct('pcbHelp')));
     return this.els.viewSeg;
   }
   get canvasView(): CircuitView { return this.viewMode; }
@@ -343,6 +349,7 @@ export class CircuitWorkspace {
     try { localStorage.setItem(VIEW_KEY, m); } catch { /* private mode */ }
     this.els.host3d.hidden = m !== '3d';
     this.els.hostSch.hidden = m !== 'sch';
+    this.pcb.setVisible(m === 'pcb');
     this.svg.style.visibility = m === '2d' ? '' : 'hidden';
     this.el.classList.toggle('view-3d', m !== '2d');
     if (m === 'sch') this.renderSchematic();
@@ -367,10 +374,13 @@ export class CircuitWorkspace {
     const [, , w, hh] = (c.getAttribute('viewBox') ?? '0 0 10 10').split(' ').map(Number);
     c.setAttribute('width', `${(w * 2.54).toFixed(1)}mm`); c.setAttribute('height', `${(hh * 2.54).toFixed(1)}mm`);
     c.insertBefore(s('rect', { x: c.viewBox.baseVal.x, y: c.viewBox.baseVal.y, width: w, height: hh, fill: C.surface }), c.firstChild);
+    download(`${this.fileBase()}-schematic.svg`, new XMLSerializer().serializeToString(c), 'image/svg+xml');
+  }
+  /** Project name for exported files. Accents folded to ASCII: some browsers drop a non-ASCII download name and save the file as "download". */
+  private fileBase(): string {
     const name = String(document.querySelector<HTMLInputElement>('[data-testid=project-name]')?.value || 'circuit');
-    // Accents folded to ASCII: some browsers drop a non-ASCII download name and save the file as "download".
     const ascii = sanitizeFileName(name).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\x20-\x7e]/g, '');
-    download(`${ascii || 'circuit'}-schematic.svg`, new XMLSerializer().serializeToString(c), 'image/svg+xml');
+    return ascii || 'circuit';
   }
 
   // ---------------------------------------------------------------- rendering
@@ -753,7 +763,10 @@ export class CircuitWorkspace {
     if (this.store.doc.parts.length) dx = Math.ceil(Math.max(...this.store.doc.parts.map((p) => partBox(p)[2]))) + 6 - Math.floor(Math.min(...doc.parts.map((p) => partBox(p)[0])));
     const parts = doc.parts.map((p) => ({ ...p, x: p.x + dx }));
     const wires = doc.wires.map((w) => ({ ...w, a: [w.a[0] + dx, w.a[1]] as Pt, b: [w.b[0] + dx, w.b[1]] as Pt, bends: w.bends.map((q) => [q[0] + dx, q[1]] as Pt) }));
-    this.store.run(ct(ex.name), (d) => ({ ...d, parts: [...d.parts, ...parts], wires: [...d.wires, ...wires] }), { sel: { parts: [], wires: [] } });
+    // An example with a board keeps it only on an empty canvas; otherwise its footprints join the current board.
+    const pcb = doc.pcb && !this.store.doc.parts.length ? doc.pcb : this.store.doc.pcb;
+    this.store.run(ct(ex.name), (d) => ({ ...d, parts: [...d.parts, ...parts], wires: [...d.wires, ...wires], ...(pcb ? { pcb } : {}) }), { sel: { parts: [], wires: [] } });
+    if (doc.pcb) void this.setView('pcb');
     this.fit();
   }
   private setProp(id: string, key: string, v: string | number | boolean, label: string, merge = false) {
@@ -1338,6 +1351,11 @@ export class CircuitWorkspace {
     if (mod && (k === '+' || k === '=')) { done(); this.zoomBy(1.25); return; }
     if (mod && k === '-') { done(); this.zoomBy(1 / 1.25); return; }
     if (mod) return;
+    if (this.viewMode === 'pcb') {
+      if (k === 'v') { done(); void this.setView('2d'); return; }
+      if (this.pcb.onKey(e)) done();
+      return;
+    }
     if (e.key === ' ') { this.spaceDown = true; done(); return; }
     if (e.key === 'Escape') { this.cancelModes(); this.store.select({ parts: [], wires: [] }); return; }
     if (e.key === 'Delete' || e.key === 'Backspace') { done(); this.deleteSel(); return; }

@@ -95,6 +95,7 @@ const PARTS: ThemeParts = {
   scopeScreen: '#13201a', scopeGrid: '#3d5c4b', scopeTrace1: '#f0e442', scopeTrace2: '#56b4e9',
   lcdBlueLit: '#2b5bd6', lcdBlueDim: '#1b2c57', lcdBlueInk: '#eef4ff', lcdGreenLit: '#b4cf3c', lcdGreenDim: '#6f7d3c', lcdGreenInk: '#1f2a10',
   wireGrey: '#8c7f70',
+  pcbBoard: '#24513a', pcbCopperF: '#d9822b', pcbCopperB: '#4f8fd6', pcbPad: '#d8b23a', pcbSilk: '#f2ebdd', pcbDrill: '#14110e', pcbRats: '#f0e9da', pcbDrc: '#ff3b6b',
   led: {
     red: { off: '#b9675f', on: '#ff2a1a' }, yellow: { off: '#c9b75a', on: '#ffe53b' }, green: { off: '#6e9c7a', on: '#38e070' },
     blue: { off: '#6f86b0', on: '#3d8bff' }, white: { off: '#d8d2c8', on: '#ffffff' },
