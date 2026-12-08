@@ -39,6 +39,11 @@ export const SHAPE_DEFAULTS: Record<PrimitiveType, { name: string; color: string
   heart: shapeDefault('heart', 'Corazón', [20, 20, 5]),
   gear: shapeDefault('gear', 'Engranaje', [28, 28, 5], { sides: 12 }),
   text: shapeDefault('text', 'Texto', [10, 10, 3], { text: 'Hola' }),
+  capsule: shapeDefault('capsule', 'Cápsula', [12, 12, 30], { segments: 32 }),
+  nut: shapeDefault('nut', 'Tuerca', [20, 17.321, 8], { segments: 32, ratio: 0.5 }),
+  arrow: shapeDefault('arrow', 'Flecha', [30, 20, 5], { ratio: 0.4 }),
+  cross: shapeDefault('cross', 'Cruz', [20, 20, 5], { ratio: 0.34 }),
+  sketch: shapeDefault('sketch', 'Dibujo', [20, 20, 10], { points: [-10, -10, 10, -10, 10, 10, -10, 10], closed: true, op: 'extrude' }),
 };
 
 function shapeDefault(type: PrimitiveType, name: string, scale: Vec3, params: PrimitiveParams = {}): { name: string; color: string; scale: Vec3; params: PrimitiveParams } {

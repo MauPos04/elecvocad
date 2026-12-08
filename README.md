@@ -56,7 +56,7 @@ The EV-1 board is pin- and sketch-compatible with Arduino Uno (ATmega328P); see 
 
 ## 3D design (enclosures for your circuits)
 
-The catalogue starts with what an enclosure needs: **box** (with bevel) and **cylinder** (also as a hole, for LED, cable or screw holes). Since 1.4.0 it offers all sixteen shapes again: sphere, cone, pyramid, wedge, roof, half sphere, torus, tube, paraboloid, polygon, star, heart, a parametric **gear** and **text** (a 5×7 font made for the project, following the usual 5×7 bitmap convention). Five **3D examples** under the shapes (house, rocket, key ring, pair of gears, snowman) insert editable scenes that use them.
+The catalogue starts with what an enclosure needs: **box** (with bevel) and **cylinder** (also as a hole, for LED, cable or screw holes). Since 1.4.0 it offers all sixteen shapes again: sphere, cone, pyramid, wedge, roof, half sphere, torus, tube, paraboloid, polygon, star, heart, a parametric **gear** and **text** (a 5×7 font made for the project, following the usual 5×7 bitmap convention); 1.9.0 adds a capsule, a hex nut, an arrow and a cross (20 shapes). Six **3D examples** under the shapes (house, rocket, key ring, pair of gears, snowman and a workbench) insert editable scenes that use them.
 
 - **Workplane** with a configurable grid (free, 0.1–10 mm), plane size 10–1000 mm, millimetres or inches; an **alternative workplane** on any face (W) and a button to go back to the base plane.
 - **Ruler** (R) with editable X/Y/Z offsets and a symmetric mode.
@@ -65,8 +65,12 @@ The catalogue starts with what an enclosure needs: **box** (with bevel) and **cy
 - **Solid / hole**, **group** (union with hole cutting, bundle without merging, intersection) and **ungroup**, with robust CSG (manifold-3d).
 - **Align**, **mirror**, **duplicate and repeat** (linear and circular patterns), copy/cut/paste, Alt+drag to copy, drop to plane, lock, hide, see-through, color and **notes** (N) anchored to a point.
 - **Undo/redo** (200 steps).
+- **Drawing tools** (since 1.9.0): **draw** freehand, with straight lines or with a smooth curve on the workplane (P key or Draw menu) and **extrude** the outline (or give an open line a width) or **revolve** it around its left edge (10–360°) from the inspector; the drawing stays an editable shape. **Measure** (K) between two points on faces or on the plane, with distance and ΔX ΔY ΔZ. **Put on a face** (O) rests the selection on a clicked face; the status-bar checkbox "On faces" does the same for new shapes (off by default). **Quick group editing** (double-click a group or E) opens its parts in place and puts them back when you press Done.
+- **Version history** (since 1.9.0, "Versions" button): automatic snapshots at most every 5 minutes while you edit plus manual ones with a name, 30 per project, restored as one undo step; kept only in this browser.
+- **Block and brick views** (since 1.9.0, view toolbar): see the model as voxels or as bricks (the project's own design, no studs); a view only, shapes stay editable.
+- **3D code blocks** (since 1.9.0, "3D blocks" button): build shapes with Blockly blocks (add a shape at x y z with a size and a turn, loops, math, variables); the program is interpreted from its saved JSON, no code is generated, and it is saved in the project. No "if" blocks yet.
 - **Local projects**: autosave, a project list (create, open, rename, duplicate, delete) in IndexedDB, and save/open `.elecvocad.json` files.
-- **Import** STL (binary/ASCII), OBJ and SVG (extruded), choosing the units. **Export** binary/ASCII STL, OBJ, glTF (.glb) and SVG (top view). Holes and hidden shapes are not exported; solids are merged into a watertight mesh.
+- **Import** STL (binary/ASCII), OBJ and SVG (extruded), choosing the units. **Export** binary/ASCII STL, OBJ, glTF (.glb), SVG (top view), **SVG for laser cutting** (since 1.9.0: top silhouette or a slice at a height, parts in a row or in place, red hairline, real millimetres) and **3MF** (since 1.9.0: one object per part with its colour, written with an own ZIP writer from the published 3MF specification; no compression or print settings). Holes and hidden shapes are not exported; solids are merged into a watertight mesh.
 - Interface in **Spanish** (default) and **English**. Default visual theme **Taller de cobre** (copper workshop) in light (paper and copper), with a night variant; it can be switched to Classic, Engineering blueprint or Block box (`?theme=`, `?scheme=` or the status-bar selectors). Appearance follows `prefers-color-scheme` unless chosen manually. Self-hosted Inter and IBM Plex Mono fonts (OFL-1.1), no external requests. Logo and favicon ("Muesca" variant) in `public/brand/` (see [docs/BRANDING.md](docs/BRANDING.md)).
 
 Detailed status of each acceptance criterion: [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md).
@@ -122,6 +126,7 @@ Ctrl = Cmd on Mac. Shortcuts do not fire while you type in a field. They are als
 | Workplane / on the selection | W (Shift on click flips it) / Shift+W |
 | Ruler | R |
 | Note | N |
+| Draw freehand (3D) / Measure / Put on a face / Edit group | P / K / O / E |
 | Fit / Home view | F / Home |
 | Move / rotate / scale handles | 1 / 2 / 3 |
 | Move 1 step / 10 steps / in Z | Arrows / Shift+arrows / Ctrl+↑↓ |
@@ -144,7 +149,7 @@ Ctrl = Cmd on Mac. Shortcuts do not fire while you type in a field. They are als
 - [docs/ACCEPTANCE-PHASE2.md](docs/ACCEPTANCE-PHASE2.md): the circuit criteria (104 from 1.0, plus those added since) and their tests.
 - [docs/FIRMWARE-COMPILE.md](docs/FIRMWARE-COMPILE.md): the EV-1 compiler and the supported subset.
 - [docs/THEMING.md](docs/THEMING.md): how to register and apply a color theme · [docs/BRANDING.md](docs/BRANDING.md): logo and brand files.
-- [ROADMAP.md](ROADMAP.md): the phased plan 1.1.0–1.11.0 (time domain and oscilloscope are in 1.1.0; schematic view, logic and ICs in 1.2.0; LCD, several boards, serial plotter and tutorials in 1.3.0; all 3D shapes back in 1.4.0; basic PCB editor with Gerber export in 1.5.0; 37 more components, addressable LEDs and the infrared remote in 1.6.0; debugger, interrupts, I2C, SPI and digital instruments in 1.7.0; analyses, SPICE netlists, subcircuits and a configurable bill of materials in 1.8.0).
+- [ROADMAP.md](ROADMAP.md): the phased plan 1.1.0–1.11.0 (time domain and oscilloscope are in 1.1.0; schematic view, logic and ICs in 1.2.0; LCD, several boards, serial plotter and tutorials in 1.3.0; all 3D shapes back in 1.4.0; basic PCB editor with Gerber export in 1.5.0; 37 more components, addressable LEDs and the infrared remote in 1.6.0; debugger, interrupts, I2C, SPI and digital instruments in 1.7.0; analyses, SPICE netlists, subcircuits and a configurable bill of materials in 1.8.0; 3D editor tools (drawing, measure, faces, versions, laser SVG, 3MF, block and brick views, 3D code blocks) in 1.9.0).
 - [CHANGELOG.md](CHANGELOG.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) · [SECURITY.md](SECURITY.md) (how to report a vulnerability).
 
 ## License

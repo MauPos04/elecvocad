@@ -55,7 +55,7 @@ La placa EV-1 es compatible a nivel de pines y de sketches con Arduino Uno (ATme
 
 ## Diseño 3D (cajas para tus circuitos)
 
-El catálogo empieza por lo útil para una caja: **caja** (con bisel) y **cilindro** (también como hueco, para agujeros de LED, cables o tornillos). Desde 1.4.0 vuelve a ofrecer las dieciséis formas: esfera, cono, pirámide, cuña, techo, media esfera, toroide, tubo, paraboloide, polígono, estrella, corazón, **engranaje** paramétrico y **texto** (fuente 5×7 hecha para el proyecto, siguiendo la convención habitual de mapas de bits 5×7). Cinco **ejemplos 3D** bajo las formas (casa, cohete, llavero, par de engranajes, muñeco de nieve) insertan escenas editables que las usan.
+El catálogo empieza por lo útil para una caja: **caja** (con bisel) y **cilindro** (también como hueco, para agujeros de LED, cables o tornillos). Desde 1.4.0 vuelve a ofrecer las dieciséis formas: esfera, cono, pirámide, cuña, techo, media esfera, toroide, tubo, paraboloide, polígono, estrella, corazón, **engranaje** paramétrico y **texto** (fuente 5×7 hecha para el proyecto, siguiendo la convención habitual de mapas de bits 5×7); la 1.9.0 suma una cápsula, una tuerca hexagonal, una flecha y una cruz (20 formas). Seis **ejemplos 3D** bajo las formas (casa, cohete, llavero, par de engranajes, muñeco de nieve y una mesa de taller) insertan escenas editables que las usan.
 
 - **Plano de trabajo** con rejilla configurable (libre, 0,1–10 mm), tamaño de plano 10–1000 mm, unidades mm o pulgadas; **plano de trabajo alternativo** sobre cualquier cara (W) y botón para volver al plano base.
 - **Regla** (R) con desfases X/Y/Z editables y modo simétrico.
@@ -64,8 +64,12 @@ El catálogo empieza por lo útil para una caja: **caja** (con bisel) y **cilind
 - **Sólido / hueco**, **agrupar** (unión con recorte de huecos, haz sin fusión, intersección) y **desagrupar**, con CSG robusto (manifold-3d).
 - **Alinear**, **reflejar**, **duplicar y repetir** (patrones lineales y circulares), copiar/cortar/pegar, Alt+arrastrar para copiar, bajar al plano, bloquear, ocultar, transparencia, color y **notas** (N) ancladas a un punto.
 - **Deshacer/rehacer** (200 pasos).
+- **Herramientas de dibujo** (desde 1.9.0): **dibuja** a mano alzada, con líneas rectas o con una curva suave sobre el plano de trabajo (tecla P o menú Dibujar) y **extruye** el contorno (o da grosor a una línea abierta) o **revolucionalo** alrededor de su borde izquierdo (10–360°) desde el inspector; el dibujo sigue siendo una forma editable. **Medir** (K) entre dos puntos de las caras o del plano, con la distancia y ΔX ΔY ΔZ. **Poner sobre una cara** (O) apoya la selección en una cara elegida; la casilla «Sobre caras» de la barra de estado hace lo mismo con las formas nuevas (desactivada por defecto). **Edición rápida de grupos** (doble clic en un grupo o E): abre sus piezas en su sitio y las vuelve a juntar al pulsar Terminar.
+- **Historial de versiones** (desde 1.9.0, botón «Versiones»): versiones automáticas como mucho cada 5 minutos mientras editas y manuales con nombre, 30 por proyecto, que se restauran como un solo paso de deshacer; solo se guardan en este navegador.
+- **Vistas de bloques y de ladrillos** (desde 1.9.0, barra de vista): mira el modelo como vóxeles o como ladrillos (diseño propio del proyecto, sin tetones); solo es una vista, las formas siguen siendo editables.
+- **Bloques de código 3D** (desde 1.9.0, botón «Bloques 3D»): crea formas con bloques de Blockly (añadir una forma en x y z con un tamaño y un giro, bucles, matemáticas, variables); el programa se interpreta desde su JSON guardado, no se genera código, y se guarda en el proyecto. Aún sin bloques «si».
 - **Proyectos locales**: guardado automático, lista de proyectos (crear, abrir, renombrar, duplicar, borrar) en IndexedDB, y guardar/abrir archivo `.elecvocad.json`.
-- **Importar** STL (binario/ASCII), OBJ y SVG (extruido), con elección de unidades. **Exportar** STL binario/ASCII, OBJ, glTF (.glb) y SVG (vista superior). Los huecos y las formas ocultas no se exportan; los sólidos se funden en una malla estanca.
+- **Importar** STL (binario/ASCII), OBJ y SVG (extruido), con elección de unidades. **Exportar** STL binario/ASCII, OBJ, glTF (.glb), SVG (vista superior), **SVG para corte láser** (desde 1.9.0: silueta vista desde arriba o corte a una altura, piezas en fila o en su sitio, trazo rojo fino, milímetros reales) y **3MF** (desde 1.9.0: un objeto por pieza con su color, escrito con un escritor ZIP propio a partir de la especificación publicada de 3MF; sin compresión ni ajustes de impresión). Los huecos y las formas ocultas no se exportan; los sólidos se funden en una malla estanca.
 - Interfaz en **español** (por defecto) e **inglés**. Tema visual por defecto **Taller de cobre** en claro (papel y cobre), con variante oscura; se puede cambiar a Clásico, Plano de ingeniería o Caja de bloques (`?theme=`, `?scheme=` o los selectores de la barra de estado). La apariencia sigue `prefers-color-scheme` salvo elección manual. Fuentes Inter e IBM Plex Mono autoalojadas (OFL-1.1), sin peticiones externas. Logo y favicon (variante «Muesca») en `public/brand/` (ver [docs/BRANDING.md](docs/BRANDING.md)).
 
 Estado detallado de cada criterio de aceptación: [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md).
@@ -121,6 +125,7 @@ Ctrl = Cmd en Mac. Los atajos no se activan mientras escribes en un campo. Tambi
 | Plano de trabajo / sobre la selección | W (Shift al hacer clic lo invierte) / Shift+W |
 | Regla | R |
 | Nota | N |
+| Dibujar a mano alzada (3D) / Medir / Poner sobre una cara / Editar grupo | P / K / O / E |
 | Encuadrar / Vista inicial | F / Inicio |
 | Manijas mover / rotar / escalar | 1 / 2 / 3 |
 | Mover 1 paso / 10 pasos / en Z | Flechas / Shift+flechas / Ctrl+↑↓ |
@@ -143,7 +148,7 @@ Ctrl = Cmd en Mac. Los atajos no se activan mientras escribes en un campo. Tambi
 - [docs/ACCEPTANCE-PHASE2.md](docs/ACCEPTANCE-PHASE2.md): los criterios de circuitos (104 de la 1.0 y los añadidos después) y sus pruebas.
 - [docs/FIRMWARE-COMPILE.md](docs/FIRMWARE-COMPILE.md): compilador de la EV-1 y subconjunto soportado.
 - [docs/THEMING.md](docs/THEMING.md): cómo registrar y aplicar un tema de color · [docs/BRANDING.md](docs/BRANDING.md): logo y archivos de marca.
-- [ROADMAP.md](ROADMAP.md): el plan por fases 1.1.0–1.11.0 (la simulación en el tiempo y el osciloscopio están en 1.1.0; la vista de esquema, la lógica y los circuitos integrados en 1.2.0; LCD, varias placas, trazador serie y tutoriales en 1.3.0; todas las formas 3D de vuelta en 1.4.0; editor de PCB básico con exportación Gerber en 1.5.0; 37 componentes más, LED direccionables y mando infrarrojo en 1.6.0; depurador, interrupciones, I2C, SPI e instrumentos digitales en 1.7.0; análisis, netlists SPICE, subcircuitos y lista de componentes configurable en 1.8.0).
+- [ROADMAP.md](ROADMAP.md): el plan por fases 1.1.0–1.11.0 (la simulación en el tiempo y el osciloscopio están en 1.1.0; la vista de esquema, la lógica y los circuitos integrados en 1.2.0; LCD, varias placas, trazador serie y tutoriales en 1.3.0; todas las formas 3D de vuelta en 1.4.0; editor de PCB básico con exportación Gerber en 1.5.0; 37 componentes más, LED direccionables y mando infrarrojo en 1.6.0; depurador, interrupciones, I2C, SPI e instrumentos digitales en 1.7.0; análisis, netlists SPICE, subcircuitos y lista de componentes configurable en 1.8.0; herramientas del editor 3D (dibujo, medir, caras, versiones, SVG láser, 3MF, vistas de bloques y ladrillos, bloques de código 3D) en 1.9.0).
 - [CHANGELOG.md](CHANGELOG.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) · [SECURITY.md](SECURITY.md) (cómo reportar una vulnerabilidad).
 
 ## Licencia

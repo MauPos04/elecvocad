@@ -1,6 +1,6 @@
 # Elecvocad
 
-> Open-source circuit simulator with the EV-1 board and a 3D view (simulador de circuitos con placa EV-1 y vista 3D), browser-only. The app opens in Circuits mode with a Blink example; 3D serves the circuits (enclosures with STL export; a 3D circuit view is next). No account, no server. The simulated board is the EV-1, pin- and sketch-compatible with Arduino Uno. Apache-2.0.
+> Open-source circuit simulator with the EV-1 board and a 3D view (simulador de circuitos con placa EV-1 y vista 3D), browser-only. The app opens in Circuits mode with a Blink example; 3D serves the circuits (enclosures with drawing, measure, version history, STL, 3MF and laser SVG export, and code blocks; a 3D circuit view is next). No account, no server. The simulated board is the EV-1, pin- and sketch-compatible with Arduino Uno. Apache-2.0.
 
 Agents should start with `AGENTS.md`, then `STATUS.md` and `docs/METHODOLOGY.md`. Detailed acceptance evidence lives in `docs/ACCEPTANCE.md` and `docs/ACCEPTANCE-PHASE2.md`.
 
@@ -28,6 +28,7 @@ Arduino is a trademark of Arduino SA. Elecvocad is not affiliated with, associat
 - [specs/009-more-components/spec.md](specs/009-more-components/spec.md): 37 new parts (sensors with an infrared remote, zener, DIP switch, keypad, P-channel MOSFET, Darlington, comparator, H-bridge, regulators, 74HC logic, addressable LEDs, motors, bench supply, solar cell, fruit battery) and the own LedStrip class (1.6.0)
 - [specs/010-debug-instruments/spec.md](specs/010-debug-instruments/spec.md): interrupts, I2C (`Wire`), SPI and `LiquidCrystal_I2C` in the interpreter, line debugger with conditional breakpoints, logic analyser, pattern generator, frequency counter, I2C and SPI analysers, voltmeter, ammeter, I2C port expander, I2C character LCD and motor with encoder (1.7.0)
 - [specs/011-analysis-spice/spec.md](specs/011-analysis-spice/spec.md): «Análisis» dialog (DC sweep, small-signal frequency response / Bode, parameter sweep, CSV and SVG plots), SPICE netlist export and import, subcircuits and hierarchical sheets with a block library, configurable bill of materials (1.8.0)
+- [specs/012-3d-editor-tools/spec.md](specs/012-3d-editor-tools/spec.md): 3D editor tools: drawing (freehand, lines, curves; extrude and revolve), four more shapes, place on faces, measure, quick group editing, local version history, SVG for laser cutting, 3MF export, block and brick views, 3D code blocks (1.9.0)
 
 ## Architecture and acceptance
 

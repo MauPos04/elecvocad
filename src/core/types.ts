@@ -24,7 +24,12 @@ export type PrimitiveType =
   | 'star'
   | 'heart'
   | 'gear'
-  | 'text';
+  | 'text'
+  | 'capsule'
+  | 'nut'
+  | 'arrow'
+  | 'cross'
+  | 'sketch';
 
 export interface PrimitiveParams {
   /** Radial segments for round shapes. */
@@ -37,6 +42,18 @@ export interface PrimitiveParams {
   radius?: number;
   /** Number of sides for polygon / cylinder-like prisms (3-64) or star points (3-32) or gear teeth (6-60). */
   sides?: number;
+  /** Sketch (1.9.0): outline points as a flat [x0, y0, x1, y1, …] list in the drawing's own millimetres. */
+  points?: number[];
+  /** Sketch: the outline is a closed area (true) or an open line given a width (false). */
+  closed?: boolean;
+  /** Sketch: draw a smooth curve through the points instead of straight segments. */
+  smooth?: boolean;
+  /** Sketch: line width in the drawing's millimetres for open lines. */
+  width?: number;
+  /** Sketch: extrude the outline straight up, or revolve it around its left edge. */
+  op?: 'extrude' | 'revolve';
+  /** Sketch revolve: sweep angle in degrees (10–360). */
+  angle?: number;
 }
 
 interface BaseObject {

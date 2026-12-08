@@ -1,6 +1,6 @@
 # STATUS
 
-Living snapshot of the repository. Rewrite the current-state sections when they change. Do not append a diary here. Last reviewed: **2026-12-07** (1.8.0 on the work branch `feature/v1.8.0-analysis-spice`: analyses, SPICE netlists, subcircuits and sheets, configurable bill of materials).
+Living snapshot of the repository. Rewrite the current-state sections when they change. Do not append a diary here. Last reviewed: **2026-12-07** (1.9.0 on the work branch `feature/v1.9.0-3d-editor`: drawing, measure, place on faces, group editing, version history, laser SVG, 3MF, block and brick views, 3D code blocks).
 
 ## Product focus (since 2026-12-07)
 
@@ -13,16 +13,18 @@ Elecvocad is a **circuit simulator with the EV-1 board and a 3D view**. Circuits
 
 | Item | State |
 |---|---|
-| Release | **1.8.0** on `feature/v1.8.0-analysis-spice` (goes to `development` after checks and the full Playwright suite; `development` carries 1.7.0, `main` still 1.0.2). Phased plan 1.1.0–1.11.0 in `ROADMAP.md` (P-401…P-411); each phase goes work branch → `development` with checks, build, full Playwright and CI green. See `CHANGELOG.md`. |
+| Release | **1.9.0** on `feature/v1.9.0-3d-editor` (goes to `development` after checks and the full Playwright suite; `development` carries 1.8.0, `main` still 1.0.2). Phased plan 1.1.0–1.11.0 in `ROADMAP.md` (P-401…P-411); each phase goes work branch → `development` with checks, build, full Playwright and CI green. See `CHANGELOG.md`. |
 | Public remote | Public GitHub repository with `main` (release line) and `development` (integration). Never `git push --all`; other local branches are work in progress. |
-| App version | `1.8.0` in `package.json`, `package-lock.json` and `src/config.ts` |
+| App version | `1.9.0` in `package.json`, `package-lock.json` and `src/config.ts` |
 | License | Apache-2.0, NOTICE holder "The Elecvocad Authors" |
 | CI | `.github/workflows/ci.yml`: `npm run check`, CSG performance smoke, build, Playwright e2e (Chromium) |
 | Demo | `.github/workflows/pages.yml` deploys `main` to GitHub Pages (`BASE_PATH=/<repo>/`) once Pages is enabled with source "GitHub Actions"; Pages is not enabled yet, so that workflow fails |
 
 ## What works now
 
-**3D editor.** Catalogue: all sixteen shapes again since 1.4.0 (box and cylinder first; sphere, cone, pyramid, wedge, roof, half sphere, torus, tube, paraboloid, polygon, star, heart, parametric gear, text; ADR 0014) and five 3D examples (house, rocket, key ring, pair of gears, snowman; [specs/007-3d-shapes](specs/007-3d-shapes/spec.md)). Workplane and ruler, gizmos, body-drag move, Alt+drag copy, solid/hole grouping with manifold CSG, align, mirror, repeat, notes, local library and "My parts", import STL/OBJ/SVG, export STL/OBJ/glTF/SVG, view cube, real 3D catalogue thumbnails, sectioned inspector, Spanish/English UI (Spanish by default; globe language picker in the header, remembered in the browser). 155 criteria: 132 met, 18 partial, 5 not met. See [specs/001-3d-editor](specs/001-3d-editor/spec.md) and [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md).
+**3D editor.** Catalogue: twenty basic shapes (box and cylinder first; sphere, cone, pyramid, wedge, roof, half sphere, torus, tube, paraboloid, polygon, star, heart, parametric gear, text; ADR 0014; and since 1.9.0 capsule, hex nut, arrow and cross) and six 3D examples (house, rocket, key ring, pair of gears, snowman; [specs/007-3d-shapes](specs/007-3d-shapes/spec.md); and the 1.9.0 workbench). Workplane and ruler, gizmos, body-drag move, Alt+drag copy, solid/hole grouping with manifold CSG, align, mirror, repeat, notes, local library and "My parts", import STL/OBJ/SVG, export STL/OBJ/glTF/SVG, view cube, real 3D catalogue thumbnails, sectioned inspector, Spanish/English UI (Spanish by default; globe language picker in the header, remembered in the browser). 173 criteria: 150 met, 18 partial, 5 not met. See [specs/001-3d-editor](specs/001-3d-editor/spec.md) and [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md).
+
+**3D editor tools (1.9.0).** **Drawing** (P key or Draw menu): freehand strokes (simplified with Ramer–Douglas–Peucker), straight lines and a smooth Catmull–Rom curve on the active workplane, as a closed outline or an open line with a width; stored as the new primitive `sketch` (points in the drawing's mm, normalised to a unit box, sized by the scale; ADR 0019). The inspector offers extrude or revolve (around the drawing's left edge, 10–360°, end caps for partial turns), a smooth checkbox and the line width. **Place on faces:** «Poner sobre una cara» (O) moves the selection onto a clicked face; the status-bar checkbox «Sobre caras» makes new shapes land on the face under the cursor and is off by default. **Measure** (K): two clicks on faces (corner snap within 10 px) or on the plane, with distance and ΔX ΔY ΔZ. **Quick group editing** (double-click, E or the button): the parts become top-level in place with a bar «Editando el grupo · Terminar»; added shapes join the group; the group's own rotation is folded into its parts. **Version history** (IndexedDB `elecvocad-versions`): an automatic snapshot at most every 5 minutes, manual snapshots with a name, identical content stored once, 30 per project (automatic ones pruned first), over 8 MB refused, restore is one undo step. **Export:** SVG for laser cutting (top silhouette or slice at a height, parts in a row or in place, red 0.01 mm hairline, real mm) and 3MF (own ZIP writer with CRC-32 and fixed dates, model XML from the published 3MF core specification, one mesh object per part with its colour, mm). **Block and brick views** (view toolbar): voxels (cell ≈ longest side / 24, at least 1 mm, at most 96 cells per axis) or bricks (runs of at most three cells, layers turned 90°, staggered joints, no studs; own design); a view only. **3D code blocks** (P-303, button «Bloques 3D»): Blockly with own «add shape … at x y z, size, turn» and «note» blocks plus loops, math and variables; the workspace JSON is interpreted directly (`src/core/blocks3d.ts`, no code generated or evaluated; 500 shapes and 200 000 steps at most); the output is a group «Bloques» replaced on each run (one undo step) and the program is saved in the project under `blocks3d`. Old projects open unchanged; no new dependency. Measured in Node on the workbench example: block view plus bricks 5.3 ms, 3MF 7.1 ms (150 KB), laser outline of six parts 12.6 ms, slice 2.7 ms, starter block program 0.022 ms. Unit tests in `tests/unit/editor19.test.ts` (F1-US-50 … F1-US-58) and e2e in `e2e/editor19.spec.ts` (7 tests). See [specs/012-3d-editor-tools](specs/012-3d-editor-tools/spec.md).
 
 **Circuits.** Mode switch, breadboards, EV-1, the 1.0 parts catalogue (including multimeter, temperature sensor and DC motor), DC simulation and alerts, interpreter + `.hex` (avr8js), Blockly (blocks / blocks + text / text), serial monitor and plotter, forty examples and five starter tutorials (examples also reachable from the Circuits tab of the 3D catalogue), `.ino` and CSV export, brand gate. See [specs/002-circuits](specs/002-circuits/spec.md) and [docs/ACCEPTANCE-PHASE2.md](docs/ACCEPTANCE-PHASE2.md) (190 criteria: 152 automated, 37 manual/partial, 1 pending priority S).
 
@@ -52,7 +54,7 @@ Elecvocad is a **circuit simulator with the EV-1 board and a 3D view**. Circuits
 
 ## 1.1 backlog (not 1.0)
 
-The phased plan is in `ROADMAP.md` (P-409 next: 3D editor). Still open from the original 1.1 list: notes on the circuit canvas (F2-US-22.1), large STL import (500k triangles in ≤ 10 s, F1-US-21.8), dedicated touch mode, CSG on a worker, formal fps measurements. After 1.0: micro:bit and ATtiny (P-302, see ADR 0013); optional avr-gcc WASM as a separate package (phase 2.2); 3D-shape codeblocks. Details and IDs: [ROADMAP.md](ROADMAP.md).
+The phased plan is in `ROADMAP.md` (P-410 next: advanced PCB). Still open from the original 1.1 list: notes on the circuit canvas (F2-US-22.1), large STL import (500k triangles in ≤ 10 s, F1-US-21.8), dedicated touch mode, CSG on a worker, formal fps measurements. After 1.0: micro:bit and ATtiny (P-302, see ADR 0013); optional avr-gcc WASM as a separate package (phase 2.2). Details and IDs: [ROADMAP.md](ROADMAP.md).
 
 ## Known issues
 
@@ -69,11 +71,12 @@ The phased plan is in `ROADMAP.md` (P-409 next: 3D editor). Still open from the 
 * Analyses (1.8.0): not SPICE, they use the simulator's own models and solver; the AC analysis is small-signal (no large-signal effects). No noise analysis and no distortion / THD (the simplified models have no noise sources and the harmonic analysis would need a long periodic-steady-state transient plus an FFT).
 * SPICE (1.8.0): the import skips `.subckt` definitions, PMOS, controlled sources (E/F/G/H), coupled inductors (K) and transient or AC command cards and reports them; the export leaves out the EV-1 program and the digital chips (listed as comments).
 * Subcircuits (1.8.0): a whole block is not placed on the PCB as one footprint (its parts are placed one by one); a library block cannot be edited in place (insert it, edit it in the project and save it again).
+* 3D editor tools (1.9.0): place on faces is off by default for new shapes (ADR 0019); quick group editing folds the group's own rotation into its parts; block and brick views are a view only (not exported, no studs); laser SVG has no kerf compensation, no engrave layer and no nesting or rotation optimisation; 3MF has no compression, textures, print settings or several build plates; 3D code blocks have no «if» or logic blocks and cannot create text or drawing shapes; STEP export is not done (evaluated with P-410). Version snapshots over 8 MB are refused and live only in this browser.
 * Contact shadows auto-disable above 80 shapes; GPU cost on a real laptop with 200 shapes was not independently re-measured.
 * The main JS chunk is about 1.7 MB (≈ 0.5 MB gzip); Blockly is a separate lazy chunk. Code splitting of the 3D editor is not done.
 * Thumbnail rendering is paced on software rasterizers (SwiftShader) and paused while the circuit workspace is open.
 
 ## Next
 
-1. P-409 (1.9.0): 3D editor (freehand drawing, extrude and revolve, measure, place on faces, quick group editing, local version history, SVG for laser cutting, 3MF export, code blocks that create 3D shapes).
-2. Then P-410 and P-411 in order (`ROADMAP.md`).
+1. P-410 (1.10.0): advanced PCB (autorouter, copper pours, vias, rule areas, teardrops, 3D board view, enclosure from the outline, pick-and-place and IPC-D-356; evaluate STEP; SMD footprints and bottom-side parts).
+2. Then P-411 (`ROADMAP.md`).

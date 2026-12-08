@@ -2,6 +2,34 @@
 
 Format based on Keep a Changelog. SemVer. Changes before 1.0.1 are in the git history.
 
+## [1.9.0] - 2026-12-07
+### Added
+- **Drawing** (Draw menu or the P key): freehand strokes, straight lines and a smooth curve (Catmull–Rom) on the active workplane. A drawing is a closed outline or an open line with a width, stored as a new primitive `sketch` (the points are kept in the drawing's millimetres, normalised to a unit box and sized by the scale). Inspector: operation extrude or revolve (revolve around the drawing's left edge, angle 10–360°, end caps for partial turns), a smooth checkbox and the line width. Freehand strokes are simplified (Ramer–Douglas–Peucker). Enter or double-click finishes, Esc cancels. ADR 0019.
+- **Four more shapes**: capsule, hex nut (hole ratio), arrow and cross; the catalogue now has 20 basic shapes. A new 3D example «Mesa de taller» / Workbench uses the four new shapes and a vase drawing revolved around its edge. Gears already existed since 1.4.0.
+- **Place on faces**: the command «Poner sobre una cara» / Put on a face (O) moves the selection onto a clicked face (base centre on the point, down into the face). A status-bar checkbox «Sobre caras» / On faces (remembered in the browser) makes new shapes land on the face under the cursor; it is off by default so the established placement does not change (ADR 0019).
+- **Measure** (K): two clicks on faces (snapping to triangle corners within 10 px) or on the plane; the label shows the distance and ΔX ΔY ΔZ. Esc removes it.
+- **Quick group editing** (double-click a group, E or the button): the parts become top-level in place and a bar shows «Editando el grupo "name" · Terminar» / Editing the group "name" · Done; shapes added meanwhile join the group when you finish; name, colour and type are restored.
+- **Local version history** (Versions button): IndexedDB database `elecvocad-versions`; an automatic snapshot at most every 5 minutes while editing, a manual snapshot with an optional name, identical content is not stored twice, at most 30 per project (automatic ones are dropped first), snapshots over 8 MB are refused. Restoring is one undo step and the list survives a reload. Nothing leaves the browser.
+- **SVG for laser cutting** (Export menu): the outline is the top silhouette or a slice at a height (manifold `slice`); parts are laid out in a row with a gap or kept in place; red hairline of 0.01 mm (cut), no fill, real millimetres.
+- **Block and brick views** (view toolbar): solids drawn as voxels (automatic cell ≈ longest side / 24, at least 1 mm, in 0.5 mm steps, at most 96 cells per axis) or as bricks (runs of at most three cells, each layer turned 90°, staggered joints, rounded edges, no studs; own design, not the look of any toy or game brand). A view only: shapes stay selectable and editable.
+- **3MF export** (Export menu): own ZIP writer (stored entries, CRC-32, fixed dates, so the bytes are reproducible) and a model XML written from the published 3MF core specification; one mesh object per part with its colour in `basematerials`, in millimetres.
+- **3D code blocks** (P-303, «Bloques 3D» / 3D blocks dialog): Blockly (already a dependency, Apache-2.0, loaded on demand) with own blocks «add shape … at x y z, size, turn» and «note», plus the standard repeat and count-with loops, math (arithmetic, single-argument functions, trigonometry in degrees, round, modulo) and variables. The saved workspace JSON is interpreted directly (`src/core/blocks3d.ts`); no code is generated or evaluated. Limits: 500 shapes and 200 000 steps. The output becomes a group «Bloques» / Blocks that each run replaces (one undo step); the program is saved in the project file under `blocks3d` (older projects have none and still open).
+- Old projects (1.8.0 and earlier) open unchanged; the new shapes and drawings round-trip through save and open. New colour tokens in `src/theme/tokens.ts` (`LASER_COLORS`, `BLOCK3D_COLORS`) and theme colours for the new shapes.
+- Tests: `tests/unit/editor19.test.ts` (F1-US-50 … F1-US-58) and `e2e/editor19.spec.ts` (7 tests). No new dependencies.
+
+### Changed
+- The 3D catalogue grows from 16 to 20 shapes; the drawing primitive is created from the Draw menu, not from the catalogue.
+- Measured in Node (unit-test environment, workbench example): block voxelisation plus bricks 5.3 ms, 3MF export 7.1 ms (150 KB), laser outline of six parts 12.6 ms, a slice 2.7 ms, the starter block program 0.022 ms per run.
+
+### Known simplifications
+- Quick group editing folds the group's own rotation into its parts (the shapes look the same on screen).
+- Place on faces is off by default (ADR 0019); «Poner sobre una cara» works always.
+- The block and brick views are only a view: they are not exported and do not change the shapes.
+- Laser SVG: no kerf compensation, no engrave layer, no nesting or rotation optimisation.
+- 3MF: no compression, textures, print settings or several build plates.
+- 3D code blocks have no «if» or logic blocks and no text or drawing shapes.
+- STEP export is still pending and goes with P-410.
+
 ## [1.8.0] - 2026-12-07
 ### Added
 - «Análisis» dialog (toolbar button): three analyses of the current circuit, plotted from the voltmeters, ammeters and multimeters (V or A mode) in it. **DC sweep:** steps a source (bench supply voltage, generator offset) or a component value (resistor, potentiometer, capacitor, inductor, photoresistor, transistor beta, MOSFET threshold) and re-solves the operating point at each value; generators are held at their offset. **Frequency response (Bode):** small-signal AC analysis that linearises every device at the operating point (the Newton companion conductances of the nonlinear devices), adds jωC and 1/(jωL) and solves the complex system as a real system of twice the size, with the generator as the AC source; gain in dB and phase in degrees relative to the generator terminal voltage, and the −3 dB corner frequency is reported. **Parameter sweep:** a family of Bode curves when the circuit has a generator, or of DC sweeps when it has not. Plots are SVG drawn with theme colours (light and night); results save as CSV (one column per meter, dB and degrees for Bode) and as a standalone SVG. It is not SPICE: the same nodal solver as the simulation, so the same models and the same limits. Board pins are high-impedance inputs and logic chips keep their state during an analysis. ADR 0018.
