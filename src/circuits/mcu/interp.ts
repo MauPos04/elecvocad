@@ -25,6 +25,8 @@ export interface McuHost {
   serialAvailable(): number;
   serialRead(): number;
   serialPeek(): number;
+  /** Addressable LEDs on `pin`: one frame of green, red, blue bytes per LED. */
+  stripShow(pin: number, bytes: number[]): void;
 }
 
 export class RuntimeError extends Error { constructor(public key: string, public line: number, public args: string[] = []) { super(key); } }
@@ -37,6 +39,8 @@ interface CE { ty: Ty; ev: Ev; str?: (f: Frame) => string; lv?: { get: Ev; set: 
 interface ServoObj { pin: number; angle: number }
 /** LiquidCrystal object: bus pins and the shadow of the controller registers the library keeps. */
 interface LcdObj { rs: number; rw: number; en: number; d: number[]; fn: number; ctl: number; mode: number; offs: number[]; rows: number }
+/** LedStrip object (own class for addressable LEDs): data pin, colours as 0xRRGGBB and the brightness 0–255. */
+interface StripObj { pin: number; px: number[]; bright: number }
 const enum C { Normal = 0, Break = 1, Continue = 2, Return = 3 }
 interface CS { sync?: (f: Frame) => C; gen?: (f: Frame) => Gen<C> }
 
@@ -79,7 +83,8 @@ export const SUPPORTED_FUNCTIONS = ['pinMode', 'digitalWrite', 'digitalRead', 'a
   'Serial.peek', 'Serial.flush', 'Serial.end', 'Servo.attach', 'Servo.write', 'Servo.writeMicroseconds', 'Servo.read', 'Servo.attached', 'Servo.detach',
   'LiquidCrystal.begin', 'LiquidCrystal.clear', 'LiquidCrystal.home', 'LiquidCrystal.setCursor', 'LiquidCrystal.print', 'LiquidCrystal.write', 'LiquidCrystal.cursor',
   'LiquidCrystal.noCursor', 'LiquidCrystal.blink', 'LiquidCrystal.noBlink', 'LiquidCrystal.display', 'LiquidCrystal.noDisplay', 'LiquidCrystal.scrollDisplayLeft',
-  'LiquidCrystal.scrollDisplayRight', 'LiquidCrystal.leftToRight', 'LiquidCrystal.rightToLeft', 'LiquidCrystal.autoscroll', 'LiquidCrystal.noAutoscroll', 'LiquidCrystal.createChar'];
+  'LiquidCrystal.scrollDisplayRight', 'LiquidCrystal.leftToRight', 'LiquidCrystal.rightToLeft', 'LiquidCrystal.autoscroll', 'LiquidCrystal.noAutoscroll', 'LiquidCrystal.createChar',
+  'LedStrip.begin', 'LedStrip.show', 'LedStrip.clear', 'LedStrip.setPixelColor', 'LedStrip.getPixelColor', 'LedStrip.fill', 'LedStrip.setBrightness', 'LedStrip.getBrightness', 'LedStrip.numPixels', 'LedStrip.Color'];
 
 interface VarInfo { g: boolean; idx: number; ty: Ty; isConst: boolean; arr?: number }
 interface FnInfo { decl: FuncDecl; nslots: number; gen?: (args: number[] | unknown[]) => Gen<number> }
@@ -124,7 +129,7 @@ export function compileSketch(src: string): CompiledSketch {
 
   // ---------- expressions ----------
   function num(e: CE, line: number): Ev {
-    if (e.ty === 'str' || e.ty === 'servo' || e.ty === 'lcd' || e.arr) throw new CompileError('badOperand', line);
+    if (e.ty === 'str' || e.ty === 'servo' || e.ty === 'lcd' || e.ty === 'strip' || e.arr) throw new CompileError('badOperand', line);
     if (e.ty === 'void') throw new CompileError('voidValue', line);
     return e.ev;
   }
@@ -145,7 +150,7 @@ export function compileSketch(src: string): CompiledSketch {
         if (v) {
           const get = slotGet(v);
           if (v.ty === 'servo') return { ty: 'servo', ev: () => 0, servo: get as (f: Frame) => ServoObj };
-          if (v.ty === 'lcd') return { ty: 'lcd', ev: () => 0 };
+          if (v.ty === 'lcd' || v.ty === 'strip') return { ty: v.ty, ev: () => 0 };
           if (v.arr !== undefined) return { ty: v.ty, ev: () => 0, arr: { len: v.arr, get: get as (f: Frame) => number[] } };
           const set = v.g ? (_f: Frame, x: number) => { R.G[v.idx] = x; } : (f: Frame, x: number) => { f.L[v.idx] = x; };
           return { ty: v.ty, ev: get as Ev, lv: v.isConst ? undefined : { get: get as Ev, set } };
@@ -200,7 +205,7 @@ export function compileSketch(src: string): CompiledSketch {
       case 'bin': return compileBin(e.op, compileExpr(e.a), compileExpr(e.b), e.line);
       case 'assign': {
         const t = compileExpr(e.target);
-        if (!t.lv) throw new CompileError(t.ty === 'servo' || t.ty === 'lcd' || t.arr ? 'unsupported' : 'notLvalue', e.line, ['=']);
+        if (!t.lv) throw new CompileError(t.ty === 'servo' || t.ty === 'lcd' || t.ty === 'strip' || t.arr ? 'unsupported' : 'notLvalue', e.line, ['=']);
         const { get, set } = t.lv, ty = t.ty;
         if (e.e.t === 'list') throw new CompileError('unsupported', e.line, ['{…}']);
         const rhs = compileExpr(e.e);
@@ -362,6 +367,40 @@ export function compileSketch(src: string): CompiledSketch {
     }
   }
 
+  /** LedStrip: colours are kept as 0xRRGGBB; show() sends green, red, blue bytes per LED, scaled by the brightness. */
+  function compileStrip(e: Extract<Expr, { t: 'call' }>, so: (f: Frame) => StripObj): CE {
+    const A = (i: number, ty: Ty = 'i32') => conv(compileExpr(e.args[i]), ty, e.line);
+    const V = (ty: Ty, ev: Ev): CE => ({ ty, ev });
+    const rgb = (r: number, g: number, b: number) => (((r & 0xff) << 16) | ((g & 0xff) << 8) | (b & 0xff)) >>> 0;
+    switch (e.name) {
+      case 'begin': argc(e, 0); return V('void', (f) => { R.host.pinMode(so(f).pin, 1); return 0; });
+      case 'show': argc(e, 0); return V('void', (f) => {
+        const o = so(f), k = o.bright / 255, bytes: number[] = [];
+        for (const c of o.px) bytes.push(Math.round(((c >> 8) & 0xff) * k), Math.round(((c >> 16) & 0xff) * k), Math.round((c & 0xff) * k));
+        R.host.stripShow(o.pin, bytes);
+        return 0;
+      });
+      case 'clear': argc(e, 0); return V('void', (f) => { so(f).px.fill(0); return 0; });
+      case 'numPixels': argc(e, 0); return V('u16', (f) => so(f).px.length);
+      case 'setBrightness': argc(e, 1); { const b = A(0); return V('void', (f) => { so(f).bright = Math.max(0, Math.min(255, b(f))); return 0; }); }
+      case 'getBrightness': argc(e, 0); return V('u8', (f) => so(f).bright);
+      case 'Color': argc(e, 3); { const r = A(0), g = A(1), b = A(2); return V('u32', (f) => rgb(r(f), g(f), b(f))); }
+      case 'getPixelColor': argc(e, 1); { const i = A(0); return V('u32', (f) => so(f).px[i(f)] ?? 0); }
+      case 'setPixelColor': {
+        argc(e, 2, 4);
+        if (e.args.length === 3) throw new CompileError('argCount', e.line, [`${e.obj}.setPixelColor`, '2, 4']);
+        const i = A(0), c = e.args.length === 2 ? A(1, 'u32') : null, r = c ? null : A(1), g = c ? null : A(2), b = c ? null : A(3);
+        return V('void', (f) => { const o = so(f), k = i(f); if (k >= 0 && k < o.px.length) o.px[k] = c ? c(f) >>> 0 : rgb(r!(f), g!(f), b!(f)); return 0; });
+      }
+      case 'fill': {
+        argc(e, 1, 3);
+        const c = A(0, 'u32'), first = e.args[1] ? A(1) : null, cnt = e.args[2] ? A(2) : null;
+        return V('void', (f) => { const o = so(f), s0 = first ? Math.max(0, first(f)) : 0, n = cnt ? cnt(f) : o.px.length - s0; for (let k = s0; k < Math.min(o.px.length, s0 + n); k++) o.px[k] = c(f) >>> 0; return 0; });
+      }
+      default: throw new CompileError('unsupported', e.line, [`${e.obj}.${e.name}`]);
+    }
+  }
+
   function compileCall(e: Extract<Expr, { t: 'call' }>): CE & { delay?: (f: Frame) => number } {
     const A = (i: number, ty: Ty = 'i32') => conv(compileExpr(e.args[i]), ty, e.line);
     const H = () => R.host;
@@ -387,6 +426,7 @@ export function compileSketch(src: string): CompiledSketch {
       const v = lookup(e.obj);
       if (!v) throw new CompileError('undeclared', e.line, [e.obj]);
       if (v.ty === 'lcd') return compileLcd(e, slotGet(v) as (f: Frame) => LcdObj);
+      if (v.ty === 'strip') return compileStrip(e, slotGet(v) as (f: Frame) => StripObj);
       if (v.ty !== 'servo') throw new CompileError('unsupported', e.line, [`${e.obj}.${e.name}`]);
       const so = slotGet(v) as (f: Frame) => ServoObj;
       switch (e.name) {
@@ -499,6 +539,13 @@ export function compileSketch(src: string): CompiledSketch {
     if (global) info.idx = globals.size;
     const store = (f: Frame, v: unknown) => { if (global) R.G[info.idx] = v; else f.L[info.idx] = v; };
     if (d.ty === 'servo') { if (d.arr || d.init) throw new CompileError('unsupported', d.line, ['Servo[]']); scope.set(d.name, info); return (f) => store(f, { pin: -1, angle: 90 }); }
+    if (d.ty === 'strip') {
+      if (d.arr || d.init) throw new CompileError('unsupported', d.line, ['LedStrip[]']);
+      const args = (d.ctor ?? []).map((x) => conv(compileExpr(x), 'i16', d.line));
+      if (args.length < 2 || args.length > 3) throw new CompileError('argCount', d.line, ['LedStrip', '2']);
+      scope.set(d.name, info);
+      return (f) => { const n = Math.max(0, Math.min(256, args[0](f))); store(f, { pin: args[1](f), px: new Array(n).fill(0), bright: 255 } as StripObj); };
+    }
     if (d.ty === 'lcd') {
       if (d.arr || d.init) throw new CompileError('unsupported', d.line, ['LiquidCrystal[]']);
       const args = (d.ctor ?? []).map((x) => conv(compileExpr(x), 'i16', d.line));

@@ -58,7 +58,7 @@ export function inductorModel(_part: CPart, { mats }: BuildCtx): PartModel {
 }
 
 /** TO-92: half-cylinder body, flat face towards −z, three legs. */
-function to92Model({ mats }: BuildCtx): PartModel {
+export function to92Model({ mats }: BuildCtx): PartModel {
   const group = new Group();
   for (let i = 0; i < 3; i++) group.add(cyl(i * PITCH, -2, 0, 0.25, 6, mats.get(C.metal, 'metal'), 8));
   const body = new Mesh(new CylinderGeometry(2.4, 2.4, 5, 24, 1, false, -Math.PI / 2, Math.PI), mats.get(C.plastic, 'plastic'));
@@ -69,7 +69,7 @@ function to92Model({ mats }: BuildCtx): PartModel {
 }
 
 /** TO-220: plastic body with a metal tab and hole above it, three legs. */
-function to220Model({ mats }: BuildCtx): PartModel {
+export function to220Model({ mats }: BuildCtx): PartModel {
   const group = new Group();
   for (let i = 0; i < 3; i++) group.add(cyl(i * PITCH, -2, 0, 0.35, 5.5, mats.get(C.metal, 'metal'), 8));
   const body = box(PITCH - 5, 3.5, -2.2, PITCH + 5, 12.5, 2.2, mats.get(C.plastic, 'plastic'));
@@ -82,7 +82,7 @@ function to220Model({ mats }: BuildCtx): PartModel {
   return { group };
 }
 
-/** NPN, PNP and N-MOSFET: the model follows the package chosen in the inspector. */
+/** NPN, PNP, N- and P-MOSFET: the model follows the package chosen in the inspector. */
 export function transistorModel(part: CPart, ctx: BuildCtx): PartModel {
   return pkgOf(part.type, part.props.pkg) === 'to220' ? to220Model(ctx) : to92Model(ctx);
 }

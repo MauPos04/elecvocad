@@ -12,7 +12,13 @@ export type PartType =
   | 'piezo' | 'servo' | 'motor' | 'multimeter' | 'ev1'
   | 'capacitor' | 'inductor' | 'npn' | 'pnp' | 'nmos' | 'funcgen' | 'scope'
   | 'gate_and' | 'gate_or' | 'gate_nand' | 'gate_nor' | 'gate_xor' | 'gate_not' | 'timer555' | 'opamp' | 'shift595' | 'seg7' | 'relay'
-  | 'lcd' | 'ultrasonic';
+  | 'lcd' | 'ultrasonic'
+  // 1.6.0
+  | 'photodiode' | 'light_sensor' | 'flex' | 'fsr' | 'pir' | 'soil' | 'tilt' | 'gas' | 'ir_receiver'
+  | 'zener' | 'dip_switch' | 'keypad' | 'header'
+  | 'pmos' | 'darlington' | 'comparator' | 'optocoupler' | 'hbridge' | 'regulator' | 'relay_dpdt' | 'timer556'
+  | 'schmitt' | 'dff' | 'jkff' | 'latch573' | 'counter393' | 'johnson4017' | 'adder283' | 'bcd7seg'
+  | 'ledstrip' | 'bulb' | 'vibration' | 'gearmotor' | 'seg7x4' | 'psu' | 'solar' | 'fruit';
 
 export interface CPart { id: string; type: PartType; x: number; y: number; rot: Rot; props: Record<string, PropValue> }
 export interface CWire { id: string; a: Pt; b: Pt; bends: Pt[]; color: number }

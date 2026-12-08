@@ -1,7 +1,8 @@
 /** Circuits workspace: palette, SVG canvas, inspector, code drawer, serial monitor and simulation loop. */
 import { CATALOG, LED_COLORS, PALETTE_GROUPS, parseOhms, parseQty, partBox, partPins, formatSi, formatValue } from '../catalog';
 import { TDIV_STEPS } from '../sim/transient';
-import { BJT_PINOUTS, CAP_VOLTS, capVolts, IC_REF, MOS_PINOUTS, pinoutOf, pkgOf, PKGS, RELAY_COILS, relayCoil, RES_WATTS, resWatts, SEG7_COMMON, seg7Common, wattsLabel } from '../variants';
+import { BJT_PINOUTS, BULBS, LED_SIZES, ledSize, CAP_KINDS, CAP_VOLTS, capVolts, DIP_SWITCH_N, dipSwitchN, FRUITS, GEAR_RATIOS, gearRatio, HEADER_N, headerN, IC_REF, MOS_PINOUTS, pinoutOf, pkgOf, PKGS, RELAY_COILS, relayCoil, REGULATORS, regulatorOf, RES_WATTS, resWatts, SEG7_COMMON, seg7Common, SOLAR, STRIP_N, stripN, wattsLabel, ZENER_VOLTS, zenerVolts } from '../variants';
+import { IR_KEYS } from '../sim/peripherals';
 import { C, WIRE_COLORS } from '../colors';
 import { EXAMPLES, sketches } from '../examples';
 import { TUTORIALS, tutorialSteps, tutorialText, type Tutorial } from '../tutorials';
@@ -939,9 +940,23 @@ export class CircuitWorkspace {
     this.renderStatus();
   }
   private simInteract(id: string, down: boolean, e: PointerEvent) {
+    if (id.includes(':') && this.engine) { this.engine.press(id, down); return; } // keypad key released
     const p = this.store.doc.parts.find((x) => x.id === id);
     if (!p || !this.engine) return;
-    if (p.type === 'button') {
+    const target = e.target instanceof Element ? e.target : null;
+    if (p.type === 'keypad') {
+      const key = target?.closest<SVGElement>('[data-key]')?.dataset.key;
+      if (key && down) { const kid = `${id}:${key}`; this.engine.press(kid, true); this.drag = { kind: 'press', id: kid }; e.preventDefault(); }
+      else if (down) this.store.select({ parts: [id], wires: [] });
+    } else if (p.type === 'dip_switch' && down) {
+      const sw = Number(target?.closest<SVGElement>('[data-sw]')?.dataset.sw ?? 0);
+      if (sw) { const cur = Number(this.engine.live.get(id)?.sw ?? p.props.sw ?? 0); this.engine.setLive(id, 'sw', cur ^ (1 << (sw - 1))); }
+      else this.store.select({ parts: [id], wires: [] });
+    } else if ((p.type === 'tilt' || p.type === 'pir') && down) {
+      const key = p.type === 'tilt' ? 'tilted' : 'motion';
+      this.engine.setLive(id, key, Number(this.engine.live.get(id)?.[key] ?? p.props[key] ?? 0) ? 0 : 1);
+      this.renderInspector();
+    } else if (p.type === 'button') {
       this.engine.press(id, down);
       if (down) this.drag = { kind: 'press', id };
       e.preventDefault();
@@ -1142,6 +1157,15 @@ export class CircuitWorkspace {
       inp.addEventListener('change', apply); inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') apply(); });
       return [field(labelText, inp), err];
     };
+    /** Live slider (sensor inputs): value shown with its unit; works stopped (saved) and while simulating (live). */
+    const slider = (key: string, labelText: string, min: number, max: number, step: number, unit: string): Node => {
+      const cur = Number(this.engine?.live.get(p.id)?.[key] ?? p.props[key] ?? CATALOG[p.type].defaults[key]);
+      const txt = (v: number) => `${String(v).replace('.', getLang() === 'es' ? ',' : '.')} ${unit}`;
+      const out = h('output', { 'data-testid': `${key}-out` }, txt(cur));
+      const r = h('input', { type: 'range', min, max, step, value: cur, 'data-testid': `${key}-slider`, 'aria-label': labelText }) as HTMLInputElement;
+      r.addEventListener('input', () => { out.textContent = txt(Number(r.value)); live(key, Number(r.value)); });
+      return field(labelText, h('div', { class: 'cx-row' }, r, out));
+    };
     switch (p.type) {
       case 'resistor': {
         const ohms = Number(p.props.ohms ?? 1000);
@@ -1159,6 +1183,9 @@ export class CircuitWorkspace {
         const sel = h('select', { 'data-testid': 'led-color', disabled: running }, ...LED_COLORS.map((c) => h('option', { value: c, selected: c === p.props.color }, ledName(c)))) as HTMLSelectElement;
         sel.addEventListener('change', () => this.setProp(p.id, 'color', sel.value, ct('ledColor')));
         box.append(field(ct('ledColor'), sel));
+        const size = h('select', { 'data-testid': 'led-size', disabled: running }, ...LED_SIZES.map((v) => h('option', { value: v, selected: Number(v) === ledSize(p.props.size) }, `${v} mm`))) as HTMLSelectElement;
+        size.addEventListener('change', () => this.setProp(p.id, 'size', size.value, ct('ledSize')));
+        box.append(field(ct('ledSize'), size));
         break;
       }
       case 'battery_aa': {
@@ -1194,13 +1221,14 @@ export class CircuitWorkspace {
         break;
       }
       case 'ev1': box.append(h('button', { class: 'cx-btn', 'data-testid': 'open-code', onclick: () => this.toggleCode(true) }, `</> ${ct('code')}`)); break;
-      case 'capacitor': box.append(...qty('farads', ct('capacitance'), 'F', 1e-12, 0.1, 'µ', false), choice('vmax', ct('vmax'), CAP_VOLTS.map((v) => [String(v), formatValue(v, 'V', getLang())]), String(capVolts(p.props.vmax)), Number)); break;
+      case 'capacitor': box.append(...qty('farads', ct('capacitance'), 'F', 1e-12, 0.1, 'µ', false), choice('vmax', ct('vmax'), CAP_VOLTS.map((v) => [String(v), formatValue(v, 'V', getLang())]), String(capVolts(p.props.vmax)), Number),
+        choice('kind', ct('capKind'), CAP_KINDS.map((k) => [k, ct(`cap_${k}` as CKey)]), String(p.props.kind ?? 'auto'), String)); break;
       case 'inductor': box.append(...qty('henries', ct('inductance'), 'H', 1e-9, 10, 'm', false)); break;
-      case 'npn': case 'pnp': case 'nmos': {
-        if (p.type === 'nmos') box.append(...qty('vth', ct('vth'), 'V', 0.3, 10, '', false));
+      case 'npn': case 'pnp': case 'nmos': case 'pmos': {
+        if (p.type === 'nmos' || p.type === 'pmos') box.append(...qty('vth', ct('vth'), 'V', 0.3, 10, '', false));
         else box.append(...qty('beta', ct('beta'), '', 10, 1000, '', false));
         box.append(choice('pkg', ct('pkg'), PKGS.map((k) => [k, ct(`pkg_${k}` as CKey)]), pkgOf(p.type, p.props.pkg), String),
-          choice('pinout', ct('pinout'), (p.type === 'nmos' ? MOS_PINOUTS : BJT_PINOUTS).map((o) => [o, o.split('').join('-')]), pinoutOf(p.type, p.props.pinout), String),
+          choice('pinout', ct('pinout'), (p.type === 'nmos' || p.type === 'pmos' ? MOS_PINOUTS : BJT_PINOUTS).map((o) => [o, o.split('').join('-')]), pinoutOf(p.type, p.props.pinout), String),
           h('p', { class: 'cx-muted cx-small' }, ct('variantHelp')), h('p', { class: 'cx-muted cx-small' }, ct('semisHelp')));
         break;
       }
@@ -1219,8 +1247,64 @@ export class CircuitWorkspace {
         break;
       }
       case 'gate_and': case 'gate_or': case 'gate_nand': case 'gate_nor': case 'gate_xor': case 'gate_not': case 'timer555': case 'shift595': case 'opamp':
+      case 'timer556': case 'comparator': case 'schmitt': case 'dff': case 'jkff': case 'latch573': case 'counter393': case 'johnson4017': case 'adder283': case 'bcd7seg':
+      case 'optocoupler': case 'hbridge': case 'darlington':
         box.append(h('p', { class: 'cx-small', 'data-testid': 'ic-ref' }, `${ct('icRef')}: ${IC_REF[p.type] ?? ''}`.replace(/: $/, '')),
-          h('p', { class: 'cx-muted cx-small' }, ct(p.type === 'opamp' ? 'opampHelp' : 'icHelp')));
+          h('p', { class: 'cx-muted cx-small' }, ct(p.type === 'opamp' ? 'opampHelp' : p.type === 'optocoupler' ? 'optoHelp' : p.type === 'hbridge' ? 'hbridgeHelp' : p.type === 'darlington' ? 'variantHelp' : 'icHelp')));
+        break;
+      // ------------------------------------------------------------ 1.6.0
+      case 'photodiode': case 'light_sensor': case 'flex': case 'fsr': case 'soil': case 'gas': case 'solar': {
+        const [key, lab, min, max, step, unit] = ({
+          photodiode: ['light', 'light', 0, 100, 1, '%'], light_sensor: ['light', 'light', 0, 100, 1, '%'], solar: ['light', 'light', 0, 100, 1, '%'], flex: ['bend', 'bend', 0, 90, 1, '°'],
+          fsr: ['force', 'force', 0, 20, 0.1, 'N'], soil: ['moisture', 'moisture', 0, 100, 1, '%'], gas: ['gas', 'gasLevel', 0, 100, 1, '%'],
+        } as Record<string, [string, CKey, number, number, number, string]>)[p.type];
+        box.append(slider(key, ct(lab), min, max, step, unit));
+        if (p.type === 'gas') box.append(slider('threshold', ct('threshold'), 0, 100, 1, '%'));
+        if (p.type === 'solar') box.append(choice('kind', ct('solarKind'), Object.keys(SOLAR).map((k) => [k, ct(`solar_${k}` as CKey)]), String(p.props.kind ?? 'cell'), String));
+        box.append(h('p', { class: 'cx-muted cx-small' }, ct('sensorHelp')));
+        break;
+      }
+      case 'pir': case 'tilt': {
+        const key = p.type === 'pir' ? 'motion' : 'tilted';
+        const cb = h('input', { type: 'checkbox', 'data-testid': `${key}-toggle`, checked: !!Number(this.engine?.live.get(p.id)?.[key] ?? p.props[key] ?? 0) }) as HTMLInputElement;
+        cb.addEventListener('change', () => live(key, cb.checked ? 1 : 0));
+        box.append(field(ct(p.type === 'pir' ? 'motionOn' : 'tilted'), cb));
+        if (p.type === 'pir') box.append(h('p', { class: 'cx-muted cx-small' }, ct('pirHelp')));
+        break;
+      }
+      case 'ir_receiver': {
+        const pad = h('div', { class: 'cx-remote', 'data-testid': 'ir-remote' }, ...IR_KEYS.map((k) => h('button', { class: 'cx-btn', 'data-key': k.key, disabled: !running, onclick: () => this.engine?.irSend(p.id, k.code) }, k.key)));
+        box.append(field(ct('remote'), pad), h('p', { class: 'cx-small', 'data-testid': 'ic-ref' }, `${ct('icRef')}: ${IC_REF.ir_receiver}`), h('p', { class: 'cx-muted cx-small' }, ct('irHelp')));
+        break;
+      }
+      case 'zener': box.append(choice('vz', ct('zenerV'), ZENER_VOLTS.map((v) => [String(v), formatValue(v, 'V', getLang())]), String(zenerVolts(p.props.vz)), Number), h('p', { class: 'cx-muted cx-small' }, ct('variantHelp'))); break;
+      case 'dip_switch': box.append(choice('n', ct('positions'), DIP_SWITCH_N.map((n) => [String(n), String(n)]), String(dipSwitchN(p.props.n)), Number), h('p', { class: 'cx-muted cx-small' }, ct('dipHelp'))); break;
+      case 'keypad': box.append(h('p', { class: 'cx-muted cx-small' }, ct('keypadHelp'))); break;
+      case 'header': box.append(choice('n', ct('pinsN'), HEADER_N.map((n) => [String(n), `1 × ${n}`]), String(headerN(p.props.n)), Number)); break;
+      case 'regulator': {
+        const reg = regulatorOf(p.props.vout);
+        box.append(choice('vout', ct('regOut'), Object.entries(REGULATORS).map(([k, r]) => [k, `${formatValue(r.vout, 'V', getLang())} · ${r.pinout.toUpperCase().split(',').join('-')}`]), String(reg.vout), String),
+          h('p', { class: 'cx-small', 'data-testid': 'ic-ref' }, `${ct('icRef')}: ${reg.ref}`), h('p', { class: 'cx-muted cx-small' }, ct('regHelp', String(reg.drop).replace('.', getLang() === 'es' ? ',' : '.'), String(reg.pmax).replace('.', getLang() === 'es' ? ',' : '.'))));
+        break;
+      }
+      case 'relay_dpdt':
+        box.append(choice('coil', ct('coil'), Object.values(RELAY_COILS).map((c) => [String(c.volts), `${c.volts} V · ${c.ohms} Ω`]), String(relayCoil(p.props.coil).volts), Number), h('p', { class: 'cx-muted cx-small' }, ct('relayHelp')));
+        break;
+      case 'ledstrip':
+        box.append(choice('n', ct('ledsN'), STRIP_N.map((n) => [String(n), String(n)]), String(stripN(p.props.n)), Number), h('p', { class: 'cx-small', 'data-testid': 'ic-ref' }, `${ct('icRef')}: ${IC_REF.ledstrip}`), h('p', { class: 'cx-muted cx-small' }, ct('stripHelp')));
+        break;
+      case 'bulb': box.append(choice('volts', ct('bulbV'), Object.values(BULBS).map((b) => [String(b.volts), `${b.volts} V · ${formatValue(b.amps, 'A', getLang())}`]), String(Number(p.props.volts ?? 6)), Number)); break;
+      case 'gearmotor': box.append(choice('ratio', ct('ratio'), GEAR_RATIOS.map((r) => [String(r), `1:${r}`]), String(gearRatio(p.props.ratio)), Number)); break;
+      case 'seg7x4': {
+        const sel = h('select', { 'data-testid': 'led-color', disabled: running }, ...LED_COLORS.map((c) => h('option', { value: c, selected: c === (p.props.color ?? 'red') }, ledName(c)))) as HTMLSelectElement;
+        sel.addEventListener('change', () => this.setProp(p.id, 'color', sel.value, ct('ledColor')));
+        box.append(choice('common', ct('common'), SEG7_COMMON.map((c) => [c, ct(`common_${c}` as CKey)]), seg7Common(p.props.common), String), field(ct('ledColor'), sel), h('p', { class: 'cx-muted cx-small' }, ct('seg4Help')));
+        break;
+      }
+      case 'psu': box.append(...qty('volts', ct('psuV'), 'V', 0, 30, '', true), ...qty('ilim', ct('psuI'), 'A', 0.001, 3, '', true), h('p', { class: 'cx-muted cx-small' }, ct('psuHelp'))); break;
+      case 'fruit':
+        box.append(choice('fruit', ct('fruitKind'), Object.keys(FRUITS).map((k) => [k, ct(`fruit_${k}` as CKey)]), String(p.props.fruit ?? 'lemon'), String),
+          choice('cells', ct('fruitCells'), [1, 2, 3, 4].map((n) => [String(n), String(n)]), String(Number(p.props.cells ?? 1)), Number));
         break;
       case 'seg7': {
         const sel = h('select', { 'data-testid': 'led-color', disabled: running }, ...LED_COLORS.map((c) => h('option', { value: c, selected: c === (p.props.color ?? 'red') }, ledName(c)))) as HTMLSelectElement;

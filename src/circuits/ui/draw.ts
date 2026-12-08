@@ -2,9 +2,9 @@
 import { BB_RAILS, BB_ROWS, BB_ROW_Y, bbColumns, bbRailXs, bodyOf, CATALOG, formatSi, formatValue, pinsOf as pinDefs, resistorBands, UNO_H, UNO_W } from '../catalog';
 import { BAND_HEX, C, LED_HEX } from '../colors';
 import type { CPart, PartType } from '../model';
-import { SCOPE_POINTS, SEG7_SEGS, type PartState } from '../sim/circuit';
+import { KEYPAD_KEYS, SCOPE_POINTS, SEG4_DIGITS, SEG7_SEGS, type PartState } from '../sim/circuit';
 import { glyphRows, lcdSize } from '../sim/hd44780';
-import { capCan, capVolts, pinoutOf, pkgOf, relayCoil, RES_WATTS_DEFAULT, resSize, resWatts, seg7Common, wattsLabel } from '../variants';
+import { bulbOf, capCan, capPolar, capVolts, dipSwitchN, fruitOf, gearRatio, headerN, pinoutOf, pkgOf, regPinout, regulatorOf, relayCoil, RES_WATTS_DEFAULT, resSize, resWatts, seg7Common, solarOf, stripN, wattsLabel, zenerVolts } from '../variants';
 import { getLang } from '../../ui/i18n';
 import { s } from './svg';
 
@@ -263,7 +263,7 @@ function uno(_part: CPart, g: SVGGElement): Drawn {
 
 function capacitor(part: CPart, g: SVGGElement): Drawn {
   const f = Number(part.props.farads ?? 10e-6);
-  const electro = f >= 1e-6;
+  const electro = capPolar(part.props.kind, f);
   g.append(lead(0, 0, 0, -0.6), lead(2, 0, 2, -0.6));
   const vr = capVolts(part.props.vmax);
   let top: number;
@@ -296,8 +296,9 @@ function inductor(part: CPart, g: SVGGElement): Drawn {
 
 /** Transistors: TO-92 (half-round, small signal) or TO-220 (metal tab, power) by `pkg`; pin letters follow `pinout`. */
 function transistor(part: CPart, g: SVGGElement): Drawn {
-  const pkg = pkgOf(part.type, part.props.pkg);
-  const name = part.type === 'pnp' ? 'PNP' : part.type === 'npn' ? 'NPN' : 'N-MOS';
+  const pkg = part.type === 'darlington' || part.type === 'regulator' ? 'to220' : pkgOf(part.type, part.props.pkg);
+  const name = part.type === 'pnp' ? 'PNP' : part.type === 'npn' ? 'NPN' : part.type === 'pmos' ? 'P-MOS' : part.type === 'darlington' ? 'DARL' : part.type === 'regulator' ? `${regulatorOf(part.props.vout).vout} V` : 'N-MOS';
+  const letters = part.type === 'darlington' ? 'BCE' : part.type === 'regulator' ? regPinout(part.props.vout).map((x) => x[0].toUpperCase()).join('') : pinoutOf(part.type, part.props.pinout);
   let warn: SVGElement;
   if (pkg === 'to92') {
     for (let i = 0; i < 3; i++) g.append(lead(i, 0, i, -0.45));
@@ -312,11 +313,11 @@ function transistor(part: CPart, g: SVGGElement): Drawn {
     g.append(ink(1, -1.5, name, 0.5, C.plasticLight));
     warn = warnBadge(2.6, -4.7);
   }
-  pinoutOf(part.type, part.props.pinout).split('').forEach((n, i) => g.append(label(i, 0.85, n, 0.45, C.boardMuted)));
+  letters.split('').forEach((n, i) => g.append(label(i, 0.85, n, 0.45, C.boardMuted)));
   g.dataset.pkg = pkg;
   g.append(warn);
   pinsOf(part, g);
-  return { g, update(st, running) { warn.setAttribute('visibility', running && st?.over ? 'visible' : 'hidden'); g.dataset.current = running && st?.current !== undefined ? st.current.toExponential(3) : ''; } };
+  return { g, update(st, running) { warn.setAttribute('visibility', running && st?.over ? 'visible' : 'hidden'); g.dataset.current = running && st?.current !== undefined ? st.current.toExponential(3) : ''; g.dataset.volts = running && st?.volts !== undefined ? st.volts.toFixed(3) : ''; } };
 }
 
 const WAVE_ICON: Record<string, string> = {
@@ -407,6 +408,8 @@ function scope(part: CPart, g: SVGGElement): Drawn {
 /** Text printed on each chip (generic function names; 555 and 595 are the usual family numbers). */
 const CHIP_TEXT: Partial<Record<PartType, string>> = {
   gate_and: 'AND ×4', gate_or: 'OR ×4', gate_nand: 'NAND ×4', gate_nor: 'NOR ×4', gate_xor: 'XOR ×4', gate_not: 'NOT ×6', timer555: '555', opamp: 'OP-AMP', shift595: '595',
+  timer556: '556', comparator: 'CMP ×2', optocoupler: 'OPTO', hbridge: 'H-BRIDGE', schmitt: 'NOT ST ×6', dff: 'D-FF ×2', jkff: 'JK-FF ×2', latch573: 'LATCH ×8',
+  counter393: 'CNT 4b ×2', johnson4017: '4017', adder283: 'ADD 4b', bcd7seg: 'BCD→7', relay_dpdt: 'DPDT',
 };
 /** Dual in-line chip seen from above: notch on the left, pin 1 at the bottom left, pin names outside the body. */
 function chip(part: CPart, g: SVGGElement): Drawn {
@@ -419,6 +422,7 @@ function chip(part: CPart, g: SVGGElement): Drawn {
   g.append(ink((x0 + x1) / 2 + 0.15, (y0 + y1) / 2 + 0.2, CHIP_TEXT[part.type] ?? '', 0.55, C.plasticLight));
   pins.forEach((q, i) => g.append(label(q.at[0], i < half ? 0.72 : -2.45, q.name, 0.3, C.boardMuted)));
   pinsOf(part, g);
+  if (part.type === 'relay_dpdt') g.append(ink((x0 + x1) / 2 + 0.15, (y0 + y1) / 2 + 0.75, `${relayCoil(part.props.coil).volts} V`, 0.35, C.plasticLight));
   return { g, update(st, running) { g.dataset.logic = running && st?.logic ? st.logic.map((x) => (x ? 1 : 0)).join('') : ''; g.dataset.on = running && st?.on ? '1' : ''; g.dataset.bits = running && st?.bits !== undefined ? String(st.bits) : ''; } };
 }
 
@@ -554,12 +558,340 @@ function ultrasonicPart(part: CPart, g: SVGGElement): Drawn {
   };
 }
 
+// ---------------------------------------------------------------- 1.6.0 parts
+
+const pinNames = (part: CPart, g: SVGGElement, y: number, size = 0.28, onBoard = true) => { for (const q of pinDefs(part)) g.append(onBoard ? ink(q.at[0], y, q.name, size, C.boardSilk) : label(q.at[0], y, q.name, size, C.boardMuted)); };
+/** Small sensor or driver module: board with the header row on y = 0 and pin names printed above it. */
+function moduleBoard(part: CPart, g: SVGGElement, x0: number, y0: number, x1: number, y1: number) {
+  for (const q of pinDefs(part)) g.append(lead(q.at[0], 0, q.at[0], -0.45));
+  g.append(s('rect', { class: 'cx-body', x: x0, y: y0, width: x1 - x0, height: y1 - y0, rx: 0.25, fill: C.boardPcb, stroke: C.metalDark, 'stroke-width': 0.05 }));
+  g.append(s('rect', { x: -0.45, y: -0.45, width: pinDefs(part).length - 0.1, height: 0.5, fill: C.header, 'pointer-events': 'none' }));
+  pinNames(part, g, -0.85);
+}
+/** Status LED on a module (lit while `on`). */
+const statusLed = (x: number, y: number) => s('rect', { class: 'cx-led', x: x - 0.3, y: y - 0.2, width: 0.6, height: 0.4, rx: 0.08, fill: C.ledOff, 'pointer-events': 'none' });
+const lightLed = (el: SVGElement, on: boolean, col = LED_HEX.red.on) => el.setAttribute('fill', on ? col : C.ledOff);
+const levelText = (x: number, y: number) => ink(x, y, '', 0.45, C.boardSilk);
+
+function photodiode(part: CPart, g: SVGGElement): Drawn {
+  g.append(lead(0, 0, 0, -0.6), lead(1, 0, 1, -0.6));
+  g.append(s('path', { class: 'cx-body', d: 'M-0.2,-0.55 L-0.2,-1.3 A0.7,0.7 0 0 1 1.2,-1.3 L1.2,-0.55 Z', fill: C.metalDark, stroke: C.metalDark, 'stroke-width': 0.05 }));
+  g.append(s('rect', { x: 0.05, y: -1.55, width: 0.9, height: 0.5, fill: C.plasticLight, opacity: 0.5, 'pointer-events': 'none' }), label(1.25, 0.85, 'K', 0.5, C.boardMuted));
+  const lv = label(0.5, -2.3, '', 0.5, C.boardInk);
+  g.append(lv);
+  pinsOf(part, g);
+  return { g, update(st, running) { lv.textContent = running && st?.level !== undefined ? `${Math.round(st.level)} %` : ''; g.dataset.current = running && st?.current !== undefined ? st.current.toExponential(3) : ''; } };
+}
+
+function lightSensor(part: CPart, g: SVGGElement): Drawn {
+  const [x0, y0, x1, y1] = CATALOG[part.type].body;
+  moduleBoard(part, g, x0, y0, x1, y1);
+  g.append(s('circle', { cx: 1, cy: -3.8, r: 0.7, fill: C.plasticLight, stroke: C.metalDark, 'stroke-width': 0.05, 'pointer-events': 'none' }), ink(1, -2.2, 'LUX', 0.45, C.boardSilk));
+  const lv = levelText(1, -5.2);
+  g.append(lv);
+  pinsOf(part, g);
+  return { g, update(st, running) { lv.textContent = running && st?.level !== undefined ? `${Math.round(st.level)} %` : ''; g.dataset.volts = running && st?.volts !== undefined ? st.volts.toFixed(3) : ''; } };
+}
+
+function flex(part: CPart, g: SVGGElement): Drawn {
+  g.append(lead(0, 0, 0, -0.4), lead(1, 0, 1, -0.4));
+  const strip = s('rect', { class: 'cx-body', x: -0.35, y: -9.4, width: 1.7, height: 9.1, rx: 0.2, fill: C.sensorFilm, stroke: C.metalDark, 'stroke-width': 0.04 });
+  g.append(strip);
+  for (let i = 0; i < 7; i++) g.append(s('line', { x1: -0.1, y1: -8.6 + i * 1.1, x2: 1.1, y2: -8.6 + i * 1.1, stroke: C.copper, 'stroke-width': 0.06, opacity: 0.6, 'pointer-events': 'none' }));
+  const lv = label(0.5, -9.9, '', 0.5, C.boardInk);
+  g.append(lv);
+  pinsOf(part, g);
+  return { g, update(st, running) { lv.textContent = running && st?.level !== undefined ? `${Math.round(st.level)}°` : ''; } };
+}
+
+function fsr(part: CPart, g: SVGGElement): Drawn {
+  g.append(lead(0, 0, 0, -0.4), lead(1, 0, 1, -0.4));
+  g.append(s('rect', { class: 'cx-body', x: -0.2, y: -2, width: 1.4, height: 1.7, fill: C.sensorFilm, 'pointer-events': 'none' }));
+  g.append(s('circle', { class: 'cx-body', cx: 0.5, cy: -3.6, r: 1.9, fill: C.sensorFilm, stroke: C.metalDark, 'stroke-width': 0.05 }));
+  g.append(s('circle', { cx: 0.5, cy: -3.6, r: 1.4, fill: 'none', stroke: C.copper, 'stroke-width': 0.08, opacity: 0.6, 'pointer-events': 'none' }));
+  const lv = ink(0.5, -3.4, '', 0.5, C.plasticLight);
+  g.append(lv);
+  pinsOf(part, g);
+  return { g, update(st, running) { lv.textContent = running && st?.level !== undefined ? `${(Math.round(st.level * 10) / 10).toString().replace('.', getLang() === 'es' ? ',' : '.')} N` : ''; } };
+}
+
+function pir(part: CPart, g: SVGGElement): Drawn {
+  const [x0, y0, x1, y1] = CATALOG[part.type].body;
+  moduleBoard(part, g, x0, y0, x1, y1);
+  g.append(s('circle', { cx: 1, cy: -5.2, r: 3.4, fill: C.pirDome, stroke: C.metalDark, 'stroke-width': 0.06, 'pointer-events': 'none' }));
+  for (let i = -2; i <= 2; i++) g.append(s('line', { x1: 1 + i * 1.1, y1: -8.2 + Math.abs(i) * 0.4, x2: 1 + i * 1.1, y2: -2.2 - Math.abs(i) * 0.4, stroke: C.plasticLight, 'stroke-width': 0.05, 'pointer-events': 'none' }));
+  const led = statusLed(4.2, -1.8);
+  g.append(led);
+  pinsOf(part, g);
+  return { g, update(st, running) { const on = running && !!st?.on; lightLed(led, on); g.dataset.on = on ? '1' : ''; } };
+}
+
+function soil(part: CPart, g: SVGGElement): Drawn {
+  for (const q of pinDefs(part)) g.append(lead(q.at[0], 0, q.at[0], -0.45));
+  g.append(s('rect', { class: 'cx-body', x: -1, y: -14, width: 1.3, height: 9, rx: 0.1, fill: C.copper, stroke: C.metalDark, 'stroke-width': 0.04 }), s('rect', { class: 'cx-body', x: 1.7, y: -14, width: 1.3, height: 9, rx: 0.1, fill: C.copper, stroke: C.metalDark, 'stroke-width': 0.04 }));
+  g.append(s('rect', { class: 'cx-body', x: -1, y: -5.6, width: 4, height: 5.2, rx: 0.25, fill: C.boardPcb, stroke: C.metalDark, 'stroke-width': 0.05 }));
+  pinNames(part, g, -0.85);
+  const lv = levelText(1, -3);
+  g.append(lv);
+  pinsOf(part, g);
+  return { g, update(st, running) { lv.textContent = running && st?.level !== undefined ? `${Math.round(st.level)} %` : ''; g.dataset.volts = running && st?.volts !== undefined ? st.volts.toFixed(3) : ''; } };
+}
+
+function tilt(part: CPart, g: SVGGElement): Drawn {
+  g.append(lead(0, 0, 0, -0.4), lead(1, 0, 1, -0.4));
+  g.append(s('rect', { class: 'cx-body', x: -0.4, y: -3.1, width: 1.8, height: 2.75, rx: 0.4, fill: C.metal, stroke: C.metalDark, 'stroke-width': 0.05 }));
+  const ball = s('circle', { cx: 0.5, cy: -0.95, r: 0.42, fill: C.metalDark, 'pointer-events': 'none' });
+  g.append(ball);
+  pinsOf(part, g);
+  return { g, update(st, running) { const closed = running ? !!st?.on : !Number(part.props.tilted ?? 0); ball.setAttribute('cy', closed ? '-0.95' : '-2.5'); g.dataset.on = running && closed ? '1' : ''; } };
+}
+
+function gas(part: CPart, g: SVGGElement): Drawn {
+  const [x0, y0, x1, y1] = CATALOG[part.type].body;
+  moduleBoard(part, g, x0, y0, x1, y1);
+  g.append(s('circle', { cx: 1.5, cy: -5, r: 2.6, fill: C.metal, stroke: C.metalDark, 'stroke-width': 0.08, 'pointer-events': 'none' }));
+  for (let i = -2; i <= 2; i++) g.append(s('line', { x1: 1.5 + i * 0.8, y1: -7.2, x2: 1.5 + i * 0.8, y2: -2.8, stroke: C.metalDark, 'stroke-width': 0.05, 'pointer-events': 'none' }));
+  const led = statusLed(4, -1.8), lv = levelText(1.5, -1.4);
+  g.append(led, lv);
+  pinsOf(part, g);
+  return { g, update(st, running) { const on = running && !!st?.on; lightLed(led, on); lv.textContent = running && st?.level !== undefined ? `${Math.round(st.level)} %` : ''; g.dataset.on = on ? '1' : ''; } };
+}
+
+function irReceiver(part: CPart, g: SVGGElement): Drawn {
+  for (let i = 0; i < 3; i++) g.append(lead(i, 0, i, -0.4));
+  g.append(s('rect', { class: 'cx-body', x: -0.5, y: -2.4, width: 3, height: 2.05, rx: 0.2, fill: C.plastic }));
+  g.append(s('circle', { cx: 1, cy: -1.4, r: 0.65, fill: C.metalDark, stroke: C.plasticLight, 'stroke-width': 0.05, 'pointer-events': 'none' }));
+  pinNames(part, g, 0.72, 0.3, false);
+  const rx = s('circle', { cx: 2.2, cy: -2.2, r: 0.18, fill: C.ledOff, 'pointer-events': 'none' });
+  g.append(rx);
+  pinsOf(part, g);
+  return { g, update(st, running) { const on = running && !!st?.on; rx.setAttribute('fill', on ? C.simWarn : C.ledOff); g.dataset.on = on ? '1' : ''; } };
+}
+
+function zener(part: CPart, g: SVGGElement): Drawn {
+  g.append(lead(0, 0, 3, 0), s('rect', { class: 'cx-body', x: 0.7, y: -0.35, width: 1.6, height: 0.7, rx: 0.15, fill: C.capCeramic }), s('rect', { x: 1.95, y: -0.35, width: 0.22, height: 0.7, fill: C.plastic, 'pointer-events': 'none' }));
+  g.append(label(1.5, -0.65, `${String(zenerVolts(part.props.vz)).replace('.', getLang() === 'es' ? ',' : '.')} V`, 0.5, C.boardInk));
+  pinsOf(part, g);
+  return { g, update(st, running) { g.dataset.volts = running && st?.volts !== undefined ? st.volts.toFixed(3) : ''; } };
+}
+
+function dipSwitch(part: CPart, g: SVGGElement): Drawn {
+  const [x0, y0, x1, y1] = bodyOf(part), n = dipSwitchN(part.props.n);
+  for (const q of pinDefs(part)) g.append(lead(q.at[0], q.at[1], q.at[0], q.at[1] < -1 ? y0 : y1));
+  g.append(s('rect', { class: 'cx-body', x: x0, y: y0, width: x1 - x0, height: y1 - y0, rx: 0.08, fill: C.danger, stroke: C.metalDark, 'stroke-width': 0.04 }));
+  const knobs: SVGElement[] = [];
+  for (let i = 0; i < n; i++) {
+    g.append(s('rect', { x: i - 0.22, y: -1.6, width: 0.44, height: 1.2, rx: 0.05, fill: C.plastic, 'pointer-events': 'none' }));
+    const k = s('rect', { class: 'cx-body cx-toggle', 'data-sw': String(i + 1), x: i - 0.2, y: -1.0, width: 0.4, height: 0.55, rx: 0.05, fill: C.plasticLight });
+    knobs.push(k); g.append(k);
+    g.append(label(i, 0.72, String(i + 1), 0.3, C.boardMuted));
+  }
+  g.append(ink(x0 + 0.5, -1.4, 'ON', 0.25, C.plasticLight));
+  pinsOf(part, g);
+  const show = (bits: number) => { knobs.forEach((k, i) => k.setAttribute('y', (bits >> i) & 1 ? '-1.55' : '-1.0')); g.dataset.sw = String(bits); };
+  show(Number(part.props.sw ?? 0));
+  return { g, update(st) { show(st?.bits ?? Number(part.props.sw ?? 0)); } };
+}
+
+function keypad(part: CPart, g: SVGGElement): Drawn {
+  for (const q of pinDefs(part)) g.append(lead(q.at[0], 0, q.at[0], -1.5));
+  g.append(s('rect', { x: -0.5, y: -1.6, width: 8, height: 1.1, fill: C.sensorFilm, 'pointer-events': 'none' }));
+  g.append(s('rect', { class: 'cx-body', x: -1.5, y: -17.5, width: 10, height: 15.8, rx: 0.4, fill: C.plasticLight, stroke: C.metalDark, 'stroke-width': 0.06 }));
+  const keys: SVGElement[] = [];
+  KEYPAD_KEYS.forEach((k, i) => {
+    const r = Math.floor(i / 4), c = i % 4, x = -1 + c * 2.35, y = -17 + r * 3.7;
+    const key = s('rect', { class: 'cx-body cx-press', 'data-key': `r${r + 1}c${c + 1}`, x, y, width: 1.95, height: 3.2, rx: 0.3, fill: /[A-D]/.test(k) ? C.danger : C.plastic });
+    keys.push(key);
+    g.append(key, ink(x + 0.97, y + 1.85, k, 1, C.plasticLight));
+  });
+  pinNames(part, g, 0.72, 0.3, false);
+  pinsOf(part, g);
+  return { g, update(st, running) { const b = running ? st?.bits ?? 0 : 0; keys.forEach((k, i) => k.setAttribute('opacity', (b >> i) & 1 ? '0.55' : '1')); g.dataset.keys = String(b); } };
+}
+
+function header(part: CPart, g: SVGGElement): Drawn {
+  const n = headerN(part.props.n);
+  g.append(s('rect', { class: 'cx-body', x: -0.5, y: -0.5, width: n, height: 1, rx: 0.05, fill: C.plastic }));
+  for (let i = 0; i < n; i++) g.append(s('rect', { x: i - 0.15, y: -0.15, width: 0.3, height: 0.3, fill: C.brass, 'pointer-events': 'none' }), label(i, 1.2, String(i + 1), 0.4, C.boardMuted));
+  pinsOf(part, g);
+  return { g, update() {} };
+}
+
+/** Addressable LEDs: one LED board, a stick of 8 or a ring of 12 / 16, coloured from the data line. */
+function ledStrip(part: CPart, g: SVGGElement): Drawn {
+  const [x0, y0, x1, y1] = bodyOf(part), n = stripN(part.props.n);
+  for (const q of pinDefs(part)) g.append(lead(q.at[0], 0, q.at[0], -0.45));
+  const ring = n >= 12, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2 - 0.3;
+  if (ring) {
+    const r = (x1 - x0) / 2 - 0.2;
+    g.append(s('circle', { class: 'cx-body', cx, cy, r, fill: C.boardPcb, stroke: C.metalDark, 'stroke-width': 0.05 }), s('circle', { cx, cy, r: r * 0.55, fill: C.canvasBg, 'pointer-events': 'none' }));
+  } else g.append(s('rect', { class: 'cx-body', x: x0, y: y0, width: x1 - x0, height: y1 - y0, rx: 0.3, fill: C.boardPcb, stroke: C.metalDark, 'stroke-width': 0.05 }));
+  const leds: SVGElement[] = [];
+  for (let i = 0; i < n; i++) {
+    let x: number, y: number;
+    if (ring) { const r = (x1 - x0) / 2 - 1, a = -Math.PI / 2 + (2 * Math.PI * i) / n; x = cx + r * Math.cos(a); y = cy + r * Math.sin(a); }
+    else if (n === 1) { x = 1.5; y = -1.8; }
+    else { x = x0 + 0.5 + (i * (x1 - x0 - 1)) / (n - 1); y = -2.2; }
+    g.append(s('rect', { x: x - 0.42, y: y - 0.42, width: 0.84, height: 0.84, rx: 0.08, fill: C.plasticLight, 'pointer-events': 'none' }));
+    const l = s('circle', { class: 'cx-pixel', cx: x, cy: y, r: 0.3, fill: C.ledOff, 'pointer-events': 'none' });
+    leds.push(l); g.append(l);
+  }
+  pinNames(part, g, -0.85, 0.25);
+  pinsOf(part, g);
+  const hex = (v: number) => Math.round(Math.max(0, Math.min(1, v)) * 255).toString(16).padStart(2, '0');
+  return {
+    g, update(st, running) {
+      const px = running ? st?.pixels ?? [] : [];
+      leds.forEach((l, i) => {
+        const c = px[i] ?? [0, 0, 0], m = Math.max(...c);
+        // Shown at full saturation with the opacity giving the brightness, so dim colours stay recognisable.
+        l.setAttribute('fill', m > 0.004 ? `#${hex(c[0] / m)}${hex(c[1] / m)}${hex(c[2] / m)}` : C.ledOff);
+        l.setAttribute('opacity', m > 0.004 ? String(0.35 + 0.65 * m) : '1');
+      });
+      g.dataset.pixels = px.map((c) => c.map(hex).join('')).join(',');
+    },
+  };
+}
+
+function bulb(part: CPart, g: SVGGElement): Drawn {
+  g.append(lead(0, 0, 0, -0.5), lead(2, 0, 2, -0.5), s('rect', { class: 'cx-body', x: -0.5, y: -1.4, width: 3, height: 1, rx: 0.15, fill: C.metal, stroke: C.metalDark, 'stroke-width': 0.04 }));
+  const glow = s('circle', { cx: 1, cy: -3, r: 2.4, fill: C.bulbGlow, opacity: 0, 'pointer-events': 'none' });
+  g.append(glow, s('circle', { class: 'cx-body', cx: 1, cy: -3, r: 1.6, fill: C.bulbGlass, 'fill-opacity': 0.6, stroke: C.metalDark, 'stroke-width': 0.05 }));
+  const fil = s('path', { d: 'M0.5,-1.4 L0.6,-3.2 Q0.8,-3.6 1,-3.2 Q1.2,-3.6 1.4,-3.2 L1.5,-1.4', fill: 'none', stroke: C.metalDark, 'stroke-width': 0.07, 'pointer-events': 'none' });
+  g.append(fil, label(1, -4.9, `${bulbOf(part.props.volts).volts} V`, 0.5, C.boardInk));
+  const warn = warnBadge(2.6, -4.4);
+  g.append(warn);
+  pinsOf(part, g);
+  return {
+    g, update(st, running) {
+      const b = running ? st?.brightness ?? 0 : 0;
+      glow.setAttribute('opacity', String(Math.min(0.9, b)));
+      fil.setAttribute('stroke', b > 0.05 ? C.bulbGlow : C.metalDark);
+      g.dataset.brightness = b.toFixed(3);
+      warn.setAttribute('visibility', running && st?.over ? 'visible' : 'hidden');
+    },
+  };
+}
+
+function vibration(part: CPart, g: SVGGElement): Drawn {
+  g.append(lead(0, 0, 0.2, -0.8), lead(1, 0, 0.8, -0.8));
+  const disc = s('circle', { class: 'cx-body', cx: 0.5, cy: -1.6, r: 1, fill: C.metal, stroke: C.metalDark, 'stroke-width': 0.06 });
+  g.append(disc, label(-0.15, 0.85, '+', 0.6, C.railPos));
+  pinsOf(part, g);
+  let k = 0;
+  return { g, update(st, running) { const sp = running ? st?.speed ?? 0 : 0; k++; disc.setAttribute('cx', String(0.5 + (sp > 0.05 ? (k % 2 ? 0.08 : -0.08) * Math.min(1.5, sp) : 0))); g.dataset.speed = sp.toFixed(3); } };
+}
+
+function gearmotor(part: CPart, g: SVGGElement): Drawn {
+  g.append(lead(0, 0, 0, -0.5), lead(2, 0, 2, -0.5));
+  g.append(s('rect', { class: 'cx-body', x: -1.4, y: -4.6, width: 4.8, height: 4.2, rx: 0.3, fill: C.metal, stroke: C.metalDark, 'stroke-width': 0.06 }));
+  g.append(s('rect', { class: 'cx-body', x: -1.4, y: -9, width: 4.8, height: 4.4, rx: 0.3, fill: C.fruitLemon, stroke: C.metalDark, 'stroke-width': 0.06 }));
+  let ang = 0;
+  const shaft = s('g', { transform: 'translate(1,-6.8)', 'pointer-events': 'none' }, s('rect', { x: -0.25, y: -1.4, width: 0.5, height: 2.8, rx: 0.1, fill: C.plasticLight }), s('circle', { r: 0.45, fill: C.plasticLight, stroke: C.metalDark, 'stroke-width': 0.04 }));
+  const rpm = ink(1, -2.3, `1:${gearRatio(part.props.ratio)}`, 0.5, C.plastic);
+  g.append(shaft, rpm);
+  pinsOf(part, g);
+  return {
+    g, update(st, running) {
+      const r = running ? st?.rpm ?? 0 : 0;
+      ang = (ang + r * 0.1) % 360;
+      shaft.setAttribute('transform', `translate(1,-6.8) rotate(${ang})`);
+      rpm.textContent = running ? `${Math.round(r)} rpm` : `1:${gearRatio(part.props.ratio)}`;
+      g.dataset.rpm = r.toFixed(1);
+    },
+  };
+}
+
+function seg7x4(part: CPart, g: SVGGElement): Drawn {
+  const col = LED_HEX[String(part.props.color ?? 'red')] ?? LED_HEX.red;
+  const [x0, y0, x1, y1] = CATALOG[part.type].body;
+  g.append(s('rect', { class: 'cx-body', x: x0, y: y0, width: x1 - x0, height: y1 - y0, rx: 0.15, fill: C.boardChip }));
+  const lit: SVGElement[] = [];
+  SEG4_DIGITS.forEach((_, d) => {
+    const box = s('g', { transform: `translate(${x0 + 1.3 + d * 4.85},-4.6) scale(1.55,1.4) skewX(-6)`, 'pointer-events': 'none' });
+    for (const sg of SEG7_SEGS) {
+      const shape = (fill: string, op: number) => (sg === 'dp' ? s('circle', { cx: 1.75, cy: 2.3, r: 0.12, fill, opacity: op }) : s('path', { d: SEG_PATH[sg], fill, opacity: op }));
+      box.append(shape(col.off, 0.22));
+      const on = shape(col.on, 0);
+      on.setAttribute('class', 'cx-seg'); on.setAttribute('data-seg', `${d + 1}${sg}`);
+      box.append(on); lit.push(on);
+    }
+    g.append(box);
+  });
+  g.append(ink(x1 - 0.7, y0 + 0.45, seg7Common(part.props.common) === 'anode' ? 'CA' : 'CC', 0.32, C.plasticLight));
+  for (const q of pinDefs(part)) g.append(label(q.at[0], q.at[1] === 0 ? 0.72 : -6.45, q.name, 0.3, C.boardMuted));
+  const warn = warnBadge(x1 + 0.2, y0), dmg = dmgBadge((x0 + x1) / 2, (y0 + y1) / 2);
+  g.append(warn, dmg);
+  pinsOf(part, g);
+  return {
+    g, update(st, running) {
+      const segs = running && st?.segs ? st.segs : [];
+      lit.forEach((el, i) => el.setAttribute('opacity', String(segs[i] ? 0.25 + 0.75 * Math.min(1, segs[i] * 4) : 0)));
+      g.dataset.segs = SEG4_DIGITS.map((_, d) => segs.slice(d * 8, d * 8 + 8).map((b) => (b > 0.02 ? 1 : 0)).join('')).join('|');
+      warn.setAttribute('visibility', running && st?.over ? 'visible' : 'hidden');
+      dmg.setAttribute('visibility', st?.damaged ? 'visible' : 'hidden');
+    },
+  };
+}
+
+function psu(part: CPart, g: SVGGElement): Drawn {
+  g.append(s('rect', { class: 'cx-body', x: -2, y: -9.4, width: 8, height: 9, rx: 0.5, fill: C.instrumentBody }));
+  g.append(s('rect', { x: -1.5, y: -8.8, width: 7, height: 3.6, rx: 0.2, fill: C.instrumentDisplay, 'pointer-events': 'none' }));
+  const mono = { 'font-family': '"IBM Plex Mono", ui-monospace, monospace', 'pointer-events': 'none', fill: C.instrumentInk, 'text-anchor': 'end' };
+  const vt = s('text', { x: 5.2, y: -7.3, 'font-size': 1.1, ...mono, class: 'cx-psu-v' }, ''), at = s('text', { x: 5.2, y: -5.7, 'font-size': 0.9, ...mono }, '');
+  const mode = ink(-0.9, -4.2, '', 0.55, C.plasticLight);
+  g.append(vt, at, mode);
+  g.append(lead(0, 0, 0, -0.4), lead(4, 0, 4, -0.4), ink(0, -1.1, '−', 0.8, C.plasticLight), ink(4, -1.1, '+', 0.8, C.railPos));
+  pinsOf(part, g);
+  const lang = () => getLang();
+  const show = (v: number, i: number | null, cc: boolean | null) => {
+    vt.textContent = formatValue(v, 'V', lang());
+    at.textContent = i === null ? `≤ ${formatValue(Number(part.props.ilim ?? 1), 'A', lang())}` : fmt(Math.abs(i), 'A');
+    mode.textContent = cc === null ? '' : cc ? 'CC' : 'CV';
+    mode.setAttribute('fill', cc ? C.simWarn : C.plasticLight);
+    g.dataset.mode = cc === null ? '' : cc ? 'cc' : 'cv';
+  };
+  show(Number(part.props.volts ?? 5), null, null);
+  return { g, update(st, running) { if (running && st) show(st.volts ?? 0, st.current ?? 0, !!st.cc); else show(Number(part.props.volts ?? 5), null, null); } };
+}
+
+function solar(part: CPart, g: SVGGElement): Drawn {
+  const panel = solarOf(part.props.kind).cells > 1;
+  g.append(lead(0, 0, 0, -0.5), lead(2, 0, 2, -0.5));
+  g.append(s('rect', { class: 'cx-body', x: -2, y: -8, width: 6, height: 7.6, rx: 0.2, fill: C.solarCell, stroke: C.metal, 'stroke-width': 0.12 }));
+  const grid = s('g', { stroke: C.metal, 'stroke-width': 0.04, opacity: 0.7, 'pointer-events': 'none' });
+  for (let i = 1; i < (panel ? 4 : 2); i++) grid.append(s('line', { x1: -2 + (6 * i) / (panel ? 4 : 2), y1: -8, x2: -2 + (6 * i) / (panel ? 4 : 2), y2: -0.4 }));
+  for (let i = 1; i < (panel ? 3 : 4); i++) grid.append(s('line', { x1: -2, y1: -8 + (7.6 * i) / (panel ? 3 : 4), x2: 4, y2: -8 + (7.6 * i) / (panel ? 3 : 4) }));
+  g.append(grid, ink(1, -4, panel ? '6 V' : '0,5 V'.replace(',', getLang() === 'es' ? ',' : '.'), 0.7, C.plasticLight));
+  g.append(label(0, 0.85, '+', 0.6, C.railPos), label(2, 0.85, '−', 0.6, C.railNeg));
+  const lv = label(1, -8.4, '', 0.5, C.boardInk);
+  g.append(lv);
+  pinsOf(part, g);
+  return { g, update(st, running) { lv.textContent = running && st?.level !== undefined ? `☀ ${Math.round(st.level)} %` : ''; g.dataset.volts = running && st?.volts !== undefined ? st.volts.toFixed(3) : ''; } };
+}
+
+function fruit(part: CPart, g: SVGGElement): Drawn {
+  const kind = String(part.props.fruit ?? 'lemon') === 'potato' ? 'potato' : 'lemon', cells = Math.min(4, Math.max(1, Math.round(Number(part.props.cells ?? 1))));
+  g.append(lead(0, 0, 0, -2), lead(2, 0, 2, -2));
+  g.append(s('ellipse', { class: 'cx-body', cx: 1, cy: -3.6, rx: 2.4, ry: kind === 'lemon' ? 2.1 : 1.8, fill: kind === 'lemon' ? C.fruitLemon : C.fruitPotato, stroke: C.metalDark, 'stroke-width': 0.05 }));
+  g.append(s('rect', { x: -0.25, y: -4.4, width: 0.5, height: 2.6, fill: C.copper, 'pointer-events': 'none' }), s('rect', { x: 1.75, y: -4.4, width: 0.5, height: 2.6, fill: C.metal, 'pointer-events': 'none' }));
+  g.append(label(1, -6.1, `${cells} × ${formatValue(fruitOf(kind).volts, 'V', getLang())}`, 0.5, C.boardInk));
+  g.append(label(0, 0.85, '+', 0.6, C.railPos), label(2, 0.85, '−', 0.6, C.railNeg));
+  pinsOf(part, g);
+  return { g, update(st, running) { g.dataset.volts = running && st?.volts !== undefined ? st.volts.toFixed(3) : ''; } };
+}
+
 const DRAW: Record<PartType, (p: CPart, g: SVGGElement) => Drawn> = {
   breadboard_full: breadboard, breadboard_half: breadboard, resistor, led, led_rgb: ledRgb, diode, battery9v: battery, battery_aa: battery, coin3v: battery,
   button, switch_slide: slide, pot, ldr, tmp36, piezo, servo, motor, multimeter, ev1: uno,
   capacitor, inductor, npn: transistor, pnp: transistor, nmos: transistor, funcgen, scope,
   gate_and: chip, gate_or: chip, gate_nand: chip, gate_nor: chip, gate_xor: chip, gate_not: chip, timer555: chip, opamp: chip, shift595: chip,
   seg7, relay: relayPart, lcd: lcdPart, ultrasonic: ultrasonicPart,
+  photodiode, light_sensor: lightSensor, flex, fsr, pir, soil, tilt, gas, ir_receiver: irReceiver,
+  zener, dip_switch: dipSwitch, keypad, header,
+  pmos: transistor, darlington: transistor, regulator: transistor, comparator: chip, optocoupler: chip, hbridge: chip, relay_dpdt: chip, timer556: chip,
+  schmitt: chip, dff: chip, jkff: chip, latch573: chip, counter393: chip, johnson4017: chip, adder283: chip, bcd7seg: chip,
+  ledstrip: ledStrip, bulb, vibration, gearmotor, seg7x4, psu, solar, fruit,
 };
 
 export function drawPart(part: CPart): Drawn & { setPos?: (p: number) => void } {

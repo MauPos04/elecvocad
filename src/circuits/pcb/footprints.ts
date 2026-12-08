@@ -6,7 +6,7 @@
  */
 import { bodyOf, pinsOf } from '../catalog';
 import type { CPart, PartType } from '../model';
-import { capCan, capVolts, pkgOf } from '../variants';
+import { capCan, capVolts, ledSize, pkgOf } from '../variants';
 
 export const MIL = 2.54;
 export type PadShape = 'circle' | 'rect' | 'oval';
@@ -14,16 +14,27 @@ export interface FpPad { pin: string; name: string; num: number; x: number; y: n
 /** Silkscreen: line segments [x1, y1, x2, y2] and circles [cx, cy, r]. */
 export interface Footprint { name: string; prefix: string; pads: FpPad[]; lines: [number, number, number, number][]; circles: [number, number, number][]; box: [number, number, number, number] }
 
-/** Parts that never go on the board: breadboards only connect, instruments measure, the EV-1 is reached through a header. */
-export const OFF_BOARD: ReadonlySet<PartType> = new Set<PartType>(['breadboard_full', 'breadboard_half', 'multimeter', 'funcgen', 'scope', 'ev1']);
+/** Parts that never go on the board: breadboards only connect, instruments and the bench supply stay on the bench, the EV-1 is reached through a header. */
+export const OFF_BOARD: ReadonlySet<PartType> = new Set<PartType>(['breadboard_full', 'breadboard_half', 'multimeter', 'funcgen', 'scope', 'ev1', 'psu']);
 
 const PREFIX: Partial<Record<PartType, string>> = {
   resistor: 'R', ldr: 'R', pot: 'RV', capacitor: 'C', inductor: 'L', diode: 'D', led: 'D', led_rgb: 'D', npn: 'Q', pnp: 'Q', nmos: 'Q',
   button: 'SW', switch_slide: 'SW', battery9v: 'BT', battery_aa: 'BT', coin3v: 'BT', motor: 'M', piezo: 'LS', servo: 'J', ultrasonic: 'J',
   seg7: 'DS', lcd: 'DS', relay: 'K', tmp36: 'U', gate_and: 'U', gate_or: 'U', gate_nand: 'U', gate_nor: 'U', gate_xor: 'U', gate_not: 'U',
   timer555: 'U', opamp: 'U', shift595: 'U',
+  // 1.6.0
+  photodiode: 'D', zener: 'D', flex: 'R', fsr: 'R', tilt: 'SW', dip_switch: 'SW', keypad: 'J', header: 'J', light_sensor: 'J', pir: 'J', soil: 'J', gas: 'J',
+  ir_receiver: 'U', pmos: 'Q', darlington: 'Q', regulator: 'U', relay_dpdt: 'K', ledstrip: 'J', bulb: 'DS', vibration: 'M', gearmotor: 'M', seg7x4: 'DS',
+  solar: 'J', fruit: 'J',
 };
-const DIP: ReadonlySet<PartType> = new Set<PartType>(['gate_and', 'gate_or', 'gate_nand', 'gate_nor', 'gate_xor', 'gate_not', 'timer555', 'opamp', 'shift595']);
+const DIP: ReadonlySet<PartType> = new Set<PartType>([
+  'gate_and', 'gate_or', 'gate_nand', 'gate_nor', 'gate_xor', 'gate_not', 'timer555', 'opamp', 'shift595',
+  'comparator', 'optocoupler', 'hbridge', 'timer556', 'schmitt', 'dff', 'jkff', 'latch573', 'counter393', 'johnson4017', 'adder283', 'bcd7seg', 'dip_switch', 'relay_dpdt',
+]);
+/** Two-wire parts brought to the board through a 2-way terminal block. */
+const TERMINAL: ReadonlySet<PartType> = new Set<PartType>(['battery9v', 'battery_aa', 'coin3v', 'motor', 'bulb', 'vibration', 'gearmotor', 'solar', 'fruit']);
+/** Modules and connectors on a single 2.54 mm pin header. */
+const HEADER: ReadonlySet<PartType> = new Set<PartType>(['lcd', 'ultrasonic', 'servo', 'light_sensor', 'pir', 'soil', 'gas', 'keypad', 'header', 'ledstrip']);
 
 const rect = (x0: number, y0: number, x1: number, y1: number): [number, number, number, number][] => [[x0, y0, x1, y0], [x1, y0, x1, y1], [x1, y1, x0, y1], [x0, y1, x0, y0]];
 const r2 = (v: number) => Math.round(v * 1000) / 1000;
@@ -41,17 +52,17 @@ export function footprintOf(part: CPart): Footprint | null {
   const [bx0, by0, bx1, by1] = bodyOf(part).map((v) => v * MIL);
   let body = true;
 
-  if (t === 'resistor' || t === 'inductor' || t === 'diode') {
+  if (t === 'resistor' || t === 'inductor' || t === 'diode' || t === 'zener') {
     pad = { shape: 'circle', w: 1.8, h: 1.8, drill: 1.0 };
     const span = (pins[1].at[0] - pins[0].at[0]) * MIL;
     name = `Axial ${r2(span)} mm`;
-    if (t === 'diode') lines.push([bx1 - 0.6, by0, bx1 - 0.6, by1]); // cathode band
+    if (t === 'diode' || t === 'zener') lines.push([bx1 - 0.6, by0, bx1 - 0.6, by1]); // cathode band
   } else if (DIP.has(t)) {
     // Catalogue rows are 2 grid steps apart (to fit the breadboard drawing); a real DIP has 7.62 mm between rows.
     pos = (at) => [at[0] * MIL, at[1] === 0 ? 0 : -7.62];
     pad = { shape: 'oval', w: 1.6, h: 2.2, drill: 0.8 };
     const n = pins.length;
-    name = `DIP-${n}`;
+    name = t === 'relay_dpdt' ? `Relay DPDT, DIP-${n} outline` : t === 'dip_switch' ? `DIP switch, DIP-${n}` : `DIP-${n}`;
     const x1 = (n / 2 - 1) * MIL;
     lines.push(...rect(-1.3, -6.4, x1 + 1.3, -1.2));
     circles.push([-1.3, -3.81, 0.8]); // notch
@@ -69,6 +80,11 @@ export function footprintOf(part: CPart): Footprint | null {
     name = '7-segment, 10 pins, 15.24 mm rows';
     lines.push(...rect(-1.2, -17.1, 11.4, 1.9));
     body = false;
+  } else if (t === 'seg7x4') {
+    pad = { shape: 'circle', w: 1.7, h: 1.7, drill: 0.9 };
+    name = '4-digit 7-segment, 12 pins, 15.24 mm rows';
+    lines.push(...rect(bx0, -17.1, bx1, 1.9));
+    body = false;
   } else if (t === 'relay') {
     const RELAY: Record<string, [number, number]> = { com: [0, 0], c1: [2.0, -6.0], c2: [2.0, 6.0], nc: [14.2, -6.0], no: [14.2, 6.0] };
     pos = (at) => { const q = pins.find((p) => p.at[0] === at[0] && p.at[1] === at[1]); return RELAY[q?.id ?? 'com']; };
@@ -76,8 +92,8 @@ export function footprintOf(part: CPart): Footprint | null {
     name = 'Relay SPDT, 5 pins';
     lines.push(...rect(-1.9, -7.8, 17.4, 7.8));
     body = false;
-  } else if (t === 'npn' || t === 'pnp' || t === 'nmos') {
-    const pkg = pkgOf(t, part.props.pkg);
+  } else if (t === 'npn' || t === 'pnp' || t === 'nmos' || t === 'pmos' || t === 'darlington' || t === 'regulator') {
+    const pkg = t === 'darlington' || t === 'regulator' ? 'to220' : pkgOf(t, part.props.pkg);
     if (pkg === 'to220') {
       pad = { shape: 'oval', w: 1.8, h: 2.6, drill: 1.2 };
       name = 'TO-220';
@@ -89,18 +105,29 @@ export function footprintOf(part: CPart): Footprint | null {
       circles.push([2.54, 0, 3.0]);
     }
     body = false;
-  } else if (t === 'tmp36') {
+  } else if (t === 'tmp36' || t === 'ir_receiver') {
     pad = { shape: 'circle', w: 1.5, h: 1.5, drill: 0.8 };
     name = 'TO-92 (leads at 2.54 mm)';
     lines.push([-0.6, 1.6, 5.68, 1.6]);
     circles.push([2.54, 0, 3.0]);
     body = false;
+  } else if (t === 'photodiode' || t === 'tilt') {
+    pad = { shape: 'circle', w: 1.6, h: 1.6, drill: 0.8 };
+    name = t === 'photodiode' ? 'Photodiode 5 mm, 2.54 mm' : 'Tilt switch Ø 6 mm, 2.54 mm';
+    circles.push([MIL / 2, 0, t === 'photodiode' ? 2.9 : 3.2]);
+    body = false;
+  } else if (t === 'flex' || t === 'fsr') {
+    pad = { shape: 'circle', w: 1.8, h: 1.8, drill: 1.0 };
+    name = `${t === 'flex' ? 'Flex' : 'Force'} sensor tail, 2 pins 2.54 mm`;
+    lines.push(...rect(-1.27, -1.27, MIL + 1.27, 1.27));
+    body = false;
   } else if (t === 'led' || t === 'led_rgb') {
     pad = { shape: 'circle', w: 1.7, h: 1.7, drill: 0.9 };
     const cx = ((pins.length - 1) * MIL) / 2;
-    name = t === 'led' ? 'LED 5 mm' : 'RGB LED 5 mm, 4 leads';
-    circles.push([cx, 0, 2.9]);
-    lines.push([cx + 2.4, -1.6, cx + 2.4, 1.6]); // flat side
+    const d = t === 'led' ? ledSize(part.props.size) : 5, r = d / 2 + 0.4;
+    name = t === 'led' ? `LED ${d} mm` : 'RGB LED 5 mm, 4 leads';
+    circles.push([cx, 0, r]);
+    lines.push([cx + r - 0.5, -r * 0.55, cx + r - 0.5, r * 0.55]); // flat side
     body = false;
   } else if (t === 'capacitor') {
     const can = capCan(Number(part.props.farads) || 10e-6, capVolts(part.props.vmax));
@@ -111,7 +138,7 @@ export function footprintOf(part: CPart): Footprint | null {
     circles.push([pitch / 2, 0, can.dia / 2 + 0.2]);
     lines.push([-1.9, -1.0, -1.9, 0.0], [-2.4, -0.5, -1.4, -0.5]); // + mark
     body = false;
-  } else if (t === 'battery9v' || t === 'battery_aa' || t === 'coin3v' || t === 'motor') {
+  } else if (TERMINAL.has(t)) {
     pos = (at) => [at[0] === 0 ? 0 : 5.08, 0];
     pad = { shape: 'circle', w: 2.6, h: 2.6, drill: 1.3 };
     name = 'Terminal block 2 × 5.08 mm';
@@ -122,7 +149,7 @@ export function footprintOf(part: CPart): Footprint | null {
     name = 'Buzzer Ø 12 mm, 7.62 mm';
     circles.push([3.81, 0, 6.2]);
     body = false;
-  } else if (t === 'lcd' || t === 'ultrasonic' || t === 'servo') {
+  } else if (HEADER.has(t)) {
     pad = { shape: 'circle', w: 1.7, h: 1.7, drill: 1.0 };
     name = `Pin header 1 × ${pins.length}`;
     const xs = pins.map((p) => pos(p.at)[0]), ys = pins.map((p) => pos(p.at)[1]);

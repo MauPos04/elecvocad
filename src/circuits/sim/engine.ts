@@ -9,7 +9,8 @@ import { AvrBoard } from '../mcu/avr-board';
 import { compileSketch, CompileError, PWM_PINS, RuntimeError, type McuHost, type SketchRunner } from '../mcu/interp';
 import { evaluateCircuit, needsAnalog, type Alert, type CircuitInputs, type CircuitResult, type PartState, type PinDrive } from './circuit';
 import { TransientCircuit } from './transient';
-import { LcdPeriph, mapPins, SonarPeriph, type BoardPin, type PeriphHost } from './peripherals';
+import { IrPeriph, LcdPeriph, mapPins, SonarPeriph, StripPeriph, type BoardPin, type Held, type PeriphHost } from './peripherals';
+import { stripN } from '../variants';
 
 /** Boards simulated at once; more show the `extraBoard` notice. */
 export const MAX_BOARDS = 4;
@@ -58,15 +59,17 @@ export class SimEngine {
   private events: { at: number; fn: () => void }[] = [];
   private edgeMap = new Map<string, ((level: number, t: number) => void)[]>();
   /** Board pins driven by a peripheral output (read exactly from its schedule). */
-  private held = new Map<string, SonarPeriph>();
+  private held = new Map<string, Held>();
   /** Board pins whose net only reaches peripheral logic inputs: a level change there needs no new circuit solve. */
   private quiet = new Set<string>();
   readonly lcds: LcdPeriph[] = [];
   readonly sonars: SonarPeriph[] = [];
+  readonly irs: IrPeriph[] = [];
+  readonly strips: StripPeriph[] = [];
   private result!: CircuitResult;
   private dirty = true;
   private lastInt = 0;
-  private acc = new Map<string, { b: number; rgb: [number, number, number]; r: number; s: number; w: number }>();
+  private acc = new Map<string, { b: number; rgb: [number, number, number]; r: number; s: number; w: number; sg?: number[] }>();
   private accT = 0;
   /** Time-domain solver, when the circuit has capacitors, inductors, transistors, a generator or an oscilloscope. */
   analog: TransientCircuit | null = null;
@@ -127,7 +130,7 @@ export class SimEngine {
       if (tx >= 0 && tx === net.pinNet(b.part.id, 'D0')) a.peers.push(b);
     }
   }
-  private boardNet() { return buildNetlist(this.doc, { pressed: this.pressed }); }
+  private boardNet() { return buildNetlist(this.doc, { pressed: this.pressed, live: this.live }); }
   private sendToPeers(b: Board, text: string, now: number) {
     if (!b.peers.length) return;
     b.txFree = Math.max(b.txFree, now);
@@ -171,14 +174,41 @@ export class SimEngine {
           const avr = echo && this.boards[echo.board]?.avr;
           if (avr && so.pulse && so.pulse !== before) { avr.scheduleInput(so.pulse[0], echo.pin, 1); avr.scheduleInput(so.pulse[1], echo.pin, 0); }
         });
+      } else if (p.type === 'ir_receiver') {
+        const ir = new IrPeriph(p, mapPins(this.doc, p, ['out'], boardParts, pinId, this.pressed));
+        this.irs.push(ir);
+        const out = ir.outPin;
+        if (out) { this.held.set(`${out.board}:${out.pin}`, ir); this.boards[out.board]?.avr?.held.add(out.pin); this.boards[out.board]?.avr?.scheduleInput(0, out.pin, 1); }
+      } else if (p.type === 'ledstrip') {
+        const st = new StripPeriph(p, stripN(p.props.n), mapPins(this.doc, p, ['din'], boardParts, pinId, this.pressed).get('din'));
+        this.strips.push(st);
+        listen(st.din, (level, t) => st.onEdge(level, t));
+      }
+    }
+    if (this.strips.length > 1) {
+      // Chain: a strip whose DIN shares a net with another strip's DOUT receives the bytes left over.
+      const net = this.boardNet();
+      for (const a of this.strips) {
+        const dout = net.pinNet(a.part.id, 'dout');
+        a.next = dout < 0 ? null : this.strips.find((b) => b !== a && net.pinNet(b.part.id, 'din') === dout) ?? null;
       }
     }
   }
+  /** Remote key pressed in the inspector: the receiver outputs one NEC frame from 1 ms later. */
+  irSend(partId: string, command: number) {
+    const ir = this.irs.find((x) => x.part.id === partId);
+    if (!ir) return;
+    // Start 1 ms after the latest board clock: a sketch may already be ahead of the engine inside a pulseIn time-out.
+    const t0 = Math.max(this.timeUs, ...this.boards.map((b) => b.t)) + 1000;
+    const lows = ir.send(this.periphHost(), t0, command);
+    const out = ir.outPin, avr = out && this.boards[out.board]?.avr;
+    if (avr) for (const [a, b] of lows) { avr.scheduleInput(a, out.pin, 0); avr.scheduleInput(b, out.pin, 1); }
+  }
   /** Mark board pins that only drive LCD bus inputs or a sensor trigger (no other part sees their voltage). */
   private findQuietPins() {
-    if (!this.lcds.length && !this.sonars.length) return;
+    if (!this.lcds.length && !this.sonars.length && !this.strips.length) return;
     const net = this.boardNet();
-    const sig: Partial<Record<string, Set<string>>> = { lcd: new Set(['rs', 'rw', 'e', 'd0', 'd1', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7']), ultrasonic: new Set(['trig']) };
+    const sig: Partial<Record<string, Set<string>>> = { lcd: new Set(['rs', 'rw', 'e', 'd0', 'd1', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7']), ultrasonic: new Set(['trig']), ledstrip: new Set(['din']) };
     const members = new Map<number, { part: string; pin: string; ok: boolean }[]>();
     for (const p of this.doc.parts) {
       if (p.type === 'breadboard_full' || p.type === 'breadboard_half') continue;
@@ -297,9 +327,15 @@ export class SimEngine {
 
   /** Add what the LCD controllers show and the sensors' state to the frame. */
   private withPeripherals<T extends { parts: Map<string, PartState> }>(view: T): T {
-    if (!this.lcds.length && !this.sonars.length) return view;
+    if (!this.lcds.length && !this.sonars.length && !this.strips.length) return view;
     const parts = new Map(view.parts);
     const host = this.periphHost();
+    for (const st of this.strips) {
+      st.flush(this.timeUs);
+      const s = parts.get(st.part.id) ?? {};
+      const on = host.volts(st.part.id, 'vcc') - host.volts(st.part.id, 'gnd') >= 3.5;
+      parts.set(st.part.id, { ...s, pixels: on ? st.pixels.map((x) => [...x] as [number, number, number]) : st.pixels.map(() => [0, 0, 0] as [number, number, number]) });
+    }
     for (const l of this.lcds) { const s = parts.get(l.part.id) ?? {}; parts.set(l.part.id, { ...s, lcd: { contrast: s.lcd?.contrast ?? 1, powered: s.lcd?.powered ?? false, view: l.view(host) } }); }
     for (const so of this.sonars) { const s = parts.get(so.part.id) ?? {}; parts.set(so.part.id, { ...s, dist: so.distance(), echo: so.levelAt(this.timeUs) === 1 }); }
     return { ...view, parts };
@@ -363,6 +399,8 @@ export class SimEngine {
       let a = this.acc.get(id);
       if (!a) { a = { b: 0, rgb: [0, 0, 0], r: 0, s: 0, w: 0 }; this.acc.set(id, a); }
       a.b += (s.brightness ?? 0) * dt;
+      // Seven-segment displays: average every segment, so a multiplexed display looks steady (persistence of vision).
+      if (s.segs) { a.sg ??= s.segs.map(() => 0); s.segs.forEach((x, i) => { a!.sg![i] += x * dt; }); }
       if (s.rgb) for (let i = 0; i < 3; i++) a.rgb[i] += s.rgb[i] * dt;
       a.r += (s.reading && Number.isFinite(s.reading.value) ? s.reading.value : 0) * dt;
       a.s += (s.speed ?? 0) * dt;
@@ -376,6 +414,7 @@ export class SimEngine {
       if (!a || a.w <= 0 || s.damaged) { parts.set(id, s); continue; }
       const out: PartState = { ...s, brightness: s.brightness === undefined ? undefined : a.b / a.w, speed: s.speed === undefined ? undefined : a.s / a.w };
       if (s.rgb) out.rgb = a.rgb.map((x) => x / a.w) as [number, number, number];
+      if (s.segs && a.sg) out.segs = a.sg.map((x) => x / a.w);
       if (s.reading && Number.isFinite(s.reading.value) && !s.reading.ol) out.reading = { ...s.reading, value: a.r / a.w };
       parts.set(id, out);
     }
@@ -470,11 +509,15 @@ export class SimEngine {
         const t0 = now(), end = t0 + timeoutUs, want = lvl ? 1 : 0;
         const h = heldBy(pin);
         if (h) {
-          // Sensor echo: the pulse is known exactly. Like the library, a pulse already under way is skipped.
-          const p = h.pulse;
-          if (want === 1 && p && p[0] >= t0 && p[1] <= end) { advance(p[1] - t0); return Math.round(p[1] - p[0]); }
-          advance(end - t0);
-          return 0;
+          // Peripheral output (sensor echo, IR frame): edges are known exactly. Like the library, a pulse already under way is skipped.
+          let t = t0;
+          const out = () => { advance(end - t0); return 0; };
+          while (h.levelAt(t) === want) { t = h.nextEdge(t); if (t >= end) return out(); }
+          while (h.levelAt(t) !== want) { t = h.nextEdge(t); if (t >= end) return out(); }
+          const s0 = t, e = h.nextEdge(t);
+          if (e >= end) return out();
+          advance(e - t0);
+          return Math.round(e - s0);
         }
         // Other sources: follow the circuit in small steps (to the next event when nothing else changes in between).
         const step = () => {
@@ -496,6 +539,12 @@ export class SimEngine {
       serialAvailable: () => (b.serialOpen ? due() : 0),
       serialRead: () => (b.serialOpen && due() ? b.rx.shift()!.b : -1),
       serialPeek: () => (b.serialOpen && due() ? b.rx[0].b : -1),
+      stripShow(pin, bytes) {
+        // About 30 µs per LED on the wire, then the 50 µs latch.
+        const heads = eng.strips.filter((st) => st.din && st.din.board === b.idx && st.din.pin === pin);
+        for (const st of heads) st.load(bytes);
+        advance((bytes.length / 3) * 30 + 50);
+      },
     };
   }
 }

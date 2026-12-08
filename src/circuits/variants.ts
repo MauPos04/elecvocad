@@ -49,7 +49,11 @@ export interface PkgLimits { imax: number; pmax: number }
 /** Generic limits: TO-92 small signal, TO-220 power in free air (no heat sink). */
 export const BJT_PKG: Record<Pkg, PkgLimits> = { to92: { imax: 0.6, pmax: 0.625 }, to220: { imax: 4, pmax: 2 } };
 export const MOS_PKG: Record<Pkg, PkgLimits & { k: number }> = { to92: { imax: 0.2, pmax: 0.4, k: 0.1 }, to220: { imax: 5, pmax: 2, k: 0.5 } };
-export const pkgOf = (type: string, v: unknown): Pkg => (v === 'to92' || v === 'to220' ? v : type === 'nmos' ? 'to220' : 'to92');
+export const pkgOf = (type: string, v: unknown): Pkg => (v === 'to92' || v === 'to220' ? v : type === 'nmos' || type === 'pmos' ? 'to220' : 'to92');
+
+/** LED body diameter (mm): 3, 5 (default, also for projects saved before 1.6.0) or 10. Same electrical model. */
+export const LED_SIZES = ['3', '5', '10'] as const;
+export const ledSize = (v: unknown): number => (String(v) === '3' ? 3 : String(v) === '10' ? 10 : 5);
 
 /** Seven-segment display: common cathode or common anode (same pinout, opposite polarity). */
 export const SEG7_COMMON = ['cathode', 'anode'] as const;
@@ -66,11 +70,45 @@ export const relayCoil = (v: unknown) => RELAY_COILS[String(v)] ?? RELAY_COILS['
 export const BJT_PINOUTS = ['EBC', 'CBE', 'BCE'] as const;
 export const MOS_PINOUTS = ['GDS', 'SGD'] as const;
 export const pinoutOf = (type: string, v: unknown): string => {
-  const list: readonly string[] = type === 'nmos' ? MOS_PINOUTS : BJT_PINOUTS;
+  const list: readonly string[] = type === 'nmos' || type === 'pmos' ? MOS_PINOUTS : BJT_PINOUTS;
   return typeof v === 'string' && list.includes(v) ? v : list[0];
 };
 
 /** Standard numbers of the logic and IC families, shown only as a reference in the inspector (generic names in the UI). */
 export const IC_REF: Partial<Record<string, string>> = {
   gate_and: '74HC08', gate_or: '74HC32', gate_nand: '74HC00', gate_nor: '74HC02', gate_xor: '74HC86', gate_not: '74HC04', timer555: '555', shift595: '74HC595', lcd: 'HD44780',
+  timer556: '556', comparator: 'LM393', optocoupler: 'PC817', hbridge: 'L293D', darlington: 'TIP120', schmitt: '74HC14', dff: '74HC74', jkff: '74HC107',
+  latch573: '74HC573', counter393: '74HC393', johnson4017: 'CD4017', adder283: '74HC283', bcd7seg: 'CD4511', ledstrip: 'WS2812', ir_receiver: '38 kHz, NEC',
 };
+
+// ---------------------------------------------------------------- 1.6.0 variants (generic typical values)
+/** Zener voltages (E24 values common in through-hole zeners). */
+export const ZENER_VOLTS = [2.7, 3.3, 3.9, 4.7, 5.1, 5.6, 6.2, 9.1, 12] as const;
+export const zenerVolts = (v: unknown): number => { const x = Number(v); return (ZENER_VOLTS as readonly number[]).includes(x) ? x : 5.1; };
+/** Linear regulators: output, dropout, quiescent current and the pin order seen from the front. */
+export const REGULATORS: Record<string, { vout: number; drop: number; iq: number; pinout: string; ref: string; pmax: number }> = {
+  '5': { vout: 5, drop: 2, iq: 5e-3, pinout: 'in,gnd,out', ref: '7805', pmax: 1.5 },
+  '3.3': { vout: 3.3, drop: 1.1, iq: 5e-3, pinout: 'gnd,out,in', ref: 'LM1117-3.3', pmax: 1.5 },
+};
+export const regulatorOf = (v: unknown) => REGULATORS[String(v)] ?? REGULATORS['5'];
+export const regPinout = (v: unknown): string[] => regulatorOf(v).pinout.split(',');
+export const DIP_SWITCH_N = [4, 8] as const;
+export const dipSwitchN = (v: unknown): number => (Number(v) === 8 ? 8 : 4);
+export const HEADER_N = [2, 3, 4, 5, 6, 8, 10] as const;
+export const headerN = (v: unknown): number => { const x = Number(v); return (HEADER_N as readonly number[]).includes(x) ? x : 4; };
+export const STRIP_N = [1, 8, 12, 16] as const;
+export const stripN = (v: unknown): number => { const x = Number(v); return (STRIP_N as readonly number[]).includes(x) ? x : 8; };
+/** Incandescent bulbs: rated voltage and current (hot filament). */
+export const BULBS: Record<string, { volts: number; amps: number }> = { '6': { volts: 6, amps: 0.15 }, '12': { volts: 12, amps: 0.1 } };
+export const bulbOf = (v: unknown) => BULBS[String(v)] ?? BULBS['6'];
+export const GEAR_RATIOS = [48, 120] as const;
+export const gearRatio = (v: unknown): number => (Number(v) === 120 ? 120 : 48);
+/** Solar: a single 0.5 V cell or a 6 V panel of 12 cells (short-circuit current at full light). */
+export const SOLAR: Record<string, { cells: number; isc: number }> = { cell: { cells: 1, isc: 0.4 }, panel: { cells: 12, isc: 0.17 } };
+export const solarOf = (v: unknown) => SOLAR[String(v)] ?? SOLAR.cell;
+/** Fruit cells (copper and zinc electrodes): open-circuit voltage and internal resistance per cell. */
+export const FRUITS: Record<string, { volts: number; ohms: number }> = { lemon: { volts: 0.95, ohms: 800 }, potato: { volts: 0.85, ohms: 2000 } };
+export const fruitOf = (v: unknown) => FRUITS[String(v)] ?? FRUITS.lemon;
+/** Capacitor dielectric: automatic (electrolytic from 1 µF, the 1.0–1.5 behaviour), ceramic or electrolytic. */
+export const CAP_KINDS = ['auto', 'ceramic', 'electrolytic'] as const;
+export const capPolar = (kind: unknown, farads: number): boolean => (kind === 'ceramic' ? false : kind === 'electrolytic' ? true : farads >= 1e-6);

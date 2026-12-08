@@ -2,7 +2,7 @@
 import { tr } from '../../core/lang';
 import { CompileError, lex, type Tok } from './lexer';
 
-export type Ty = 'void' | 'bool' | 'char' | 'i8' | 'u8' | 'i16' | 'u16' | 'i32' | 'u32' | 'f' | 'servo' | 'lcd' | 'str';
+export type Ty = 'void' | 'bool' | 'char' | 'i8' | 'u8' | 'i16' | 'u16' | 'i32' | 'u32' | 'f' | 'servo' | 'lcd' | 'strip' | 'str';
 
 export type Expr =
   | { t: 'num'; v: number; ty: Ty; line: number }
@@ -37,7 +37,7 @@ export interface FuncDecl { name: string; ret: Ty; params: { name: string; ty: T
 export interface Program { funcs: FuncDecl[]; globals: VarDecl[]; includes: Set<string> }
 
 const TYPE_WORDS = new Set(['const', 'static', 'volatile', 'unsigned', 'signed', 'short', 'long', 'int', 'char', 'byte', 'bool', 'boolean', 'float', 'double', 'void', 'word',
-  'uint8_t', 'int8_t', 'uint16_t', 'int16_t', 'uint32_t', 'int32_t', 'size_t', 'Servo', 'LiquidCrystal', 'String', 'struct', 'class', 'unsigned', 'inline']);
+  'uint8_t', 'int8_t', 'uint16_t', 'int16_t', 'uint32_t', 'int32_t', 'size_t', 'Servo', 'LiquidCrystal', 'LedStrip', 'String', 'struct', 'class', 'unsigned', 'inline']);
 const UNSUPPORTED_TYPES = new Set(['String', 'struct', 'class', 'int64_t', 'uint64_t', 'template', 'enum', 'typedef', 'union']);
 
 export function parseSketch(src: string): Program {
@@ -61,6 +61,7 @@ export function parseSketch(src: string): Program {
     if (UNSUPPORTED_TYPES.has(t.v)) return true;
     if (t.v === 'Servo') return includes.has('Servo.h');
     if (t.v === 'LiquidCrystal') return includes.has('LiquidCrystal.h');
+    if (t.v === 'LedStrip') return includes.has('LedStrip.h');
     return TYPE_WORDS.has(t.v);
   };
 
@@ -91,6 +92,7 @@ export function parseSketch(src: string): Program {
     else if (has('short')) ty = uns ? 'u16' : 'i16';
     else if (has('Servo')) ty = 'servo';
     else if (has('LiquidCrystal')) ty = 'lcd';
+    else if (has('LedStrip')) ty = 'strip';
     else if (has('int') || uns || has('signed')) ty = uns ? 'u16' : 'i16';
     else throw new CompileError('expectedType', line);
     return { ty, isConst };
@@ -217,8 +219,8 @@ export function parseSketch(src: string): Program {
       if (accept('[')) { d.arr = {}; if (!is(']')) d.arr.len = expr(); expect(']'); if (is('[')) throw new CompileError('unsupported', nameTok.line, ['arrays 2D']); }
       if (accept('=')) d.init = assign();
       else if (ty === 'servo' && is('(')) throw new CompileError('unsupported', nameTok.line, ['Servo(…)']);
-      else if (ty === 'lcd') {
-        // LiquidCrystal lcd(rs, en, d4, d5, d6, d7) and the R/W and 8-bit forms: constructor arguments.
+      else if (ty === 'lcd' || ty === 'strip') {
+        // LiquidCrystal lcd(rs, en, d4, d5, d6, d7) and the R/W and 8-bit forms; LedStrip strip(count, pin): constructor arguments.
         if (!accept('(')) throw new CompileError('expected', nameTok.line, ['(', peek().v || 'EOF']);
         d.ctor = [];
         if (!is(')')) do d.ctor.push(assign()); while (accept(','));
@@ -282,10 +284,11 @@ export function parseSketch(src: string): Program {
     if (t.k === 'id' && (t.v === 'using' || t.v === 'namespace' || t.v === 'template' || t.v === 'typedef' || t.v === 'enum' || t.v === 'class' || t.v === 'struct')) throw new CompileError('unsupported', t.line, [t.v]);
     if (t.k === 'id' && t.v === 'Servo' && !includes.has('Servo.h')) throw new CompileError('needInclude', t.line, ['Servo.h']);
     if (t.k === 'id' && t.v === 'LiquidCrystal' && !includes.has('LiquidCrystal.h')) throw new CompileError('needInclude', t.line, ['LiquidCrystal.h']);
+    if (t.k === 'id' && t.v === 'LedStrip' && !includes.has('LedStrip.h')) throw new CompileError('needInclude', t.line, ['LedStrip.h']);
     if (!isTypeStart()) throw new CompileError(t.k === 'id' ? 'unknownType' : 'unexpected', t.line, [t.v || 'EOF']);
     const { ty, isConst } = parseType();
     const name = ident();
-    if (is('(') && ty !== 'lcd') {
+    if (is('(') && ty !== 'lcd' && ty !== 'strip') {
       next();
       const params: FuncDecl['params'] = [];
       if (is('void') && is(')', 1)) next();

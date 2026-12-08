@@ -31,6 +31,8 @@ body.mode-circuit #app { visibility: hidden; }
 .cx-btn:disabled { opacity: .45; cursor: default; }
 .cx-btn.cx-primary { background: var(--cx-primary); color: var(--cx-on-primary); border-color: var(--cx-primary); font-weight: 600; }
 .cx-btn.cx-primary:hover { background: var(--cx-primary-hover); }
+.cx-remote { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 4px; }
+.cx-remote .cx-btn { padding: 4px 0; min-width: 0; }
 .cx-btn.cx-primary.stop { background: var(--cx-danger); border-color: var(--cx-danger); }
 .cx-sep { width: 1px; height: 24px; background: var(--cx-border); margin: 0 4px; }
 .cx-grow { flex: 1; }

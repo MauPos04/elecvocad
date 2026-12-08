@@ -5,13 +5,13 @@
  */
 import type { LcdView } from './hd44780';
 import { CATALOG, LED_VF, partPins, unoPinNumber, type LedColor } from '../catalog';
-import { BJT_PKG, capVolts, MOS_PKG, pkgOf, resWatts } from '../variants';
+import { BJT_PKG, bulbOf, capPolar, capVolts, dipSwitchN, fruitOf, gearRatio, MOS_PKG, pkgOf, regulatorOf, resWatts, solarOf, stripN, zenerVolts } from '../variants';
 import type { CircuitDoc, CPart } from '../model';
 import { ptKey } from '../model';
 import { buildNetlist, isBreadboard, type Netlist } from './netlist';
 import { solveDC, type Elem } from './mna';
 import { AnalogSolver, type AElem } from './analog';
-import { gateChip, relay, shiftRegister, timer555, type Device, type GateKind } from './devices';
+import { adderStep, bcdStep, comparator, counterStep, dffStep, gateChip, hbridge, HIZ, jkStep, johnsonStep, latchStep, logicDevice, optoDrive, R_ON, regulator, relay, schmittStep, shiftRegister, timer555, type Device, type GateKind } from './devices';
 import { relayCoil, seg7Common } from '../variants';
 
 export const LED_RS = 2;
@@ -63,6 +63,14 @@ export interface PartState {
   echo?: boolean; dist?: number;
   /** Signal generator settings in effect (they can change during the simulation). */
   gen?: { wave: Wave; freq: number; amp: number; offset: number };
+  /** Addressable LEDs: colour 0–1 of each LED (the engine fills it from the data line). */
+  pixels?: [number, number, number][];
+  /** Gear motor output shaft speed (rpm, signed). */
+  rpm?: number;
+  /** Bench supply in constant-current mode; regulator below its dropout. */
+  cc?: boolean;
+  /** Sensor output shown on the part (light %, force N, moisture %, gas %…), from the live control. */
+  level?: number;
 }
 
 /** What an oscilloscope shows: up to SCOPE_POINTS samples spread over 10 horizontal divisions. */
@@ -81,7 +89,9 @@ export const SCOPE_POINTS = 500;
 
 /** Part types that need the time-domain (analog) solver; circuits without them keep the 1.0 DC path. */
 export const ANALOG_TYPES: ReadonlySet<string> = new Set(['capacitor', 'inductor', 'npn', 'pnp', 'nmos', 'funcgen', 'scope',
-  'gate_and', 'gate_or', 'gate_nand', 'gate_nor', 'gate_xor', 'gate_not', 'timer555', 'opamp', 'shift595', 'relay']);
+  'gate_and', 'gate_or', 'gate_nand', 'gate_nor', 'gate_xor', 'gate_not', 'timer555', 'opamp', 'shift595', 'relay',
+  'pmos', 'darlington', 'comparator', 'optocoupler', 'hbridge', 'regulator', 'relay_dpdt', 'timer556',
+  'schmitt', 'dff', 'jkff', 'latch573', 'counter393', 'johnson4017', 'adder283', 'bcd7seg']);
 /** Generic op-amp: open-loop gain and output resistance (a general-purpose bipolar part). */
 export const OPAMP_GAIN = 1e5;
 export const OPAMP_ROUT = 75;
@@ -96,7 +106,57 @@ const REQUIRED_PINS: Partial<Record<string, string[]>> = {
   timer555: ['vcc', 'gnd', 'reset', 'trig', 'thr'], opamp: ['vpos', 'vneg', 'inp', 'inn', 'out'],
   shift595: ['vcc', 'gnd', 'ser', 'srclk', 'rclk', 'srclr', 'oe'], relay: ['c1', 'c2', 'com'], seg7: [],
   lcd: ['vss', 'vdd', 'rs', 'e', 'd4', 'd5', 'd6', 'd7'], ultrasonic: ['vcc', 'gnd', 'trig', 'echo'],
+  light_sensor: ['vcc', 'gnd', 'out'], pir: ['vcc', 'gnd', 'out'], soil: ['vcc', 'gnd', 'aout'], gas: ['vcc', 'gnd'], ir_receiver: ['vcc', 'gnd', 'out'],
+  dip_switch: [], keypad: [], header: [], comparator: ['vcc', 'gnd'], optocoupler: ['a', 'k'], hbridge: ['vcc', 'gnd', 'vs'], relay_dpdt: ['c1', 'c2'],
+  timer556: ['vcc', 'gnd'], schmitt: ['vcc', 'gnd'], dff: ['vcc', 'gnd'], jkff: ['vcc', 'gnd'], latch573: ['vcc', 'gnd', 'le', 'oe'], counter393: ['vcc', 'gnd'],
+  johnson4017: ['vdd', 'vss', 'clk', 'inh', 'rst'], adder283: ['vcc', 'gnd'], bcd7seg: ['vdd', 'vss', 'lt', 'bl', 'le'], ledstrip: ['vcc', 'gnd', 'din'], seg7x4: [],
 };
+/** Sources whose negative terminal is the ground reference when there is no board. */
+const SOURCE_TYPES: ReadonlySet<string> = new Set(['battery9v', 'battery_aa', 'coin3v', 'psu', 'solar', 'fruit']);
+/** Darlington: gain of each of the two transistors, and the built-in base–emitter resistors (generic TO-220 type). */
+export const DARL_BETA = 40, DARL_R1 = 8000, DARL_R2 = 120;
+/** Optocoupler: LED forward voltage and the current transfer ratio of the output (100 %). */
+export const OPTO_VF = 1.2, OPTO_CTR = 1, OPTO_BETA = 100;
+/** Four-digit display: digits d1–d4, each with segments a…g and dp (32 diodes). */
+export const SEG4_DIGITS = ['d1', 'd2', 'd3', 'd4'] as const;
+/** Keypad legends, row by row (rows R1–R4, columns C1–C4). */
+export const KEYPAD_KEYS = ['1', '2', '3', 'A', '4', '5', '6', 'B', '7', '8', '9', 'C', '*', '0', '#', 'D'];
+export const keypadKeyId = (partId: string, r: number, c: number) => `${partId}:r${r}c${c}`;
+/** Laws of the 1.6.0 sensors (generic typical curves, own approximations). */
+export const photodiodeAmps = (light: number) => 50e-6 * Math.min(100, Math.max(0, light)) / 100;
+export const phototransistorOhms = (light: number) => 1e6 * Math.exp((-Math.min(100, Math.max(0, light)) * Math.log(1000)) / 100);
+export const LIGHT_LOAD = 10e3;
+export const flexOhms = (bend: number) => 25e3 + 75e3 * Math.min(90, Math.max(0, bend)) / 90;
+export const fsrOhms = (force: number) => (force < 0.01 ? 20e6 : Math.max(200, 10e3 / force));
+export const soilProbeOhms = (moisture: number) => 1e6 * Math.exp((-Math.min(100, Math.max(0, moisture)) * Math.log(1000)) / 100);
+export const SOIL_LOAD = 10e3;
+/** Solar cell: open-circuit voltage per cell at any light level (piecewise-linear junction). */
+export const SOLAR_CELL_V = 0.5;
+type LogicStep = (inp: boolean[], prev: boolean[], mem: number[]) => (boolean | null)[];
+const ids = (pre: string, list: (string | number)[]) => list.map((x) => `${pre}${x}`);
+/** Pins of the generic logic chips in the order their step function reads and writes them. */
+export const LOGIC_PINS: Partial<Record<string, { vcc: string; gnd: string; ins: string[]; outs: string[]; step: LogicStep; mem: number[] }>> = {
+  schmitt: { vcc: 'vcc', gnd: 'gnd', ins: ids('', ['1a', '2a', '3a', '4a', '5a', '6a']), outs: ids('', ['1y', '2y', '3y', '4y', '5y', '6y']), step: schmittStep, mem: [] },
+  dff: { vcc: 'vcc', gnd: 'gnd', ins: ['1d', '1clk', '1pre', '1clr', '2d', '2clk', '2pre', '2clr'], outs: ['1q', '1qn', '2q', '2qn'], step: dffStep, mem: [0, 0] },
+  jkff: { vcc: 'vcc', gnd: 'gnd', ins: ['1j', '1k', '1clk', '1clr', '2j', '2k', '2clk', '2clr'], outs: ['1q', '1qn', '2q', '2qn'], step: jkStep, mem: [0, 0] },
+  latch573: { vcc: 'vcc', gnd: 'gnd', ins: [...ids('d', [0, 1, 2, 3, 4, 5, 6, 7]), 'le', 'oe'], outs: ids('q', [0, 1, 2, 3, 4, 5, 6, 7]), step: latchStep, mem: [0] },
+  counter393: { vcc: 'vcc', gnd: 'gnd', ins: ['1clk', '1clr', '2clk', '2clr'], outs: [...ids('1q', [0, 1, 2, 3]), ...ids('2q', [0, 1, 2, 3])], step: counterStep, mem: [0, 0] },
+  johnson4017: { vcc: 'vdd', gnd: 'vss', ins: ['clk', 'inh', 'rst'], outs: [...ids('q', [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]), 'co'], step: johnsonStep, mem: [0] },
+  adder283: { vcc: 'vcc', gnd: 'gnd', ins: [...ids('a', [1, 2, 3, 4]), ...ids('b', [1, 2, 3, 4]), 'c0'], outs: [...ids('s', [1, 2, 3, 4]), 'c4'], step: adderStep, mem: [] },
+  bcd7seg: { vcc: 'vdd', gnd: 'vss', ins: ['ia', 'ib', 'ic', 'id', 'lt', 'bl', 'le'], outs: ['a', 'b', 'c', 'd', 'e', 'f', 'g'], step: bcdStep, mem: [0] },
+};
+/** Two devices in one part (DPDT relay, dual timer): states are prefixed `a.` and `b.`. */
+export function pairDevice(a: Device, b: Device): Device {
+  return {
+    elems: [...a.elems, ...b.elems],
+    update(v, cur) { const x = a.update(v, cur), y = b.update(v, cur); return { changed: x.changed || y.changed, topo: x.topo || y.topo }; },
+    state() { return { ...Object.fromEntries(Object.entries(a.state()).map(([k, v]) => [`a.${k}`, v])), ...Object.fromEntries(Object.entries(b.state()).map(([k, v]) => [`b.${k}`, v])) }; },
+    save() { return [a.save(), b.save()]; },
+    load(x) { const [sa, sb] = (x as unknown[] | null) ?? [null, null]; a.load(sa); b.load(sb); },
+  };
+}
+/** Motor models: vibration motor (3 V coin type) and gear motor (6 V, 9 600 rpm before the gearbox). */
+export const VIB_OHMS = 40, VIB_VOLTS = 3, GEAR_OHMS = 40, GEAR_VOLTS = 6, GEAR_MOTOR_RPM = 9600;
 /** Logic supply below which the LCD controller is reset and the sensor stays silent. */
 export const LCD_MIN_V = 4;
 export const SONAR_MIN_V = 4;
@@ -180,7 +240,7 @@ export function elemPower(e: AElem, v: ArrayLike<number>, i: number, ib = 0): nu
 }
 
 export function buildCircuit(doc: CircuitDoc, inputs: CircuitInputs = {}): BuiltCircuit {
-  const net = buildNetlist(doc, { pressed: inputs.pressed });
+  const net = buildNetlist(doc, { pressed: inputs.pressed, live: inputs.live });
   // Nodes beyond the netlist are internal to a part (relay coil between its resistance and inductance).
   let N = net.netCount;
   const alerts: Alert[] = [];
@@ -189,7 +249,7 @@ export function buildCircuit(doc: CircuitDoc, inputs: CircuitInputs = {}): Built
   // Ground reference: board GND, else first battery negative, else net 0.
   let ground = 0;
   const board = doc.parts.find((p) => p.type === 'ev1');
-  const bat = doc.parts.find((p) => p.type.startsWith('battery') || p.type === 'coin3v');
+  const bat = doc.parts.find((p) => SOURCE_TYPES.has(p.type));
   if (board) ground = pn(board, 'GND'); else if (bat) ground = pn(bat, 'neg');
   if (ground < 0) ground = 0;
 
@@ -293,6 +353,140 @@ export function buildCircuit(doc: CircuitDoc, inputs: CircuitInputs = {}): Built
         base.push({ part: p.id, role: 'logic', e: { kind: 'R', a: vdd, b: vss, ohms: 3300 } });
         base.push({ part: p.id, role: 'v0', e: { kind: 'R', a: pn(p, 'v0'), b: vss, ohms: 1e6 } });
         base.push({ part: p.id, role: 'bl', e: { kind: 'D', a: pn(p, 'bla'), k: pn(p, 'blk'), vf: bl.vf, rs: bl.rs } });
+        break;
+      }
+      // ------------------------------------------------------------ 1.6.0
+      case 'photodiode': {
+        const a = pn(p, 'a'), k = pn(p, 'k');
+        base.push({ part: p.id, role: 'd', e: { kind: 'D', a, k, vf: 0.5, rs: 10 } }, { part: p.id, role: 'ph', e: { kind: 'I', p: a, n: k, amps: photodiodeAmps(num(prop(p, live, 'light'), 50)) } });
+        break;
+      }
+      case 'light_sensor': {
+        const vcc = pn(p, 'vcc'), out = pn(p, 'out'), gnd = pn(p, 'gnd');
+        base.push({ part: p.id, role: 'pt', e: { kind: 'R', a: vcc, b: out, ohms: phototransistorOhms(num(prop(p, live, 'light'), 50)) } }, { part: p.id, role: 'load', e: { kind: 'R', a: out, b: gnd, ohms: LIGHT_LOAD } });
+        break;
+      }
+      case 'flex': base.push({ part: p.id, role: 'r', e: { kind: 'R', a: pn(p, 'p1'), b: pn(p, 'p2'), ohms: flexOhms(num(prop(p, live, 'bend'), 0)) } }); break;
+      case 'fsr': base.push({ part: p.id, role: 'r', e: { kind: 'R', a: pn(p, 'p1'), b: pn(p, 'p2'), ohms: fsrOhms(num(prop(p, live, 'force'), 0)) } }); break;
+      case 'pir': case 'gas': case 'ir_receiver': case 'soil': {
+        const vcc = pn(p, 'vcc'), gnd = pn(p, 'gnd');
+        if (p.type === 'pir') {
+          // Module about 65 µA; push-pull output at the supply while motion is seen.
+          base.push({ part: p.id, role: 'load', e: { kind: 'R', a: vcc, b: gnd, ohms: 75e3 } });
+          const out = pn(p, 'out'), ref = num(prop(p, live, 'motion'), 0) ? vcc : gnd;
+          if (out !== ref) base.push({ part: p.id, role: 'out', e: { kind: 'V', p: out, n: ref, volts: 0, r: 100 } });
+        } else if (p.type === 'gas') {
+          // Heater (about 150 mA at 5 V), analog divider following the gas level, comparator output low above the threshold.
+          const g = Math.min(100, Math.max(0, num(prop(p, live, 'gas'), 10))) / 100, aout = pn(p, 'aout'), dout = pn(p, 'dout');
+          base.push({ part: p.id, role: 'heater', e: { kind: 'R', a: vcc, b: gnd, ohms: 33 } },
+            { part: p.id, role: 'ra', e: { kind: 'R', a: vcc, b: aout, ohms: 10e3 * (1 - g) + 10 } }, { part: p.id, role: 'rb', e: { kind: 'R', a: aout, b: gnd, ohms: 10e3 * g + 10 } });
+          const ref = g * 100 > num(prop(p, live, 'threshold'), 50) ? gnd : vcc;
+          if (dout !== ref) base.push({ part: p.id, role: 'dout', e: { kind: 'V', p: dout, n: ref, volts: 0, r: 100 } });
+        } else if (p.type === 'soil') {
+          const aout = pn(p, 'aout');
+          base.push({ part: p.id, role: 'load', e: { kind: 'R', a: vcc, b: aout, ohms: SOIL_LOAD } }, { part: p.id, role: 'probe', e: { kind: 'R', a: aout, b: gnd, ohms: soilProbeOhms(num(prop(p, live, 'moisture'), 30)) } });
+        } else {
+          // IR receiver: about 1.5 mA; output pulled up inside, pulled low while a 38 kHz burst is received.
+          const out = pn(p, 'out'), low = Number(live?.get(p.id)?.ir ?? 1) === 0;
+          base.push({ part: p.id, role: 'load', e: { kind: 'R', a: vcc, b: gnd, ohms: 3300 } }, { part: p.id, role: 'pull', e: { kind: 'R', a: vcc, b: out, ohms: 33e3 } },
+            { part: p.id, role: 'sw', e: { kind: 'R', a: out, b: gnd, ohms: low ? 50 : HIZ } });
+        }
+        break;
+      }
+      case 'tilt': base.push({ part: p.id, role: 'sw', e: { kind: 'R', a: pn(p, 'p1'), b: pn(p, 'p2'), ohms: num(prop(p, live, 'tilted'), 0) ? HIZ : R_ON } }); break;
+      case 'zener': {
+        const a = pn(p, 'a'), k = pn(p, 'k');
+        base.push({ part: p.id, role: 'd', e: { kind: 'D', a, k, vf: 0.7, rs: 0.5 } }, { part: p.id, role: 'z', e: { kind: 'D', a: k, k: a, vf: zenerVolts(prop(p, live, 'vz')), rs: 2 } });
+        break;
+      }
+      case 'dip_switch': {
+        const bits = num(prop(p, live, 'sw'), 0);
+        for (let i = 1; i <= dipSwitchN(p.props.n); i++) base.push({ part: p.id, role: `s${i}`, e: { kind: 'R', a: pn(p, `s${i}a`), b: pn(p, `s${i}b`), ohms: (bits >> (i - 1)) & 1 ? R_ON : HIZ } });
+        break;
+      }
+      case 'keypad':
+        for (let r = 1; r <= 4; r++) for (let c = 1; c <= 4; c++) if (inputs.pressed?.has(keypadKeyId(p.id, r, c))) base.push({ part: p.id, role: `k${r}${c}`, e: { kind: 'R', a: pn(p, `r${r}`), b: pn(p, `c${c}`), ohms: 10 } });
+        break;
+      case 'pmos': base.push({ part: p.id, role: 'm', e: { kind: 'M', d: pn(p, 'd'), g: pn(p, 'g'), s: pn(p, 's'), vth: Math.min(10, Math.max(0.3, num(prop(p, live, 'vth'), 2))), k: MOS_PKG[pkgOf('pmos', p.props.pkg)].k, lambda: MOS_LAMBDA, p: true } }); break;
+      case 'darlington': {
+        const c = pn(p, 'c'), b = pn(p, 'b'), e = pn(p, 'e'), mid = N++;
+        base.push({ part: p.id, role: 'q1', e: { kind: 'Q', c, b, e: mid, pnp: false, beta: DARL_BETA } }, { part: p.id, role: 'q', e: { kind: 'Q', c, b: mid, e, pnp: false, beta: DARL_BETA } },
+          { part: p.id, role: 'r1', e: { kind: 'R', a: b, b: mid, ohms: DARL_R1 } }, { part: p.id, role: 'r2', e: { kind: 'R', a: mid, b: e, ohms: DARL_R2 } },
+          { part: p.id, role: 'dce', e: { kind: 'D', a: e, k: c, vf: 0.7, rs: 0.5 } });
+        break;
+      }
+      case 'comparator': {
+        const q = (id: string) => pn(p, id);
+        addDevice(p, comparator(q('vcc'), q('gnd'), [{ p: q('1inp'), n: q('1inn'), o: q('1out') }, { p: q('2inp'), n: q('2inn'), o: q('2out') }]), [{ kind: 'R', a: q('vcc'), b: q('gnd'), ohms: 1e4 }]);
+        break;
+      }
+      case 'optocoupler': {
+        const led: AElem = { kind: 'D', a: pn(p, 'a'), k: pn(p, 'k'), vf: OPTO_VF, rs: 5 }, bn = N++, e = pn(p, 'e');
+        base.push({ part: p.id, role: 'd', e: led }, { part: p.id, role: 'q', e: { kind: 'Q', c: pn(p, 'c'), b: bn, e, pnp: false, beta: OPTO_BETA } });
+        addDevice(p, optoDrive(led, bn, e, OPTO_CTR / OPTO_BETA));
+        break;
+      }
+      case 'hbridge': {
+        const q = (id: string) => pn(p, id), vs = q('vs'), gnd = q('gnd'), ys = ['1y', '2y', '3y', '4y'].map(q);
+        const clamps: AElem[] = ys.flatMap((y): AElem[] => [{ kind: 'D', a: y, k: vs, vf: 0.7, rs: 0.5 }, { kind: 'D', a: gnd, k: y, vf: 0.7, rs: 0.5 }]);
+        addDevice(p, hbridge({ vcc: q('vcc'), gnd, vs, en: [q('en12'), q('en34')], a: ['1a', '2a', '3a', '4a'].map(q), y: ys }),
+          [{ kind: 'R', a: q('vcc'), b: gnd, ohms: 250 }, { kind: 'R', a: vs, b: gnd, ohms: 1000 }, ...clamps]);
+        break;
+      }
+      case 'regulator': {
+        const reg = regulatorOf(p.props.vout), vin = pn(p, 'in'), gnd = pn(p, 'gnd');
+        addDevice(p, regulator({ vin, gnd, out: pn(p, 'out') }, reg.vout, reg.drop), [{ kind: 'R', a: vin, b: gnd, ohms: 9 / reg.iq }]);
+        break;
+      }
+      case 'relay_dpdt': {
+        const coil = relayCoil(p.props.coil), mid = N++;
+        const L: AElem = { kind: 'L', a: mid, b: pn(p, 'c2'), henries: coil.henries };
+        base.push({ part: p.id, role: 'coilr', e: { kind: 'R', a: pn(p, 'c1'), b: mid, ohms: coil.ohms } }, { part: p.id, role: 'coil', e: L });
+        const i = coil.volts / coil.ohms;
+        addDevice(p, pairDevice(relay({ com: pn(p, 'com1'), no: pn(p, 'no1'), nc: pn(p, 'nc1') }, L, i), relay({ com: pn(p, 'com2'), no: pn(p, 'no2'), nc: pn(p, 'nc2') }, L, i)));
+        break;
+      }
+      case 'timer556': {
+        const q = (id: string) => pn(p, id), cell = (k: string) => timer555({ gnd: q('gnd'), trig: q(`${k}trig`), out: q(`${k}out`), reset: q(`${k}reset`), ctrl: q(`${k}ctrl`), thr: q(`${k}thr`), dis: q(`${k}dis`), vcc: q('vcc') });
+        addDevice(p, pairDevice(cell('1'), cell('2')));
+        break;
+      }
+      case 'schmitt': case 'dff': case 'jkff': case 'latch573': case 'counter393': case 'johnson4017': case 'adder283': case 'bcd7seg': {
+        const q = (id: string) => pn(p, id), L = LOGIC_PINS[p.type]!;
+        const vcc = q(L.vcc), gnd = q(L.gnd);
+        addDevice(p, logicDevice(vcc, gnd, L.ins.map(q), L.outs.map(q), L.step, L.mem, p.type === 'schmitt'), [{ kind: 'R', a: vcc, b: gnd, ohms: 1e6 }]);
+        break;
+      }
+      case 'ledstrip': base.push({ part: p.id, role: 'load', e: { kind: 'R', a: pn(p, 'vcc'), b: pn(p, 'gnd'), ohms: 5 / (1e-3 * stripN(p.props.n)) } }); break;
+      case 'bulb': { const b = bulbOf(p.props.volts); base.push({ part: p.id, role: 'r', e: { kind: 'R', a: pn(p, 'p1'), b: pn(p, 'p2'), ohms: b.volts / b.amps } }); break; }
+      case 'vibration': base.push({ part: p.id, role: 'r', e: { kind: 'R', a: pn(p, 'pos'), b: pn(p, 'neg'), ohms: VIB_OHMS } }); break;
+      case 'gearmotor': base.push({ part: p.id, role: 'r', e: { kind: 'R', a: pn(p, 'p1'), b: pn(p, 'p2'), ohms: GEAR_OHMS } }); break;
+      case 'seg7x4': {
+        if (inputs.damaged?.has(p.id)) break;
+        const anode = seg7Common(p.props.common) === 'anode', vf = LED_VF[(prop(p, live, 'color') as LedColor) ?? 'red'] ?? 2;
+        for (const dg of SEG4_DIGITS) for (const sg of SEG7_SEGS) {
+          const com = pn(p, dg), seg = pn(p, sg);
+          base.push({ part: p.id, role: `${dg}${sg}`, e: { kind: 'D', a: anode ? com : seg, k: anode ? seg : com, vf, rs: LED_RS } });
+        }
+        break;
+      }
+      case 'psu': {
+        // Bench supply: the current limit drives an internal node clamped at the set voltage; past the limit the clamp opens (constant current).
+        const pos = pn(p, 'pos'), neg = pn(p, 'neg'), m = N++;
+        const volts = Math.min(30, Math.max(0, num(prop(p, live, 'volts'), 5))), ilim = Math.min(3, Math.max(0.001, num(prop(p, live, 'ilim'), 1)));
+        base.push({ part: p.id, role: 'cc', e: { kind: 'I', p: m, n: neg, amps: ilim } }, { part: p.id, role: 'clamp', e: { kind: 'D', a: m, k: neg, vf: volts, rs: 1e-3 } },
+          { part: p.id, role: 'src', e: { kind: 'R', a: m, b: pos, ohms: 1e-3 } });
+        break;
+      }
+      case 'solar': {
+        const sol = solarOf(p.props.kind), pos = pn(p, 'pos'), neg = pn(p, 'neg');
+        base.push({ part: p.id, role: 'ph', e: { kind: 'I', p: pos, n: neg, amps: sol.isc * Math.min(100, Math.max(0, num(prop(p, live, 'light'), 80))) / 100 } },
+          { part: p.id, role: 'd', e: { kind: 'D', a: pos, k: neg, vf: SOLAR_CELL_V * sol.cells, rs: 0.01 * sol.cells } });
+        break;
+      }
+      case 'fruit': {
+        const f = fruitOf(p.props.fruit), n = Math.min(4, Math.max(1, Math.round(num(p.props.cells, 1))));
+        addSource(p, 'src', pn(p, 'pos'), pn(p, 'neg'), f.volts * n, f.ohms * n);
         break;
       }
       case 'ultrasonic': {
@@ -501,7 +695,7 @@ export function deriveResult(doc: CircuitDoc, inputs: CircuitInputs, b: BuiltCir
         const s = st(p.id);
         s.current = curOf(p.id, 'c');
         s.volts = vd(p, 'p1', 'p2');
-        if (num(prop(p, live, 'farads'), 10e-6) >= 1e-6 && s.volts < -0.5) { s.over = true; alerts.push({ kind: 'capReverse', partId: p.id, value: s.volts }); }
+        if (capPolar(p.props.kind, num(prop(p, live, 'farads'), 10e-6)) && s.volts < -0.5) { s.over = true; alerts.push({ kind: 'capReverse', partId: p.id, value: s.volts }); }
         const vr = capVolts(p.props.vmax);
         if (Math.abs(s.volts) > vr) { s.over = true; alerts.push({ kind: 'overVoltage', partId: p.id, value: Math.abs(s.volts), limit: vr }); }
         break;
@@ -535,6 +729,91 @@ export function deriveResult(doc: CircuitDoc, inputs: CircuitInputs, b: BuiltCir
       case 'shift595': st(p.id).bits = Number(devOf.get(p.id)?.state().latch ?? 0); break;
       case 'relay': { const s = st(p.id); s.on = !!devOf.get(p.id)?.state().on; s.current = curOf(p.id, 'coil'); break; }
       case 'opamp': st(p.id).volts = vAvg[pn(p, 'out')] - vAvg[b.ground]; break;
+      // ------------------------------------------------------------ 1.6.0
+      case 'photodiode': { const s = st(p.id); s.current = -curOf(p.id, 'ph') - curOf(p.id, 'd'); s.level = num(prop(p, live, 'light'), 50); break; }
+      case 'light_sensor': st(p.id).level = num(prop(p, live, 'light'), 50); st(p.id).volts = vd(p, 'out', 'gnd'); break;
+      case 'flex': st(p.id).level = num(prop(p, live, 'bend'), 0); st(p.id).current = curOf(p.id, 'r'); break;
+      case 'fsr': st(p.id).level = num(prop(p, live, 'force'), 0); st(p.id).current = curOf(p.id, 'r'); break;
+      case 'soil': st(p.id).level = num(prop(p, live, 'moisture'), 30); st(p.id).volts = vd(p, 'aout', 'gnd'); break;
+      case 'pir': { const s = st(p.id); s.on = !!num(prop(p, live, 'motion'), 0) && vd(p, 'vcc', 'gnd') >= 4.5; s.volts = vd(p, 'out', 'gnd'); break; }
+      case 'gas': { const s = st(p.id); s.level = num(prop(p, live, 'gas'), 10); s.on = s.level > num(prop(p, live, 'threshold'), 50) && vd(p, 'vcc', 'gnd') >= 4.5; s.volts = vd(p, 'aout', 'gnd'); break; }
+      case 'ir_receiver': st(p.id).on = Number(live?.get(p.id)?.ir ?? 1) === 0; break;
+      case 'tilt': st(p.id).on = !num(prop(p, live, 'tilted'), 0); break;
+      case 'zener': { const s = st(p.id); s.current = curOf(p.id, 'd') - curOf(p.id, 'z'); s.volts = vd(p, 'k', 'a'); break; }
+      case 'dip_switch': st(p.id).bits = num(prop(p, live, 'sw'), 0); break;
+      case 'keypad': {
+        let bits = 0;
+        for (let r = 1; r <= 4; r++) for (let c = 1; c <= 4; c++) if (inputs.pressed?.has(keypadKeyId(p.id, r, c))) bits |= 1 << ((r - 1) * 4 + c - 1);
+        st(p.id).bits = bits;
+        break;
+      }
+      case 'pmos': case 'darlington': {
+        const s = st(p.id), role = p.type === 'pmos' ? 'm' : 'q';
+        s.current = curOf(p.id, role);
+        const lim = p.type === 'pmos' ? MOS_PKG[pkgOf('pmos', p.props.pkg)] : BJT_PKG.to220;
+        const imax = Math.abs(maxOf(p.id, role)), w = powOf(p.id, role) + (p.type === 'darlington' ? powOf(p.id, 'q1') : 0);
+        s.power = w;
+        if (imax > lim.imax) { s.over = true; alerts.push({ kind: 'overCurrent', partId: p.id, value: imax, limit: lim.imax }); }
+        else if (w > lim.pmax) { s.over = true; alerts.push({ kind: 'overPower', partId: p.id, value: w, limit: lim.pmax }); }
+        break;
+      }
+      case 'comparator': { const d = devOf.get(p.id)?.state(); st(p.id).logic = d && vd(p, 'vcc', 'gnd') >= 2 ? [!d.low1, !d.low2] : []; break; }
+      case 'optocoupler': { const s = st(p.id); s.current = curOf(p.id, 'd'); s.on = !!devOf.get(p.id)?.state().on; break; }
+      case 'hbridge': {
+        const d = devOf.get(p.id)?.state() ?? {};
+        st(p.id).logic = [1, 2, 3, 4].map((i) => Number(d[`y${i}`]) === 1);
+        st(p.id).bits = [1, 2, 3, 4].reduce((a, i) => a | ((Number(d[`y${i}`]) + 1) << (2 * (i - 1))), 0);
+        break;
+      }
+      case 'regulator': {
+        const s = st(p.id), reg = regulatorOf(p.props.vout), i = curOf(p.id, 'dev0'), vin = vd(p, 'in', 'gnd'), vout = vd(p, 'out', 'gnd');
+        s.current = i; s.volts = vout; s.cc = vin - vout < reg.drop + 0.01 && vin > 0.1;
+        s.power = Math.max(0, (vin - vout) * i) + Math.max(0, vin) * reg.iq;
+        if (Math.abs(maxOf(p.id, 'dev0')) > 1.5) { s.over = true; alerts.push({ kind: 'overCurrent', partId: p.id, value: Math.abs(maxOf(p.id, 'dev0')), limit: 1.5 }); }
+        else if (s.power > reg.pmax) { s.over = true; alerts.push({ kind: 'overPower', partId: p.id, value: s.power, limit: reg.pmax }); }
+        break;
+      }
+      case 'relay_dpdt': { const d = devOf.get(p.id)?.state() ?? {}, s = st(p.id); s.on = !!d['a.on']; s.current = curOf(p.id, 'coil'); break; }
+      case 'timer556': { const d = devOf.get(p.id)?.state() ?? {}; st(p.id).logic = [!!d['a.q'], !!d['b.q']]; break; }
+      case 'schmitt': case 'dff': case 'jkff': case 'latch573': case 'counter393': case 'johnson4017': case 'adder283': case 'bcd7seg': {
+        const d = devOf.get(p.id)?.state(), s = st(p.id), L = LOGIC_PINS[p.type]!;
+        s.logic = d && vd(p, L.vcc, L.gnd) >= 2 ? L.outs.map((_, i) => !!d[`o${i}`]) : [];
+        if (d && (p.type === 'counter393' || p.type === 'johnson4017' || p.type === 'latch573')) s.bits = Number(d.m0 ?? 0) | (Number(d.m1 ?? 0) << 4);
+        break;
+      }
+      case 'ledstrip': st(p.id).volts = vd(p, 'vcc', 'gnd'); break;
+      case 'bulb': {
+        const s = st(p.id), b = bulbOf(p.props.volts), v = vd(p, 'p1', 'p2'), w = curOf(p.id, 'r') * v;
+        s.volts = v; s.power = w; s.brightness = Math.max(0, Math.min(1, w / (b.volts * b.amps)));
+        if (Math.abs(v) > 1.25 * b.volts) { s.over = true; alerts.push({ kind: 'overVoltage', partId: p.id, value: Math.abs(v), limit: b.volts }); }
+        break;
+      }
+      case 'vibration': { const v = vd(p, 'pos', 'neg'); st(p.id).speed = Math.abs(v) < 0.3 ? 0 : Math.min(1.5, Math.abs(v) / VIB_VOLTS); st(p.id).volts = v; break; }
+      case 'gearmotor': {
+        const v = vd(p, 'p1', 'p2'), s = st(p.id);
+        s.speed = Math.abs(v) < 0.5 ? 0 : v / GEAR_VOLTS; s.volts = v;
+        s.rpm = (s.speed * GEAR_MOTOR_RPM) / gearRatio(p.props.ratio);
+        break;
+      }
+      case 'seg7x4': {
+        const s = st(p.id);
+        const roles = SEG4_DIGITS.flatMap((dg) => SEG7_SEGS.map((sg) => `${dg}${sg}`));
+        if (inputs.damaged?.has(p.id)) { s.damaged = true; s.segs = roles.map(() => 0); break; }
+        const cur = roles.map((r) => curOf(p.id, r));
+        s.segs = cur.map((i) => Math.max(0, Math.min(1, i / LED_I_NOMINAL)));
+        const imax = Math.max(...roles.map((r) => maxOf(p.id, r)));
+        if (imax >= LED_I_DAMAGE) { newlyDamaged.push(p.id); s.damaged = true; s.segs = roles.map(() => 0); alerts.push({ kind: 'ledDamaged', partId: p.id, value: imax }); }
+        else if (Math.max(...cur) > LED_I_WARN) { s.over = true; alerts.push({ kind: 'ledOver', partId: p.id, value: Math.max(...cur) }); }
+        break;
+      }
+      case 'psu': {
+        const s = st(p.id), ilim = Math.min(3, Math.max(0.001, num(prop(p, live, 'ilim'), 1)));
+        s.current = curOf(p.id, 'src'); s.volts = vd(p, 'pos', 'neg');
+        s.cc = curOf(p.id, 'clamp') < ilim * 1e-3;
+        break;
+      }
+      case 'solar': { const s = st(p.id); s.volts = vd(p, 'pos', 'neg'); s.current = curOf(p.id, 'ph') - curOf(p.id, 'd'); s.level = num(prop(p, live, 'light'), 80); break; }
+      case 'fruit': { const s = st(p.id); s.volts = vd(p, 'pos', 'neg'); s.current = curOf(p.id, 'src'); break; }
       case 'seg7': {
         const s = st(p.id);
         if (inputs.damaged?.has(p.id)) { s.damaged = true; s.segs = SEG7_SEGS.map(() => 0); break; }
@@ -582,6 +861,16 @@ function measureOhms(doc: CircuitDoc, net: Netlist, meter: CPart, inputs: Circui
       els.push({ kind: 'R', a: pn(p, 'l'), b: pn(p, 'w'), ohms: Math.max(R * pos, 1e-3) }, { kind: 'R', a: pn(p, 'w'), b: pn(p, 'r'), ohms: Math.max(R * (1 - pos), 1e-3) });
     } else if (p.type === 'ldr') els.push({ kind: 'R', a: pn(p, 'p1'), b: pn(p, 'p2'), ohms: ldrOhms(num(inputs.live?.get(p.id)?.light ?? p.props.light, 50)) });
     else if (p.type === 'motor') els.push({ kind: 'R', a: pn(p, 'p1'), b: pn(p, 'p2'), ohms: 25 });
+    else if (p.type === 'flex') els.push({ kind: 'R', a: pn(p, 'p1'), b: pn(p, 'p2'), ohms: flexOhms(num(inputs.live?.get(p.id)?.bend ?? p.props.bend, 0)) });
+    else if (p.type === 'fsr') els.push({ kind: 'R', a: pn(p, 'p1'), b: pn(p, 'p2'), ohms: fsrOhms(num(inputs.live?.get(p.id)?.force ?? p.props.force, 0)) });
+    else if (p.type === 'bulb') { const bb = bulbOf(p.props.volts); els.push({ kind: 'R', a: pn(p, 'p1'), b: pn(p, 'p2'), ohms: bb.volts / bb.amps }); }
+    else if (p.type === 'vibration') els.push({ kind: 'R', a: pn(p, 'pos'), b: pn(p, 'neg'), ohms: VIB_OHMS });
+    else if (p.type === 'gearmotor') els.push({ kind: 'R', a: pn(p, 'p1'), b: pn(p, 'p2'), ohms: GEAR_OHMS });
+    else if (p.type === 'tilt' && !num(inputs.live?.get(p.id)?.tilted ?? p.props.tilted, 0)) els.push({ kind: 'R', a: pn(p, 'p1'), b: pn(p, 'p2'), ohms: R_ON });
+    else if (p.type === 'dip_switch') {
+      const bits = num(inputs.live?.get(p.id)?.sw ?? p.props.sw, 0);
+      for (let i = 1; i <= dipSwitchN(p.props.n); i++) if ((bits >> (i - 1)) & 1) els.push({ kind: 'R', a: pn(p, `s${i}a`), b: pn(p, `s${i}b`), ohms: R_ON });
+    }
     else if (p.type === 'piezo') els.push({ kind: 'R', a: pn(p, 'pos'), b: pn(p, 'neg'), ohms: 10e3 });
     else if (p.type === 'inductor') els.push({ kind: 'R', a: pn(p, 'p1'), b: pn(p, 'p2'), ohms: 1e-3 });
     else if (p.type === 'multimeter' && p.props.mode === 'A') els.push({ kind: 'R', a: pn(p, 'pos'), b: pn(p, 'com'), ohms: R_AMMETER });

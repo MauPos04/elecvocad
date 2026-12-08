@@ -125,6 +125,8 @@ export interface ThemeParts {
   wireGrey: CssColor;
   /** PCB view (1.5.0): substrate, front and back copper, pads, silkscreen, drill holes, ratsnest and DRC markers. */
   pcbBoard: CssColor; pcbCopperF: CssColor; pcbCopperB: CssColor; pcbPad: CssColor; pcbSilk: CssColor; pcbDrill: CssColor; pcbRats: CssColor; pcbDrc: CssColor;
+  /** 1.6.0 parts: solar cell, fruit skins, bulb glass and filament glow, flex and force sensor films, PIR dome. */
+  solarCell: CssColor; fruitLemon: CssColor; fruitPotato: CssColor; bulbGlass: CssColor; bulbGlow: CssColor; sensorFilm: CssColor; pirDome: CssColor;
   /** LED lens colour when off / lit, by LED colour. */
   led: Record<'red' | 'yellow' | 'green' | 'blue' | 'white', { off: CssColor; on: CssColor }>;
   /** Resistor colour-code bands. */

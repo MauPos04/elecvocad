@@ -40,7 +40,7 @@ export function dipModel(part: CPart, { mats }: BuildCtx): PartModel {
 }
 
 /** Segment bars on the display face (local units of the 2D drawing: the digit spans x 1.25…2.85, y −3.25…−0.85). */
-const SEG_BAR: Record<string, [number, number, number, number]> = {
+export const SEG_BAR: Record<string, [number, number, number, number]> = {
   a: [1.45, -3.3, 2.65, -3.1], g: [1.45, -2.15, 2.65, -1.95], d: [1.45, -1.0, 2.65, -0.8],
   f: [1.2, -3.15, 1.4, -2.15], b: [2.7, -3.15, 2.9, -2.15], e: [1.2, -1.95, 1.4, -0.95], c: [2.7, -1.95, 2.9, -0.95], dp: [3.1, -1.0, 3.3, -0.8],
 };
