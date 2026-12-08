@@ -187,8 +187,13 @@ test('F2-US-37: logic analyser, pattern generator, counter, voltmeter and ammete
   await shot(page, 'm10-instrumentos-noche');
   await page.getByTestId('cx-scheme-light').click();
   await page.getByTestId('cx-start').click();
+  await expect(page.getByTestId('console-error')).toHaveCount(0);
+});
 
-  // Editing the pattern: an invalid one is refused, a valid one is normalised.
+// Separate from the running instruments above: together they came close to the 60 s budget on the CI runner.
+test('F2-US-37: pattern generator: an invalid pattern is refused, a valid one is normalised', async ({ page }) => {
+  await openCircuits(page);
+  await example(page, 'logic');
   await select(page, 'pattern_gen');
   await page.getByTestId('pg-pattern').fill('01 zz');
   await page.getByTestId('pg-pattern').press('Enter');
