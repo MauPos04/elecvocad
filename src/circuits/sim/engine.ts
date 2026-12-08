@@ -2,6 +2,7 @@
  * Simulation engine: owns the simulated clock, runs the board program (interpreter or avr8js),
  * re-solves the circuit when a pin or an input changes and averages what is shown over each frame.
  */
+import { flattenDoc } from '../subckt';
 import { CATALOG, unoPinNumber } from '../catalog';
 import { buildNetlist } from './netlist';
 import type { CircuitDoc, CPart } from '../model';
@@ -97,7 +98,9 @@ export class SimEngine {
   /** The network itself changed (button, switch, part value, damage): rebuild instead of only updating pin sources. */
   private topoDirty = true;
 
-  constructor(readonly doc: CircuitDoc) {}
+  /** The simulated document: subcircuit instances are flattened (1.8.0); inner parts get ids `instance/part`. */
+  readonly doc: CircuitDoc;
+  constructor(doc: CircuitDoc) { this.doc = flattenDoc(doc); }
 
   /** Compile every board and solve the initial state. Returns compile errors (simulation does not start). */
   start(opts: { debug?: boolean } = {}): BoardError[] {

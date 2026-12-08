@@ -1117,6 +1117,27 @@ function meter(part: CPart, g: SVGGElement): Drawn {
   };
 }
 
+/** Hierarchical port (1.8.0): a flag with the port name, the connection point at its tip. */
+function port(part: CPart, g: SVGGElement): Drawn {
+  g.append(s('path', { class: 'cx-body', d: 'M0,0 L0.6,-0.55 L2.6,-0.55 L2.6,0.55 L0.6,0.55 Z', transform: 'translate(0.15,0)', fill: C.breadboardBody, stroke: C.boardInk, 'stroke-width': 0.08 }));
+  g.append(label(1.75, 0.22, String(part.props.name ?? 'P').slice(0, 12), 0.55, C.boardInk));
+  pinsOf(part, g);
+  return { g, update() {} };
+}
+
+/** Subcircuit instance (1.8.0): a labelled block with one pin per port along the bottom edge. */
+function subckt(part: CPart, g: SVGGElement): Drawn {
+  const [x0, y0, x1, y1] = bodyOf(part);
+  const pins = pinDefs(part);
+  for (const q of pins) g.append(lead(q.at[0], 0, q.at[0], y1));
+  g.append(s('rect', { class: 'cx-body', x: x0, y: y0, width: x1 - x0, height: y1 - y0, rx: 0.2, fill: C.boardChip, stroke: C.metalDark, 'stroke-width': 0.05 }));
+  g.append(s('rect', { x: x0 + 0.15, y: y0 + 0.15, width: x1 - x0 - 0.3, height: y1 - y0 - 0.3, rx: 0.12, fill: 'none', stroke: C.plasticLight, 'stroke-width': 0.04, 'stroke-dasharray': '0.25 0.15', 'pointer-events': 'none' }));
+  g.append(ink((x0 + x1) / 2, (y0 + y1) / 2 - 0.1, String(part.props.name ?? 'SUB').slice(0, 16), 0.6, C.plasticLight));
+  pins.forEach((q) => g.append(ink(q.at[0], y1 - 0.25, q.name, 0.3, C.plasticLight)));
+  pinsOf(part, g);
+  return { g, update() {} };
+}
+
 const DRAW: Record<PartType, (p: CPart, g: SVGGElement) => Drawn> = {
   breadboard_full: breadboard, breadboard_half: breadboard, resistor, led, led_rgb: ledRgb, diode, battery9v: battery, battery_aa: battery, coin3v: battery,
   button, switch_slide: slide, pot, ldr, tmp36, piezo, servo, motor, multimeter, ev1: uno,
@@ -1129,7 +1150,7 @@ const DRAW: Record<PartType, (p: CPart, g: SVGGElement) => Drawn> = {
   schmitt: chip, dff: chip, jkff: chip, latch573: chip, counter393: chip, johnson4017: chip, adder283: chip, bcd7seg: chip,
   ledstrip: ledStrip, bulb, vibration, gearmotor, seg7x4, psu, solar, fruit,
   i2c_expander: i2cExpander, lcd_i2c: lcdI2cPart, motor_encoder: motorEncoder, logic_analyzer: logicAnalyzer, pattern_gen: patternGen, freq_counter: freqCounter,
-  i2c_analyzer: i2cAnalyzer, spi_analyzer: spiAnalyzer, voltmeter: meter, ammeter: meter,
+  i2c_analyzer: i2cAnalyzer, spi_analyzer: spiAnalyzer, voltmeter: meter, ammeter: meter, port, subckt,
 };
 
 export function drawPart(part: CPart): Drawn & { setPos?: (p: number) => void } {

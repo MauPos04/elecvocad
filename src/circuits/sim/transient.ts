@@ -3,6 +3,7 @@
  * steps it on a fixed grid, applies the EV-1 pin drives as real waveforms (PWM, tone and servo pulses are square
  * waves in time), averages what the parts show over each displayed frame and feeds the oscilloscopes.
  */
+import { flattenDoc } from '../subckt';
 import type { CircuitDoc } from '../model';
 import { AnalogSolver, type AElem, type VSrc } from './analog';
 import {
@@ -126,7 +127,8 @@ export class TransientCircuit {
   /** Saved memory of the digital devices by part id (kept across rebuilds). */
   private devSaved = new Map<string, unknown>();
 
-  constructor(readonly doc: CircuitDoc, inputs: CircuitInputs = {}) { this.rebuild(inputs); }
+  readonly doc: CircuitDoc;
+  constructor(doc: CircuitDoc, inputs: CircuitInputs = {}) { this.doc = flattenDoc(doc); this.rebuild(inputs); }
 
   /** Rebuild the network (topology or part values changed). Stored capacitor/inductor energy is kept. */
   rebuild(inputs: CircuitInputs) {

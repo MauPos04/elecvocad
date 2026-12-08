@@ -226,6 +226,9 @@ const defs: PartDef[] = [
   { type: 'spi_analyzer', category: 'instrument', body: [-1, -6, 6, -0.4], pins: row([['sck', 'SCK'], ['mosi', 'MOSI'], ['miso', 'MISO'], ['cs', 'CS'], ['gnd', 'GND']]), defaults: { mode: 0 }, tags: 'analizador spi bus protocolo decodificador' },
   { type: 'voltmeter', category: 'instrument', body: [-1, -5, 4, -0.4], pins: [p('pos', 0, 0, '+'), p('neg', 3, 0, '−')], defaults: {}, tags: 'voltimetro voltmeter tension medidor' },
   { type: 'ammeter', category: 'instrument', body: [-1, -5, 4, -0.4], pins: [p('pos', 0, 0, '+'), p('neg', 3, 0, '−')], defaults: {}, tags: 'amperimetro ammeter corriente medidor' },
+  // 1.8.0: hierarchical sheets. A port connects a subcircuit sheet to the outside; a subckt part is one instance (pins from its definition).
+  { type: 'port', category: 'basic', body: [-0.7, -0.7, 0.7, 0.7], pins: [p('p', 0, 0, 'P')], defaults: { name: 'IN' }, tags: 'puerto port subcircuito hoja jerarquica conexion etiqueta' },
+  { type: 'subckt', category: 'ic', body: [-0.6, -3, 1.6, -0.4], pins: [], defaults: { def: '', name: 'SUB', ports: '' }, tags: 'subcircuito subcircuit bloque hoja jerarquica modulo' },
   {
     type: 'ev1', category: 'board', body: [0, 0, UNO_W, UNO_H],
     pins: [...UNO_TOP.map(([id, x]) => p(id, x, 0, id)), ...UNO_BOTTOM.map(([id, x]) => p(id, x, UNO_H, id.startsWith('GND') ? 'GND' : id))],
@@ -241,12 +244,12 @@ export const PALETTE_ORDER: PartType[] = ['breadboard_full', 'breadboard_half', 
   'pmos', 'darlington', 'comparator', 'optocoupler', 'hbridge', 'regulator', 'relay_dpdt', 'timer556',
   'schmitt', 'dff', 'jkff', 'latch573', 'counter393', 'johnson4017', 'adder283', 'bcd7seg',
   'ledstrip', 'bulb', 'vibration', 'gearmotor', 'seg7x4', 'psu', 'solar', 'fruit',
-  'i2c_expander', 'lcd_i2c', 'motor_encoder', 'logic_analyzer', 'pattern_gen', 'freq_counter', 'i2c_analyzer', 'spi_analyzer', 'voltmeter', 'ammeter'];
+  'i2c_expander', 'lcd_i2c', 'motor_encoder', 'logic_analyzer', 'pattern_gen', 'freq_counter', 'i2c_analyzer', 'spi_analyzer', 'voltmeter', 'ammeter', 'port'];
 
 /** Palette groups, circuits first (C3D-US-07.1). Order inside a group is the display order; every part appears once. */
 export const PALETTE_GROUPS: { id: 'boards' | 'basic' | 'sensors' | 'semis' | 'ics' | 'logic' | 'actuators' | 'power' | 'instruments'; types: PartType[] }[] = [
   { id: 'boards', types: ['ev1', 'breadboard_full', 'breadboard_half'] },
-  { id: 'basic', types: ['led', 'resistor', 'button', 'pot', 'diode', 'led_rgb', 'switch_slide', 'capacitor', 'inductor', 'zener', 'dip_switch', 'keypad', 'header'] },
+  { id: 'basic', types: ['led', 'resistor', 'button', 'pot', 'diode', 'led_rgb', 'switch_slide', 'capacitor', 'inductor', 'zener', 'dip_switch', 'keypad', 'header', 'port'] },
   { id: 'sensors', types: ['ldr', 'tmp36', 'ultrasonic', 'photodiode', 'light_sensor', 'flex', 'fsr', 'pir', 'soil', 'tilt', 'gas', 'ir_receiver'] },
   { id: 'semis', types: ['npn', 'pnp', 'nmos', 'pmos', 'darlington', 'optocoupler', 'regulator'] },
   { id: 'ics', types: ['timer555', 'timer556', 'opamp', 'comparator', 'hbridge', 'shift595', 'i2c_expander'] },
@@ -255,6 +258,9 @@ export const PALETTE_GROUPS: { id: 'boards' | 'basic' | 'sensors' | 'semis' | 'i
   { id: 'power', types: ['battery9v', 'battery_aa', 'coin3v', 'psu', 'solar', 'fruit'] },
   { id: 'instruments', types: ['multimeter', 'voltmeter', 'ammeter', 'scope', 'funcgen', 'logic_analyzer', 'pattern_gen', 'freq_counter', 'i2c_analyzer', 'spi_analyzer'] },
 ];
+
+/** Port names of a subcircuit instance (its `ports` property, comma separated; at most 32). */
+export const subcktPorts = (part: CPart): string[] => String(part.props.ports ?? '').split(',').map((x) => x.trim()).filter(Boolean).slice(0, 32);
 
 export function pinWorld(part: CPart, pin: PinDef): [number, number] {
   const r = rotatePt(pin.at, part.rot);
@@ -282,6 +288,7 @@ export function pinsOf(part: CPart): PinDef[] {
   }
   if (part.type === 'dip_switch') { const n = dipSwitchN(part.props.n); return pins.filter((q) => Number(q.id.slice(1, -1)) <= n); }
   if (part.type === 'header') { const n = headerN(part.props.n); return pins.slice(0, n); }
+  if (part.type === 'subckt') return subcktPorts(part).map((n, i) => p(n, 2 * i, 0, n));
   return pins;
 }
 
@@ -303,6 +310,7 @@ export function bodyOf(part: CPart): [number, number, number, number] {
   if (part.type === 'dip_switch') return dipBody(2 * dipSwitchN(part.props.n));
   if (part.type === 'header') return [-0.5, -0.5, headerN(part.props.n) - 0.5, 0.5];
   if (part.type === 'ledstrip') return STRIP_BODY[String(stripN(part.props.n))] ?? b;
+  if (part.type === 'subckt') return [-0.8, -3, Math.max(1.6, 2 * (subcktPorts(part).length - 1) + 0.8), -0.4];
   return b;
 }
 

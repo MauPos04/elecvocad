@@ -180,3 +180,21 @@ export function meterModel(part: CPart, { mats }: BuildCtx): PartModel {
   group.add(box(-0.8 * PITCH, h, -4.9 * PITCH, 3.8 * PITCH, h + 0.2, -4.7 * PITCH, mats.get(amp ? C.railPos : C.railNeg, 'matte')));
   return { group, update(st, running) { const r = st?.reading; group.userData.reading = running && r && Number.isFinite(r.value) ? r.value : null; } };
 }
+
+/** 1.8.0: subcircuit instance, a closed module box with its port pins and a lighter lid. */
+export function subcktModel(part: CPart, { mats }: BuildCtx): PartModel {
+  const group = new Group();
+  group.add(...legs(part, mats, 3));
+  const [x0, z0, x1, z1] = bodyMm(part);
+  group.add(box(x0, 1, z0, x1, 7, z1, mats.get(C.boardChip, 'matte')), box(x0 + 0.8, 7, z0 + 0.8, x1 - 0.8, 7.3, z1 - 0.8, mats.get(C.plasticLight, 'matte')));
+  group.name = 'subckt';
+  return { group, update() {} };
+}
+
+/** 1.8.0: hierarchical port, a small flag post on its connection point. */
+export function portModel(_part: CPart, { mats }: BuildCtx): PartModel {
+  const group = new Group();
+  group.add(cyl(0, -2, 0, 0.3, 8, mats.get(C.metal, 'metal'), 8), box(0.3, 4, -1, 0.3 + 2.5 * PITCH, 6, 1, mats.get(C.boardChip, 'matte')));
+  group.name = 'port';
+  return { group, update() {} };
+}

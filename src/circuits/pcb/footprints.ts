@@ -16,7 +16,7 @@ export interface Footprint { name: string; prefix: string; pads: FpPad[]; lines:
 
 /** Parts that never go on the board: breadboards only connect, instruments and the bench supply stay on the bench, the EV-1 is reached through a header. */
 export const OFF_BOARD: ReadonlySet<PartType> = new Set<PartType>(['breadboard_full', 'breadboard_half', 'multimeter', 'funcgen', 'scope', 'ev1', 'psu',
-  'logic_analyzer', 'pattern_gen', 'freq_counter', 'i2c_analyzer', 'spi_analyzer', 'voltmeter', 'ammeter']);
+  'logic_analyzer', 'pattern_gen', 'freq_counter', 'i2c_analyzer', 'spi_analyzer', 'voltmeter', 'ammeter', 'port', 'subckt']);
 
 const PREFIX: Partial<Record<PartType, string>> = {
   resistor: 'R', ldr: 'R', pot: 'RV', capacitor: 'C', inductor: 'L', diode: 'D', led: 'D', led_rgb: 'D', npn: 'Q', pnp: 'Q', nmos: 'Q',

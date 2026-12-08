@@ -3,6 +3,7 @@
  * solver elements, solves the DC operating point (averaging over PWM phases) and derives what each
  * part shows (LED brightness, meter reading, servo angle…) plus educational alerts.
  */
+import { flattenDoc } from '../subckt';
 import type { LcdView } from './hd44780';
 import { CATALOG, LED_VF, partPins, unoPinNumber, type LedColor } from '../catalog';
 import { BJT_PKG, bulbOf, capPolar, capVolts, dipSwitchN, fruitOf, gearRatio, MOS_PKG, pkgOf, regulatorOf, resWatts, solarOf, stripN, zenerVolts } from '../variants';
@@ -588,7 +589,8 @@ export function solveOperatingPoint(N: number, elems: AElem[], ground: number): 
   return { v: a.v, current: (e) => a.cur[index.get(e) ?? -1] ?? 0 };
 }
 
-export function evaluateCircuit(doc: CircuitDoc, inputs: CircuitInputs = {}): CircuitResult {
+export function evaluateCircuit(sheet: CircuitDoc, inputs: CircuitInputs = {}): CircuitResult {
+  const doc = flattenDoc(sheet);
   const b = buildCircuit(doc, inputs);
   const { net, N, ground, base, tmpParts, pinEls } = b;
   const pn = (p: CPart, pin: string) => net.pinNet(p.id, pin);
@@ -906,6 +908,8 @@ export function deriveResult(doc: CircuitDoc, inputs: CircuitInputs, b: BuiltCir
   // Unconnected pins (components only; an oscilloscope channel may stay free) and wire ends that touch nothing.
   const pinPoints = new Set<string>();
   for (const p of doc.parts) for (const { at } of partPins(p)) pinPoints.add(ptKey(at));
+  // A flattened subcircuit (1.8.0) joins each instance pin to its port with a wire `instance/~PORT`: its outer end is that pin.
+  for (const w of doc.wires) if (w.id.includes('/~')) pinPoints.add(ptKey(w.a));
   for (const p of doc.parts) {
     if (isBreadboard(p) || p.type === 'ev1' || p.type === 'scope') continue;
     const req = REQUIRED_PINS[p.type];

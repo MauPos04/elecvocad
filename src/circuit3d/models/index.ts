@@ -17,7 +17,7 @@ import {
   photodiodeModel, pirModel, psuModel, seg7x4Model, soilModel, solarModel, tiltModel, vibrationModel,
 } from './parts16';
 import {
-  freqCounterModel, i2cAnalyzerModel, i2cExpanderModel, lcdI2cModel, logicAnalyzerModel, meterModel, motorEncoderModel, patternGenModel, spiAnalyzerModel,
+  freqCounterModel, i2cAnalyzerModel, i2cExpanderModel, lcdI2cModel, logicAnalyzerModel, meterModel, motorEncoderModel, patternGenModel, portModel, spiAnalyzerModel, subcktModel,
 } from './parts17';
 import type { BuildCtx, ModelBuilder } from './types';
 
@@ -39,6 +39,8 @@ export const MODELS: Partial<Record<PartType, ModelBuilder>> = {
   // 1.7.0
   i2c_expander: i2cExpanderModel, lcd_i2c: lcdI2cModel, motor_encoder: motorEncoderModel, logic_analyzer: logicAnalyzerModel, pattern_gen: patternGenModel,
   freq_counter: freqCounterModel, i2c_analyzer: i2cAnalyzerModel, spi_analyzer: spiAnalyzerModel, voltmeter: meterModel, ammeter: meterModel,
+  // 1.8.0
+  port: portModel, subckt: subcktModel,
 };
 export const modelFor = (t: PartType): ModelBuilder => MODELS[t] ?? genericModel;
 export const hasDetailedModel = (t: PartType) => !!MODELS[t];
