@@ -7,7 +7,11 @@ import {
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import { currentTheme, hexToInt, onThemeChange, type Theme } from '../theme';
-import { exactWorldBounds, objectGeometry } from '../core/geometry';
+import { exactWorldBounds, objectGeometry, worldGeometry } from '../core/geometry';
+import { faceFrame } from '../core/tools3d';
+import { autoStep, bricks, voxelize, type VoxelGrid } from '../core/voxel';
+import { InstancedMesh, BoxGeometry as VoxelBox } from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { matrixToTransform, snapValue, transformToMatrix } from '../core/math';
 import { findObject, selectionBounds } from '../core/ops';
 import { frameStats, shadowsAllowed, type ShadowPref } from '../core/perf';
@@ -27,7 +31,24 @@ export interface ViewportHooks {
   onNotePlaced?(position: Vec3): void;
   /** Called after each rendered frame (used to keep HTML overlays in place). */
   onRender?(): void;
+  /** Double click on a shape (1.9.0: opens a group for editing). */
+  onDoubleClick?(id: string): void;
 }
+
+/** A pointer tool that takes over left clicks in the viewport (1.9.0: draw, measure, place on a face). */
+export interface ViewportTool {
+  down?(e: PointerEvent): void;
+  move?(e: PointerEvent): void;
+  up?(e: PointerEvent): void;
+  dbl?(e: MouseEvent): void;
+  /** Receive pointer-up outside the canvas too (a freehand stroke ending off the canvas). */
+  captureUp?: boolean;
+  /** Called when the tool is replaced or cancelled. */
+  end?(): void;
+}
+
+export type ViewStyle = 'normal' | 'blocks' | 'bricks';
+export interface FaceHit { id: string; point: Vec3; normal: Vec3; triangle: [Vec3, Vec3, Vec3] }
 
 type SceneColor = { [K in keyof Theme['scene']]: Theme['scene'][K] extends import('../theme').CssColor ? K : never }[keyof Theme['scene']];
 const sceneInt = (key: SceneColor) => hexToInt(currentTheme().scene[key]);
@@ -71,6 +92,17 @@ export class Viewport {
   shadowPref: ShadowPref = 'auto';
   /** Whether contact shadows are currently rendered (see core/perf.ts). */
   shadowsActive = true;
+  /** Active pointer tool (draw, measure, place on face); null = normal selection and editing. */
+  tool: ViewportTool | null = null;
+  /** Previews drawn by tools (lines, points), in world space. */
+  readonly overlay = new Group();
+  /** New shapes land on the face under the cursor when there is one (1.9.0; off by default, see ADR 0019). */
+  placeOnFaces = false;
+  viewStyle: ViewStyle = 'normal';
+  private voxelGroup = new Group();
+  private voxelCache = new WeakMap<SceneObject, Map<string, VoxelGrid>>();
+  /** Cell size of the block and brick views (mm); 0 = automatic from the scene size. */
+  voxelStep = 0;
 
   constructor(private container: HTMLElement, private store: EditorStore, private hooks: ViewportHooks) {
     this.renderer = new WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
@@ -109,7 +141,7 @@ export class Viewport {
 
     this.gridGroup.matrixAutoUpdate = false;
     this.rulerGroup.visible = false;
-    this.scene.add(this.gridGroup, this.world, this.pivot, this.rulerGroup);
+    this.scene.add(this.gridGroup, this.world, this.pivot, this.rulerGroup, this.overlay, this.voxelGroup);
 
     this.orbit = new OrbitControls(this.camera, this.renderer.domElement);
     this.orbit.mouseButtons = { LEFT: null as never, MIDDLE: 2 /* PAN */, RIGHT: 0 /* ROTATE */ };
@@ -143,6 +175,11 @@ export class Viewport {
     el.addEventListener('dragover', (e) => { e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'; });
     el.addEventListener('drop', (e) => this.onDrop(e));
     el.addEventListener('contextmenu', (e) => e.preventDefault());
+    el.addEventListener('dblclick', (e) => {
+      if (this.tool) { this.tool.dbl?.(e); return; }
+      const id = this.pickObject(e.clientX, e.clientY);
+      if (id) this.hooks.onDoubleClick?.(id);
+    });
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Shift') this.updateSnaps(true);
       if (e.key === 'Alt') this.altDown = true;
@@ -228,6 +265,7 @@ export class Viewport {
       this.nodes.set(obj.id, { obj, node, selected });
     }
     for (const id of [...this.nodes.keys()]) if (!seen.has(id)) this.removeNode(id);
+    if (this.viewStyle !== 'normal') this.rebuildVoxels();
     this.updateShadowBudget();
     this.invalidateShadows();
     // Keep world matrices current so picking works before the next frame is rendered.
@@ -358,7 +396,7 @@ export class Viewport {
     if (this.dragStart || this.bodyDrag) return;
     const { selection, doc } = this.store;
     const objs = selection.map((id) => findObject(doc.objects, id)).filter((o): o is SceneObject => !!o && !o.locked && !o.hidden);
-    if (objs.length === 0 || this.placing) {
+    if (objs.length === 0 || this.placing || this.tool) {
       this.gizmo.detach();
       this.requestRender();
       return;
@@ -615,6 +653,7 @@ export class Viewport {
   private onPointerDown(e: PointerEvent) {
     this.altDown = e.altKey;
     if (e.button !== 0) return;
+    if (this.tool) { this.pointerDown = null; this.tool.down?.(e); return; }
     const onGizmo = this.gizmo.dragging || (this.gizmo.object !== undefined && this.gizmo.axis !== null);
     const picking = this.placing || this.pickingWorkplane || this.pickingRuler || this.pickingNote;
     const hitId = !onGizmo && !picking ? this.pickObject(e.clientX, e.clientY) : null;
@@ -622,6 +661,7 @@ export class Viewport {
   }
 
   private onPointerMove(e: PointerEvent) {
+    if (this.tool) { this.tool.move?.(e); return; }
     if (this.bodyDrag) { this.previewBodyDrag(e.clientX, e.clientY); return; }
     const pd = this.pointerDown;
     if (!pd || pd.onGizmo || this.placing) return;
@@ -636,6 +676,7 @@ export class Viewport {
   }
 
   private onPointerUp(e: PointerEvent) {
+    if (this.tool) { if (e.button === 0 && (e.target === this.renderer.domElement || this.tool.captureUp)) this.tool.up?.(e); return; }
     const pd = this.pointerDown;
     this.pointerDown = null;
     if (this.bodyDrag) { this.endBodyDrag(e.clientX, e.clientY); return; }
@@ -667,7 +708,7 @@ export class Viewport {
     if (this.placing) {
       if (moved) return;
       const type = this.placing;
-      const p = this.pickWorkplane(e.clientX, e.clientY);
+      const p = this.pickPlacement(e.clientX, e.clientY);
       this.setPlacing(null);
       if (p) this.hooks.onPlace(type, p.position, p.rotation);
       return;
@@ -702,8 +743,131 @@ export class Viewport {
     e.preventDefault();
     const type = e.dataTransfer?.getData('application/x-shape') || e.dataTransfer?.getData('text/plain');
     if (!type) return;
-    const p = this.pickWorkplane(e.clientX, e.clientY);
+    const p = this.pickPlacement(e.clientX, e.clientY);
     if (p) this.hooks.onPlace(type, p.position, p.rotation);
+  }
+
+  /** Where a new shape goes: on the face under the cursor (when enabled and there is one), else on the workplane. */
+  pickPlacement(clientX: number, clientY: number): { position: Vec3; rotation: Vec3 } | null {
+    if (this.placeOnFaces) {
+      const f = this.pickFace(clientX, clientY);
+      if (f) {
+        const t = matrixToTransform(faceFrame(new Vector3(...f.point), new Vector3(...f.normal)));
+        return { position: f.point, rotation: t.rotation };
+      }
+    }
+    return this.pickWorkplane(clientX, clientY);
+  }
+
+  /** The face of a shape under the cursor: world point, outward normal and the hit triangle's corners. */
+  pickFace(clientX: number, clientY: number): FaceHit | null {
+    this.raycaster.setFromCamera(this.toNdc(clientX, clientY), this.camera);
+    this.world.updateMatrixWorld(true);
+    const h = this.raycaster.intersectObjects(this.world.children, true).find((x) => x.face && (x.object as Mesh).isMesh);
+    if (!h) return null;
+    let o: Object3D | null = h.object;
+    while (o && o.parent !== this.world) o = o.parent;
+    const id = (o?.userData.id as string | undefined) ?? '';
+    const n = h.face!.normal.clone().transformDirection(h.object.matrixWorld).normalize();
+    const pos = (h.object as Mesh).geometry.getAttribute('position');
+    const v = (i: number): Vec3 => { const p = new Vector3().fromBufferAttribute(pos, i).applyMatrix4(h.object.matrixWorld); return [p.x, p.y, p.z]; };
+    const r = (a: number) => Math.round(a * 1000) / 1000;
+    return { id, point: [h.point.x, h.point.y, h.point.z].map(r) as Vec3, normal: [n.x, n.y, n.z].map((a) => Math.round(a * 1e6) / 1e6) as Vec3, triangle: [v(h.face!.a), v(h.face!.b), v(h.face!.c)] };
+  }
+
+  /** Point on the active workplane under the cursor, in workplane coordinates (optionally on the grid). */
+  workplanePoint(clientX: number, clientY: number, snap = true): [number, number] | null {
+    const p = this.intersectWorkplaneLocal(clientX, clientY);
+    if (!p) return null;
+    const s = snap ? this.snap : 0;
+    return [s > 0 ? snapValue(p.x, s) : p.x, s > 0 ? snapValue(p.y, s) : p.y];
+  }
+
+  /** Matrix of the active workplane (identity for the base plane). */
+  workplaneMatrix(): Matrix4 { return (this.workplane ?? new Matrix4()).clone(); }
+
+  setTool(tool: ViewportTool | null) {
+    const prev = this.tool;
+    this.tool = tool;
+    if (prev && prev !== tool) prev.end?.();
+    this.renderer.domElement.classList.toggle('placing', !!tool);
+    this.attachGizmo();
+    this.requestRender();
+  }
+
+  /** Block or brick view (1.9.0): shapes shown as cubes or bricks; editing keeps working on the real shapes. */
+  setViewStyle(style: ViewStyle) {
+    this.viewStyle = style;
+    this.rebuildVoxels();
+  }
+
+  /** Cell size used by the block and brick views for the current scene. */
+  currentVoxelStep(): number {
+    if (this.voxelStep > 0) return this.voxelStep;
+    const objs = this.store.doc.objects.filter((o) => !o.hidden && !o.hole);
+    if (!objs.length) return 1;
+    const b = selectionBounds(this.store.doc.objects, objs.map((o) => o.id));
+    const size = b.getSize(new Vector3());
+    return autoStep(Math.max(size.x, size.y, size.z));
+  }
+
+  private rebuildVoxels() {
+    this.voxelGroup.traverse((o) => { const m = o as Mesh; if (m.isMesh) { m.geometry.dispose(); (m.material as Material).dispose(); } });
+    this.voxelGroup.clear();
+    const on = this.viewStyle !== 'normal';
+    this.world.visible = !on;
+    if (on) {
+      const step = this.currentVoxelStep();
+      for (const obj of this.store.doc.objects) {
+        if (obj.hidden || obj.hole) continue;
+        const key = `${step}`;
+        let byStep = this.voxelCache.get(obj);
+        if (!byStep) { byStep = new Map(); this.voxelCache.set(obj, byStep); }
+        let grid = byStep.get(key);
+        if (!grid) {
+          // Snap the grid to the world so neighbouring shapes line up.
+          grid = voxelize(worldGeometry(obj), step);
+          byStep.set(key, grid);
+        }
+        const mesh = this.viewStyle === 'blocks' ? this.blockMesh(grid, obj.color) : this.brickMesh(grid, obj.color);
+        if (mesh) { mesh.userData.id = obj.id; mesh.raycast = () => {}; this.voxelGroup.add(mesh); }
+      }
+    }
+    this.invalidateShadows();
+  }
+
+  private blockMesh(g: VoxelGrid, color: string): InstancedMesh | null {
+    const n = g.cells.reduce((a, c) => a + c, 0);
+    if (!n) return null;
+    const s = g.step;
+    const mesh = new InstancedMesh(new VoxelBox(s * 0.94, s * 0.94, s * 0.94), new MeshStandardMaterial({ color: new Color(color), roughness: 0.7 }), n);
+    const m = new Matrix4();
+    let k = 0;
+    for (let z = 0; z < g.nz; z++) for (let y = 0; y < g.ny; y++) for (let x = 0; x < g.nx; x++) {
+      if (!g.cells[x + g.nx * (y + g.ny * z)]) continue;
+      m.makeTranslation(g.origin[0] + (x + 0.5) * s, g.origin[1] + (y + 0.5) * s, g.origin[2] + (z + 0.5) * s);
+      mesh.setMatrixAt(k++, m);
+    }
+    mesh.castShadow = true;
+    return mesh;
+  }
+
+  private brickMesh(g: VoxelGrid, color: string): InstancedMesh | null {
+    const list = bricks(g);
+    if (!list.length) return null;
+    const s = g.step;
+    // Unit brick with softened edges; each instance is stretched along its run (mortar gap 6 %).
+    const geo = new RoundedBoxGeometry(1, 1, 1, 2, 0.12);
+    const mesh = new InstancedMesh(geo, new MeshStandardMaterial({ color: new Color(color), roughness: 0.85 }), list.length);
+    const m = new Matrix4();
+    list.forEach((b, i) => {
+      const lx = b.axis === 0 ? b.len : 1, ly = b.axis === 1 ? b.len : 1;
+      m.makeScale(lx * s - 0.06 * s, ly * s - 0.06 * s, s * 0.94);
+      m.setPosition(g.origin[0] + (b.x + lx / 2) * s, g.origin[1] + (b.y + ly / 2) * s, g.origin[2] + (b.z + 0.5) * s);
+      mesh.setMatrixAt(i, m);
+    });
+    mesh.castShadow = true;
+    return mesh;
   }
 
   setPlacing(type: string | null) {

@@ -155,3 +155,21 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-radius: 
 [data-theme='bloques'] .primary, [data-theme='bloques'] .segmented button.on, [data-theme='bloques'] .tb.mode[aria-pressed='true'] {
   box-shadow: 0 2px 0 var(--primary-hover); font-weight: 700;
 }
+
+/* 1.9.0 3D editor tools */
+.tb[aria-pressed='true'] { background: var(--accent); color: var(--on-accent); }
+.measure-label { position: absolute; left: 0; top: 0; z-index: 6; pointer-events: none; background: var(--overlay); border: 1px solid var(--accent-2);
+  border-radius: 8px; padding: 3px 8px; font-size: 12px; white-space: nowrap; color: var(--text); }
+.measure-label b { color: var(--accent-2); margin-right: 4px; }
+.group-edit-bar { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); z-index: 6; display: flex; gap: 10px; align-items: center;
+  background: var(--overlay); border: 1px solid var(--accent-2); border-radius: 10px; padding: 6px 10px; font-size: 13px; }
+dialog.help.laser, dialog.help.versions { width: min(720px, 92vw); }
+.laser-form { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin: 6px 0 10px; }
+.laser-preview { height: 260px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); padding: 8px; overflow: hidden; }
+.laser-preview svg { display: block; }
+dialog.help .row { display: flex; gap: 8px; align-items: center; }
+dialog.help .row .grow, .versions li .grow { flex: 1; }
+.versions li { display: flex; gap: 8px; align-items: center; padding: 4px 0; border-bottom: 1px solid var(--line); }
+dialog.help.blocks3d { width: min(1100px, 96vw); max-width: none; }
+.blocks3d-host { height: min(560px, 70vh); border: 1px solid var(--line); border-radius: 8px; margin: 8px 0; }
+.blocks3d-host + .about[data-error='true'] { color: var(--danger, var(--accent-2)); }
