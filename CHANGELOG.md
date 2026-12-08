@@ -2,6 +2,20 @@
 
 Format based on Keep a Changelog. SemVer. Changes before 1.0.1 are in the git history.
 
+## [1.5.0] - 2026-12-07
+### Added
+- PCB view: a fourth view ("PCB") next to 2D, 3D and Schematic, built from the same circuit and saved in the project (optional `pcb` field; older projects open unchanged). ADR 0015.
+- Own through-hole footprints for every part that goes on a board, following its variant: axial resistor pitch by power rating (7.62–20.32 mm), axial diode and inductor, radial capacitor (2.54 or 5.08 mm by can size), LEDs, TO-92 and TO-220 in the chosen pin order, DIP-8/14/16 with 7.62 mm rows, 6 × 6 mm push button, seven-segment display, relay, headers for the LCD, the ultrasonic sensor and the servo, terminal blocks for batteries and the motor. Pin 1 is square. Breadboards and instruments stay off the board; the nets that reach the EV-1 become a pin header (J1).
+- Placement on a 1.27 mm grid (drag, R rotates), board size 10–300 mm, tracks on top and bottom copper (T draws, L switches layer, widths 0.25–3 mm, Del deletes), ratsnest of the connections still to route; all undoable.
+- Simple design-rule check: clearance (0.25 mm), minimum width, copper to edge, parts outside the board, overlapping footprints, unrouted connections, loose track ends and shorts, listed in the side panel and marked on the board.
+- Export of Gerber RS-274X (top and bottom copper, top and bottom solder mask, top silkscreen, outline) and an Excellon drill file in one ZIP, written by own code in the browser.
+- Example "PCB: LED and battery", routed on both layers with a clean DRC; it opens the PCB view.
+- Development dependency `@tracespace/parser` (MIT) reads the exported files back in the tests. It is not part of the app.
+
+### Known simplifications
+- **The exported files have not been checked by a board maker.** They are validated by an independent parser in the tests; review the board in the maker's viewer before ordering it.
+- Through-hole only: no SMD, vias, copper pours, autorouter or bottom-side parts (P-410). The solder mask is a fixed 0.1 mm expansion; the silkscreen has outlines and pin-1 marks but no reference text. Footprints are generic; real parts may differ. Details in `specs/008-pcb-editor/spec.md`.
+
 ## [1.4.0] - 2026-12-07
 ### Added
 - The 3D catalogue offers all sixteen shapes again: box, cylinder, sphere, cone, pyramid, wedge, roof, half sphere, torus, tube, paraboloid, polygon, star, heart, gear and text (ADR 0014). Box and cylinder, the enclosure shapes, stay first. The app still opens in Circuit mode.
