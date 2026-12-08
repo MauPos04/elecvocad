@@ -142,7 +142,7 @@ test('F2-US-40: SPICE export downloads a netlist; import adds the parts, lists w
   await expect.poll(() => page.evaluate(() => (window as any).__elecvocadCircuits.store.doc.parts.length)).toBe(0);
 });
 
-test('F2-US-41: block from a selection, enter and leave its sheet, every copy follows; simulation, schematic, 3D, PCB; saved and reopened; library', async ({ page }) => {
+test('F2-US-41: enter and leave a block sheet, every copy follows; simulation, schematic, 3D and PCB', async ({ page }) => {
   await openCircuits(page);
   await example(page, 'subckt');
   await expect(page.locator('[data-type=subckt]')).toHaveCount(2);
@@ -186,6 +186,12 @@ test('F2-US-41: block from a selection, enter and leave its sheet, every copy fo
   await expect(page.getByTestId('pcb-svg')).toHaveAttribute('data-footprints', '4');
   await page.getByTestId('circuit-view-2d').click();
 
+  await expect(page.getByTestId('console-error')).toHaveCount(0);
+});
+
+test('F2-US-41: blocks saved with the project and in the library; a block made from a selection behaves like its parts', async ({ page }) => {
+  await openCircuits(page);
+  await example(page, 'subckt');
   // Save to the library, reload: the project keeps its blocks and the library offers the block.
   await select(page, 'subckt');
   await page.getByTestId('sub-lib-save').click();

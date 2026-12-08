@@ -30,7 +30,7 @@ const select = (page: Page, type: string, i = 0) => page.evaluate(([t, k]) => {
   const c = (window as any).__elecvocadCircuits; const p = c.store.doc.parts.filter((x: any) => x.type === t)[k as number]; c.store.select({ parts: [p.id], wires: [] });
 }, [type, i] as const);
 
-test('F2-US-29: LCD example shows the greeting and counts, light and night, 3D', async ({ page }) => {
+test('F2-US-29: LCD example shows the greeting and counts, light and night', async ({ page }) => {
   await openCircuits(page);
   await example(page, 'lcd');
   await page.getByTestId('cx-start').click();
@@ -40,6 +40,17 @@ test('F2-US-29: LCD example shows the greeting and counts, light and night, 3D',
   await shot(page, 'c01-lcd-claro');
   await page.getByTestId('cx-scheme-dark').click();
   await shot(page, 'c02-lcd-noche');
+  await page.getByTestId('cx-start').click();
+  await expect(lcd).toHaveAttribute('data-lines', '');
+});
+
+// The 3D view of the running LCD on its own: with the 2D shots it came close to the 60 s budget on the CI runner.
+test('F2-US-29: the running LCD example in the 3D view', async ({ page }) => {
+  await openCircuits(page);
+  await example(page, 'lcd');
+  await page.getByTestId('cx-start').click();
+  const lcd = page.locator('[data-type=lcd]').first();
+  await expect.poll(() => lcd.getAttribute('data-lines'), { timeout: 20_000 }).toMatch(/^Hola, Elecvocad\s*\|Segundos: [1-9]/);
   await page.getByTestId('circuit-view-3d').click();
   await expect(page.getByTestId('cx-3d')).toBeVisible();
   await page.waitForTimeout(800);
