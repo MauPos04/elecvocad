@@ -6,6 +6,7 @@ import { currentSchemePref, currentTheme, isThemeDevEnabled, listThemes, onTheme
 import { exactWorldBounds, exportGeometry, gearTeeth, objectDimensions, worldGeometry } from '../core/geometry';
 import { meshTopology, meshVolume, triangleCount } from '../core/geometry-utils';
 import { csgEngine, projectOutline } from '../core/csg';
+import { EXAMPLES_3D } from '../core/examples3d';
 import * as ops from '../core/ops';
 import { loadFromStorage, saveToStorage } from '../core/persistence';
 import { IdbProjectStore, MemoryProjectStore, ProjectLibrary, newProjectId } from '../core/library';
@@ -191,6 +192,7 @@ export class App {
       iconFor: (type) => shapeIcon(type, SHAPE_ICON[type]),
       pieces: () => this.piecesCache,
       insertPiece: (id) => void this.insertPiece(id),
+      insertExample: (id) => this.insertExample(id),
       deletePiece: (id) => void this.deletePiece(id),
       savePiece: (name) => this.saveSelectionAsPiece(name),
       selectionName: () => this.selectionName(),
@@ -803,6 +805,32 @@ export class App {
     this.store.select(ids);
     this.catalog.noteUse(`piece:${id}`);
     this.toast(`${t('pieceInserted')}: ${piece.name}`);
+  }
+
+  /** Insert a built-in 3D example as one undo step, beside what is already on the plane, and frame it. */
+  insertExample(id: string) {
+    const ex = EXAMPLES_3D.find((e) => e.id === id);
+    if (!ex) return;
+    const name = ex.name[getLang() === 'en' ? 'en' : 'es'];
+    let ids: string[] = [];
+    this.safeCsg(() => this.store.run(`${t('add')} ${name}`, (d) => {
+      let r = ex.build({ ...d, objects: [] }, (ty) => shapeName(ty));
+      ids = r.ids;
+      // Beside what is already on the plane, never inside it.
+      if (d.objects.length) {
+        const old = ops.selectionBounds(d.objects, d.objects.map((o) => o.id));
+        const box = ops.selectionBounds(r.doc.objects, ids);
+        const dx = old.max.x - box.min.x + 15;
+        let nd = r.doc;
+        for (const o of r.doc.objects) nd = ops.setTransform(nd, o.id, { position: [o.transform.position[0] + dx, o.transform.position[1], o.transform.position[2]] });
+        r = { doc: nd, ids };
+      }
+      return { ...d, objects: [...d.objects, ...r.doc.objects] };
+    }));
+    this.store.select(ids);
+    this.viewport.fit();
+    this.catalog?.noteUse(`example:${id}`);
+    this.toast(`${t('exampleInserted')}: ${name}`);
   }
 
   private async deletePiece(id: string) {
