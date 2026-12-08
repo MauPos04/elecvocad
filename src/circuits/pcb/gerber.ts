@@ -5,7 +5,7 @@
  * These files are checked in the tests with an independent parser; they have not been checked by a board maker.
  */
 import { APP_VERSION } from '../../config';
-import type { Board, BoardPad, Layer, XY } from './board';
+import { MOUNT_HOLE, connectivity, fpWorld, pourKnockouts, teardrops, viaShape, type Board, type BoardPad, type Connectivity, type Layer, type Shape, type XY } from './board';
 
 export const MASK_EXPANSION = 0.1;
 export const SILK_WIDTH = 0.15;
@@ -32,6 +32,20 @@ class GerberWriter {
     this.use(def);
     this.body.push(`${this.xy([pad.X, pad.Y])}D03*`);
   }
+  circle(at: XY, d: number) { this.use(`C,${f6(d)}`); this.body.push(`${this.xy(at)}D03*`); }
+  /** A filled polygon (G36/G37 region). */
+  region(pts: XY[]) {
+    if (pts.length < 3) return;
+    this.body.push('G36*', `${this.xy(pts[0])}D02*`, ...pts.slice(1).map((p) => `${this.xy(p)}D01*`), `${this.xy(pts[0])}D01*`, 'G37*');
+  }
+  /** A copper shape grown by `grow` (pour knock-outs): round ends for segments, a region with a stroked edge for polygons. */
+  shape(sh: Shape, grow: number) {
+    if (sh.k === 'cap') {
+      const d = 2 * (sh.r + grow);
+      if (sh.a[0] === sh.b[0] && sh.a[1] === sh.b[1]) this.circle(sh.a, d); else this.polyline([sh.a, sh.b], d);
+    } else { this.region(sh.pts); if (grow > 0) this.polyline([...sh.pts, sh.pts[0]], 2 * grow); }
+  }
+  polarity(clear: boolean) { this.body.push(clear ? '%LPC*%' : '%LPD*%'); }
   polyline(pts: XY[], width: number) {
     if (pts.length < 2) return;
     this.use(`C,${f6(width)}`);
@@ -57,28 +71,41 @@ class GerberWriter {
 function circlePts(cx: number, cy: number, r: number, n = 36): XY[] {
   return Array.from({ length: n + 1 }, (_, i) => [cx + r * Math.cos((2 * Math.PI * i) / n), cy + r * Math.sin((2 * Math.PI * i) / n)] as XY);
 }
-function fpToWorld(f: Board['fps'][number], x: number, y: number): XY {
-  const [dx, dy] = rot(x, y, f.place.rot);
-  return [f.place.x + dx, f.place.y + dy];
-}
-function rot(x: number, y: number, r: number): XY {
-  switch (r) { case 90: return [-y, x]; case 180: return [-x, -y]; case 270: return [y, -x]; default: return [x, y]; }
-}
+const fpToWorld = (f: Board['fps'][number], x: number, y: number): XY => fpWorld(f.place, x, y);
 
-export function copperLayer(b: Board, layer: Layer): string {
+export function copperLayer(b: Board, layer: Layer, con: Connectivity = connectivity(b)): string {
   const g = new GerberWriter(layer === 'F' ? 'Copper,L1,Top' : 'Copper,L2,Bot', b);
-  for (const p of b.pads) g.flash(p);
+  const tds = teardrops(b, con);
+  // Pours first (dark), then their knock-outs (clear), then every other copper item (dark again).
+  const pours = b.pours.filter((bp) => bp.pour.layer === layer && bp.net >= 0 && bp.outline.length >= 3);
+  if (pours.length) {
+    for (const bp of pours) g.region(bp.outline);
+    g.polarity(true);
+    for (const bp of pours) for (const k of pourKnockouts(b, bp, (i) => con.trackNet[i], (i) => con.viaNet[i], tds)) g.shape(k.s, k.grow);
+    g.polarity(false);
+  }
+  for (const p of b.pads) if (p.layers.includes(layer)) g.flash(p);
   for (const t of b.pcb.tracks) if (t.layer === layer) g.polyline(t.pts, t.w);
+  for (const v of b.vias) g.shape(viaShape(v), 0);
+  for (const td of tds) if (td.layer === layer) g.region(td.pts);
   return g.text();
 }
 export function maskLayer(b: Board, layer: Layer): string {
   const g = new GerberWriter(layer === 'F' ? 'Soldermask,Top' : 'Soldermask,Bot', b);
-  for (const p of b.pads) g.flash(p, MASK_EXPANSION);
+  // Vias are tented (covered by the mask); every pad on this side is opened.
+  for (const p of b.pads) if (p.layers.includes(layer)) g.flash(p, MASK_EXPANSION);
   return g.text();
 }
-export function silkLayer(b: Board): string {
-  const g = new GerberWriter('Legend,Top', b);
+/** Solder paste stencil: surface-mount pads of this side only. */
+export function pasteLayer(b: Board, layer: Layer): string {
+  const g = new GerberWriter(layer === 'F' ? 'Paste,Top' : 'Paste,Bot', b);
+  for (const p of b.pads) if (p.smd && p.layers.includes(layer)) g.flash(p);
+  return g.text();
+}
+export function silkLayer(b: Board, side: Layer = 'F'): string {
+  const g = new GerberWriter(side === 'F' ? 'Legend,Top' : 'Legend,Bot', b);
   for (const f of b.fps) {
+    if (f.side !== side) continue;
     for (const [x1, y1, x2, y2] of f.fp.lines) g.polyline([fpToWorld(f, x1, y1), fpToWorld(f, x2, y2)], SILK_WIDTH);
     for (const [cx, cy, r] of f.fp.circles) { const [X, Y] = fpToWorld(f, cx, cy); g.polyline(circlePts(X, Y, r), SILK_WIDTH); }
   }
@@ -90,30 +117,40 @@ export function outlineLayer(b: Board): string {
   g.polyline([[0, 0], [w, 0], [w, h], [0, h], [0, 0]], EDGE_WIDTH);
   return g.text();
 }
-/** Excellon drill file: plated through holes, metric, decimal coordinates; tools by diameter. */
-export function drillFile(b: Board): string {
-  const tools = [...new Set(b.pads.map((p) => p.drill))].sort((x, y) => x - y);
-  const lines = ['M48', `; Elecvocad ${APP_VERSION} drill file, plated through holes (not verified by a board maker)`, '; FORMAT={-:-/ absolute / metric / decimal}', 'METRIC,TZ'];
+/** Excellon drill file: plated through holes (pads and vias), or the non-plated mounting holes; metric, decimal coordinates. */
+export function drillFile(b: Board, plated = true): string {
+  const holes: [number, XY][] = plated
+    ? [...b.pads.filter((p) => p.drill > 0).map((p) => [p.drill, [p.X, p.Y]] as [number, XY]), ...b.vias.map((v) => [v.drill, [v.x, v.y]] as [number, XY])]
+    : b.holes.map((q) => [MOUNT_HOLE.drill, q] as [number, XY]);
+  const tools = [...new Set(holes.map(([d]) => d))].sort((x, y) => x - y);
+  const lines = ['M48', `; Elecvocad ${APP_VERSION} drill file, ${plated ? 'plated' : 'non-plated'} through holes (not verified by a board maker)`, '; FORMAT={-:-/ absolute / metric / decimal}', 'METRIC,TZ'];
   tools.forEach((d, i) => lines.push(`T${i + 1}C${d.toFixed(3)}`));
   lines.push('M95');
   tools.forEach((d, i) => {
     lines.push(`T${i + 1}`);
-    for (const p of b.pads) if (p.drill === d) lines.push(`X${p.X.toFixed(3)}Y${(b.pcb.h - p.Y).toFixed(3)}`);
+    for (const [hd, [x, y]] of holes) if (hd === d) lines.push(`X${x.toFixed(3)}Y${(b.pcb.h - y).toFixed(3)}`);
   });
   lines.push('M30', '');
   return lines.join('\n');
 }
 
 export interface FabFile { name: string; text: string }
+/** The fabrication set. Paste, bottom silkscreen and NPTH files are added only when the board needs them (1.10.0). */
 export function fabricationFiles(b: Board, base: string): FabFile[] {
+  const con = connectivity(b);
+  const smd = (l: Layer) => b.pads.some((p) => p.smd && p.layers.includes(l));
   return [
-    { name: `${base}-F_Cu.gbr`, text: copperLayer(b, 'F') },
-    { name: `${base}-B_Cu.gbr`, text: copperLayer(b, 'B') },
+    { name: `${base}-F_Cu.gbr`, text: copperLayer(b, 'F', con) },
+    { name: `${base}-B_Cu.gbr`, text: copperLayer(b, 'B', con) },
     { name: `${base}-F_Mask.gbr`, text: maskLayer(b, 'F') },
     { name: `${base}-B_Mask.gbr`, text: maskLayer(b, 'B') },
-    { name: `${base}-F_Silkscreen.gbr`, text: silkLayer(b) },
+    ...(smd('F') ? [{ name: `${base}-F_Paste.gbr`, text: pasteLayer(b, 'F') }] : []),
+    ...(smd('B') ? [{ name: `${base}-B_Paste.gbr`, text: pasteLayer(b, 'B') }] : []),
+    { name: `${base}-F_Silkscreen.gbr`, text: silkLayer(b, 'F') },
+    ...(b.fps.some((f) => f.side === 'B') ? [{ name: `${base}-B_Silkscreen.gbr`, text: silkLayer(b, 'B') }] : []),
     { name: `${base}-Edge_Cuts.gbr`, text: outlineLayer(b) },
     { name: `${base}-PTH.drl`, text: drillFile(b) },
+    ...(b.holes.length ? [{ name: `${base}-NPTH.drl`, text: drillFile(b, false) }] : []),
   ];
 }
 

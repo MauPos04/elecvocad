@@ -1,18 +1,22 @@
 /**
- * Through-hole footprints (1.5.0, ADR 0015). Own, generic geometry in millimetres: pad positions come from the part's
+ * Footprints: through-hole (1.5.0, ADR 0015) and, since 1.10.0 (ADR 0020), surface-mount chips (0805, 1206), SOD-123,
+ * SOT-23, SOIC and the TO-126 and wide DIP (600 mil) packages. Own, generic geometry in millimetres: pad positions come from the part's
  * pin grid (0.1 in = 2.54 mm) and its variants, with overrides where the breadboard drawing is not the real package
  * (DIP rows 7.62 mm apart, 6 × 6 mm push button, seven-segment rows, relay). Pin 1 gets a square pad.
  * Not taken from any footprint library; real parts may differ, so check the part's own data before ordering a board.
  */
 import { bodyOf, pinsOf } from '../catalog';
 import type { CPart, PartType } from '../model';
-import { capCan, capVolts, ledSize, pkgOf } from '../variants';
+import { capCan, capVolts, ledSize, mountOf, pkgOf } from '../variants';
 
 export const MIL = 2.54;
 export type PadShape = 'circle' | 'rect' | 'oval';
-export interface FpPad { pin: string; name: string; num: number; x: number; y: number; shape: PadShape; w: number; h: number; drill: number }
+/** A pad; `smd` pads have no hole (drill 0) and sit on the copper of the part's side only. */
+export interface FpPad { pin: string; name: string; num: number; x: number; y: number; shape: PadShape; w: number; h: number; drill: number; smd?: boolean }
 /** Silkscreen: line segments [x1, y1, x2, y2] and circles [cx, cy, r]. */
-export interface Footprint { name: string; prefix: string; pads: FpPad[]; lines: [number, number, number, number][]; circles: [number, number, number][]; box: [number, number, number, number] }
+export interface Footprint { name: string; prefix: string; pads: FpPad[]; lines: [number, number, number, number][]; circles: [number, number, number][]; box: [number, number, number, number]; smd?: boolean; body?: Body3d }
+/** Generic body for the 3D board view (1.10.0): a box or a cylinder over the footprint, in local footprint coordinates (mm). */
+export interface Body3d { kind: 'box' | 'cyl' | 'axial' | 'dome'; x: number; y: number; w: number; d: number; h: number; z?: number; color: 'black' | 'beige' | 'blue' | 'green' | 'grey' | 'red' | 'clear' | 'white' | 'metal' }
 
 /** Parts that never go on the board: breadboards only connect, instruments and the bench supply stay on the bench, the EV-1 is reached through a header. */
 export const OFF_BOARD: ReadonlySet<PartType> = new Set<PartType>(['breadboard_full', 'breadboard_half', 'multimeter', 'funcgen', 'scope', 'ev1', 'psu',
@@ -55,6 +59,9 @@ export function footprintOf(part: CPart): Footprint | null {
   const [bx0, by0, bx1, by1] = bodyOf(part).map((v) => v * MIL);
   let body = true;
 
+  const smdFp = smdFootprint(part);
+  if (smdFp) return smdFp;
+  const mount = mountOf(t, part.props);
   if (t === 'resistor' || t === 'inductor' || t === 'diode' || t === 'zener') {
     pad = { shape: 'circle', w: 1.8, h: 1.8, drill: 1.0 };
     const span = (pins[1].at[0] - pins[0].at[0]) * MIL;
@@ -62,13 +69,14 @@ export function footprintOf(part: CPart): Footprint | null {
     if (t === 'diode' || t === 'zener') lines.push([bx1 - 0.6, by0, bx1 - 0.6, by1]); // cathode band
   } else if (DIP.has(t)) {
     // Catalogue rows are 2 grid steps apart (to fit the breadboard drawing); a real DIP has 7.62 mm between rows.
-    pos = (at) => [at[0] * MIL, at[1] === 0 ? 0 : -7.62];
+    const row = mount === 'dip600' ? 15.24 : 7.62;
+    pos = (at) => [at[0] * MIL, at[1] === 0 ? 0 : -row];
     pad = { shape: 'oval', w: 1.6, h: 2.2, drill: 0.8 };
     const n = pins.length;
-    name = t === 'relay_dpdt' ? `Relay DPDT, DIP-${n} outline` : t === 'dip_switch' ? `DIP switch, DIP-${n}` : `DIP-${n}`;
+    name = t === 'relay_dpdt' ? `Relay DPDT, DIP-${n} outline` : t === 'dip_switch' ? `DIP switch, DIP-${n}` : mount === 'dip600' ? `DIP-${n} wide (15.24 mm)` : `DIP-${n}`;
     const x1 = (n / 2 - 1) * MIL;
-    lines.push(...rect(-1.3, -6.4, x1 + 1.3, -1.2));
-    circles.push([-1.3, -3.81, 0.8]); // notch
+    lines.push(...rect(-1.3, -row + 1.2, x1 + 1.3, -1.2));
+    circles.push([-1.3, -row / 2, 0.8]); // notch
     body = false;
   } else if (t === 'button') {
     pos = (at) => [at[0] * 3.25, at[1] * 2.25];
@@ -101,6 +109,12 @@ export function footprintOf(part: CPart): Footprint | null {
       pad = { shape: 'oval', w: 1.8, h: 2.6, drill: 1.2 };
       name = 'TO-220';
       lines.push(...rect(-2.6, -3.2, 7.68, 1.4), [-2.6, -2.0, 7.68, -2.0]);
+    } else if (pkg === 'to126') {
+      // Leads 2.29 mm apart (0.09 in), not on the 2.54 mm grid.
+      pos = (at) => [at[0] * 2.29, 0];
+      pad = { shape: 'oval', w: 1.6, h: 2.4, drill: 1.0 };
+      name = 'TO-126 (leads at 2.29 mm)';
+      lines.push(...rect(-1.71, -2.0, 6.29, 1.2));
     } else {
       pad = { shape: 'circle', w: 1.5, h: 1.5, drill: 0.8 };
       name = 'TO-92 (leads at 2.54 mm)';
@@ -167,7 +181,7 @@ export function footprintOf(part: CPart): Footprint | null {
     const [x, y] = pos(p.at);
     return { pin: p.id, name: p.name, num: i + 1, x: r2(x), y: r2(y), ...pad, ...(i === 0 ? { shape: 'rect' as PadShape, h: pad.shape === 'oval' ? pad.h : pad.w } : {}) };
   });
-  return { name, prefix: PREFIX[t] ?? 'U', pads, lines, circles, box: courtyard(pads, lines, circles) };
+  return { name, prefix: PREFIX[t] ?? 'U', pads, lines, circles, box: courtyard(pads, lines, circles), body: thtBody(part, pads) };
 }
 
 /** Header for off-board connections (J1): one pad per net, 2.54 mm apart, labels from the EV-1 pin names. */
@@ -186,3 +200,88 @@ function courtyard(pads: FpPad[], lines: Footprint['lines'], circles: Footprint[
   const m = 0.25;
   return [r2(x0 - m), r2(y0 - m), r2(x1 + m), r2(y1 + m)];
 }
+
+// ------------------------------------------------------------------ surface mount (1.10.0)
+/** Generic land patterns (mm): pad centre pitch, pad width × height, body length × width × height. Own nominal values. */
+const CHIP = {
+  '0805': { pitch: 1.9, pw: 1.0, ph: 1.3, bl: 2.0, bw: 1.25, bh: 0.5 },
+  '1206': { pitch: 2.9, pw: 1.15, ph: 1.8, bl: 3.2, bw: 1.6, bh: 0.6 },
+  sod123: { pitch: 3.3, pw: 0.9, ph: 1.2, bl: 2.7, bw: 1.6, bh: 1.1 },
+} as const;
+export const SOIC = { pitch: 1.27, row: 5.4, pw: 0.6, ph: 1.55, bw: 3.9, bh: 1.5 };
+export const SOT23 = { pitch: 1.9, row: 2.2, pw: 0.8, ph: 1.0 };
+
+/** Surface-mount footprint of a part, or null when it goes through holes. Pad 1 is at the origin. */
+export function smdFootprint(part: CPart): Footprint | null {
+  const t = part.type;
+  const pins = pinsOf(part);
+  const smdPad = (pin: { id: string; name: string }, num: number, x: number, y: number, w: number, h: number, shape: PadShape = 'rect'): FpPad =>
+    ({ pin: pin.id, name: pin.name, num, x: r2(x), y: r2(y), shape, w, h, drill: 0, smd: true });
+  const fin = (name: string, pads: FpPad[], lines: Footprint['lines'], circles: Footprint['circles'], body: Body3d): Footprint =>
+    ({ name, prefix: PREFIX[t] ?? 'U', pads, lines, circles, box: courtyard(pads, lines, circles), smd: true, body });
+  if ((t === 'npn' || t === 'pnp' || t === 'nmos' || t === 'pmos') && pkgOf(t, part.props.pkg) === 'sot23') {
+    // Pin 1 base/gate, pin 2 emitter/source, pin 3 collector/drain (the usual SOT-23 order; the TO-92 pin order setting does not apply).
+    const at: Record<string, [number, number, number]> = { b: [1, 0, 0], g: [1, 0, 0], e: [2, SOT23.pitch, 0], s: [2, SOT23.pitch, 0], c: [3, SOT23.pitch / 2, -SOT23.row], d: [3, SOT23.pitch / 2, -SOT23.row] };
+    const pads = pins.map((p) => { const [n, x, y] = at[p.id] ?? [1, 0, 0]; return smdPad(p, n, x, y, SOT23.pw, SOT23.ph); });
+    const cx = SOT23.pitch / 2, cy = -SOT23.row / 2;
+    return fin('SOT-23', pads, [[cx - 1.45, cy - 0.65, cx + 1.45, cy - 0.65], [cx - 1.45, cy + 0.65, cx + 1.45, cy + 0.65]], [],
+      { kind: 'box', x: cx, y: cy, w: 2.9, d: 1.3, h: 1.0, color: 'black' });
+  }
+  const mount = mountOf(t, part.props);
+  if (mount === '0805' || mount === '1206' || mount === 'sod123') {
+    const c = CHIP[mount];
+    const pads = pins.slice(0, 2).map((p, i) => smdPad(p, i + 1, i * c.pitch, 0, c.pw, c.ph));
+    const cx = c.pitch / 2, hw = c.bw / 2 + 0.25;
+    const lines: Footprint['lines'] = [[cx - c.bl / 2 + 0.3, -hw, cx + c.bl / 2 - 0.3, -hw], [cx - c.bl / 2 + 0.3, hw, cx + c.bl / 2 - 0.3, hw]];
+    // Polarity: a bar next to the cathode (diodes and LEDs: the second pin).
+    if (t === 'diode' || t === 'zener' || t === 'led') lines.push([c.pitch + c.pw / 2 + 0.35, -hw, c.pitch + c.pw / 2 + 0.35, hw]);
+    const label = mount === 'sod123' ? 'SOD-123' : `${mount} (${c.bl} × ${c.bw} mm)`;
+    const color: Body3d['color'] = t === 'resistor' ? 'black' : t === 'capacitor' ? 'beige' : t === 'led' ? 'clear' : 'black';
+    return fin(label, pads, lines, [], { kind: 'box', x: cx, y: 0, w: c.bl, d: c.bw, h: c.bh, color });
+  }
+  if (mount === 'soic') {
+    const n = pins.length;
+    const pads = pins.map((p, i) => smdPad(p, i + 1, p.at[0] * SOIC.pitch, p.at[1] === 0 ? 0 : -SOIC.row, SOIC.pw, SOIC.ph));
+    const x1 = (n / 2 - 1) * SOIC.pitch, cx = x1 / 2, cy = -SOIC.row / 2, bl = (n / 2) * SOIC.pitch - 0.2;
+    const lines = rect(cx - bl / 2, cy - SOIC.bw / 2 + 0.6, cx + bl / 2, cy + SOIC.bw / 2 - 0.6);
+    return fin(`SOIC-${n}`, pads, lines, [[-0.9, 1.0, 0.25]], { kind: 'box', x: cx, y: cy, w: bl, d: SOIC.bw, h: SOIC.bh, color: 'black' });
+  }
+  return null;
+}
+
+/** Generic 3D body of a through-hole footprint, from its type and pads. */
+function thtBody(part: CPart, pads: FpPad[]): Body3d {
+  const t = part.type;
+  const xs = pads.map((p) => p.x), ys = pads.map((p) => p.y);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  const span = Math.max(x1 - x0, 2.54);
+  if (t === 'resistor' || t === 'inductor' || t === 'diode' || t === 'zener') {
+    const dia = t === 'resistor' ? 2.4 : t === 'inductor' ? 3.4 : 2.2;
+    return { kind: 'axial', x: cx, y: cy, w: Math.min(span - 2.5, t === 'resistor' ? 6.3 : 5), d: dia, h: dia, z: dia / 2 + 0.4, color: t === 'resistor' ? 'beige' : t === 'inductor' ? 'green' : 'black' };
+  }
+  if (t === 'led') { const d = ledSize(part.props.size); return { kind: 'dome', x: cx, y: cy, w: d, d, h: d * 1.7, color: 'red' }; }
+  if (t === 'led_rgb' || t === 'photodiode') return { kind: 'dome', x: cx, y: cy, w: 5, d: 5, h: 8.6, color: t === 'led_rgb' ? 'white' : 'black' };
+  if (t === 'capacitor') {
+    const can = capCan(Number(part.props.farads) || 10e-6, capVolts(part.props.vmax));
+    return { kind: 'cyl', x: cx, y: cy, w: can.dia, d: can.dia, h: can.h, color: 'blue' };
+  }
+  if (DIP_BODY.has(t)) {
+    const row = y1 - y0;
+    return { kind: 'box', x: cx, y: cy, w: span + 1.6, d: Math.max(2, row - 1.3), h: 3.3, color: 'black' };
+  }
+  if (t === 'npn' || t === 'pnp' || t === 'nmos' || t === 'pmos' || t === 'darlington' || t === 'regulator') {
+    const pkg = t === 'darlington' || t === 'regulator' ? 'to220' : pkgOf(t, part.props.pkg);
+    if (pkg === 'to220') return { kind: 'box', x: cx, y: cy - 0.9, w: 10.2, d: 4.5, h: 15.5, color: 'black' };
+    if (pkg === 'to126') return { kind: 'box', x: cx, y: cy - 0.4, w: 8, d: 3.2, h: 11, color: 'black' };
+  }
+  if (t === 'npn' || t === 'pnp' || t === 'nmos' || t === 'pmos' || t === 'tmp36' || t === 'ir_receiver') return { kind: 'cyl', x: cx, y: cy - 0.4, w: 4.8, d: 4.8, h: 4.6, color: 'black' };
+  if (t === 'button') return { kind: 'box', x: cx, y: cy, w: 6, d: 6, h: 3.5, color: 'black' };
+  if (t === 'relay' || t === 'relay_dpdt') return { kind: 'box', x: cx, y: cy, w: span + 4, d: Math.max(10, y1 - y0 + 4), h: 15, color: 'blue' };
+  if (t === 'seg7' || t === 'seg7x4') return { kind: 'box', x: cx, y: cy, w: span + 3, d: 19, h: 8, color: 'grey' };
+  if (t === 'piezo') return { kind: 'cyl', x: cx, y: cy, w: 12, d: 12, h: 9.5, color: 'black' };
+  if (TERMINAL.has(t)) return { kind: 'box', x: cx, y: cy - 0.2, w: 10.1, d: 7.6, h: 10, color: 'green' };
+  if (HEADER.has(t)) return { kind: 'box', x: cx, y: cy, w: span + 2.54, d: 2.54, h: 2.5, color: 'black' };
+  return { kind: 'box', x: cx, y: cy, w: span + 2, d: Math.max(2.5, y1 - y0 + 2), h: 3, color: 'grey' };
+}
+const DIP_BODY = DIP;

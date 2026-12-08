@@ -8,7 +8,7 @@ import { CATALOG, LED_COLORS, PALETTE_GROUPS, parseOhms, parseQty, partBox, part
 import { TDIV_STEPS } from '../sim/transient';
 import { COUNTER_GATES, counterGate, ENC_PPR, encPpr, ENC_RATIOS, encRatio, EXPANDER_CHIPS, expanderAddr, LCD_I2C_ADDRS, LOGIC_TDIVS, logicTdiv, parsePattern, PATTERN_RATES, patternRate } from '../variants';
 import type { Breakpoint } from '../mcu/interp';
-import { BJT_PINOUTS, BULBS, LED_SIZES, ledSize, CAP_KINDS, CAP_VOLTS, capVolts, DIP_SWITCH_N, dipSwitchN, FRUITS, GEAR_RATIOS, gearRatio, HEADER_N, headerN, IC_REF, MOS_PINOUTS, pinoutOf, pkgOf, PKGS, RELAY_COILS, relayCoil, REGULATORS, regulatorOf, RES_WATTS, resWatts, SEG7_COMMON, seg7Common, SOLAR, STRIP_N, stripN, wattsLabel, ZENER_VOLTS, zenerVolts } from '../variants';
+import { mountOf, mountsOf, BJT_PINOUTS, BULBS, LED_SIZES, ledSize, CAP_KINDS, CAP_VOLTS, capVolts, DIP_SWITCH_N, dipSwitchN, FRUITS, GEAR_RATIOS, gearRatio, HEADER_N, headerN, IC_REF, MOS_PINOUTS, pinoutOf, pkgOf, PKGS, RELAY_COILS, relayCoil, REGULATORS, regulatorOf, RES_WATTS, resWatts, SEG7_COMMON, seg7Common, SOLAR, STRIP_N, stripN, wattsLabel, ZENER_VOLTS, zenerVolts } from '../variants';
 import { IR_KEYS } from '../sim/peripherals';
 import { C, WIRE_COLORS } from '../colors';
 import { EXAMPLES, sketches } from '../examples';
@@ -1551,6 +1551,9 @@ export class CircuitWorkspace {
         break;
       default: break;
     }
+    // 1.10.0: how the part goes on the PCB (through hole, SMD, wide DIP); only the footprint changes.
+    const mounts = mountsOf(p.type, p.props);
+    if (mounts) box.append(choice('mount', ct('mount'), mounts.map((m) => [m, ct(`mount_${m}` as CKey)]), mountOf(p.type, p.props), String), h('p', { class: 'cx-muted cx-small' }, ct('mountHelp')));
     if (this.engine?.analog && (p.type === 'scope' || p.type === 'funcgen')) box.append(h('p', { class: 'cx-muted cx-small', 'data-testid': 'sim-step' }, `${ct('simStep')}: ${formatValue(this.engine.analog.h, 's', getLang())}`));
     box.append(h('div', { class: 'cx-row cx-actions' },
       h('button', { class: 'cx-btn', disabled: running, onclick: () => this.rotateSel(), 'aria-label': ct('rotate') }, '⟳'),
