@@ -4,6 +4,7 @@ import { TDIV_STEPS } from '../sim/transient';
 import { BJT_PINOUTS, CAP_VOLTS, capVolts, IC_REF, MOS_PINOUTS, pinoutOf, pkgOf, PKGS, RELAY_COILS, relayCoil, RES_WATTS, resWatts, SEG7_COMMON, seg7Common, wattsLabel } from '../variants';
 import { C, WIRE_COLORS } from '../colors';
 import { EXAMPLES, sketches } from '../examples';
+import { TUTORIALS, tutorialSteps, tutorialText, type Tutorial } from '../tutorials';
 import { ct, errText, ledName, partName, pinLabel, type CKey } from '../i18n';
 import type { CircuitDoc, CPart, CWire, PartType, Pt, Rot } from '../model';
 import { newId, ptKey, samePt } from '../model';
@@ -174,7 +175,9 @@ export class CircuitWorkspace {
     search.addEventListener('input', fill);
     fill();
     const exList = h('div', { class: 'cx-plist' }, ...EXAMPLES.map((ex) => h('button', { class: 'cx-pitem', 'data-testid': `example-${ex.id}`, onclick: () => this.insertExample(ex.id) }, h('span', { class: 'cx-pdot', 'data-cat': 'example' }), ct(ex.name))));
-    const palette = h('aside', { class: 'cx-panel cx-left', 'aria-label': ct('parts') }, h('h2', {}, ct('parts')), search, list, h('h2', {}, ct('examples')), exList);
+    const tutList = h('div', { class: 'cx-plist' }, ...TUTORIALS.map((t) => h('button', { class: 'cx-pitem', 'data-testid': `tutorial-${t.id}`, onclick: () => this.openTutorial(t.id) }, h('span', { class: 'cx-pdot', 'data-cat': 'tutorial' }), tutorialText(t.title))));
+    const palette = h('aside', { class: 'cx-panel cx-left', 'aria-label': ct('parts') }, h('h2', {}, ct('parts')), search, list,
+      h('h2', { 'data-testid': 'grp-tutorials' }, ct('tutorials')), tutList, h('h2', {}, ct('examples')), exList);
 
     // Canvas
     this.svg = s('svg', { class: 'cx-svg', 'data-testid': 'cx-canvas', tabindex: 0, role: 'application', 'aria-label': ct('modeCircuit') });
@@ -186,6 +189,7 @@ export class CircuitWorkspace {
     this.svg.append(defs, this.world);
     this.els.hint = h('div', { class: 'cx-hint', 'data-testid': 'cx-hint' });
     this.els.tip = h('div', { class: 'cx-tip', 'data-testid': 'cx-tip', hidden: true });
+    this.els.tut = h('section', { class: 'cx-tut', 'data-testid': 'tutorial-panel', hidden: true, 'aria-live': 'polite' });
     const cam = (id: CameraPreset | 'fit', label: string) => h('button', { class: 'cx-btn', 'data-testid': `cx3d-${id}`, title: label, 'aria-label': label, onclick: () => { if (id === 'fit') this.v3d?.fit(); else this.v3d?.setPreset(id); } }, label);
     this.els.host3d = h('div', { class: 'cx-3d', 'data-testid': 'cx-3d', hidden: true, role: 'img', 'aria-label': ct('view3dLabel') },
       h('div', { class: 'cx-3d-tools', role: 'toolbar', 'aria-label': ct('camera') }, cam('top', ct('camTop')), cam('iso', ct('camIso')), cam('front', ct('camFront')), cam('fit', ct('fit'))),
@@ -195,7 +199,7 @@ export class CircuitWorkspace {
       this.schSvg as unknown as Node,
       h('div', { class: 'cx-3d-tools', role: 'toolbar' }, h('button', { class: 'cx-btn', 'data-testid': 'sch-export', onclick: () => this.exportSchematic() }, ct('exportSvg'))),
       h('div', { class: 'cx-3d-note', 'data-testid': 'cx-sch-note' }, ct('schematicHelp')));
-    const canvas = h('div', { class: 'cx-canvas' }, this.svg as unknown as Node, this.els.host3d, this.els.hostSch, this.els.hint, this.els.tip);
+    const canvas = h('div', { class: 'cx-canvas' }, this.svg as unknown as Node, this.els.host3d, this.els.hostSch, this.els.hint, this.els.tip, this.els.tut);
     canvas.addEventListener('dragover', (e) => e.preventDefault());
     canvas.addEventListener('drop', (e) => { const t = e.dataTransfer?.getData('text/x-elecvocad-part') as PartType; if (t && CATALOG[t]) { e.preventDefault(); this.placeAt(t, this.toWorld(e.clientX, e.clientY)); } });
     this.bindCanvas();
@@ -698,6 +702,45 @@ export class CircuitWorkspace {
     this.store.run(ct('newCircuit'), () => ({ v: 1, parts: [], wires: [] }), { sel: { parts: [], wires: [] } });
     this.fit();
   }
+  // ---------------------------------------------------------------- tutorials
+  private tut: { t: Tutorial; step: number; mem: Record<string, boolean>; done: boolean } | null = null;
+  /** Load a tutorial circuit (it replaces the document; Ctrl+Z brings the previous one back) and show its steps. */
+  openTutorial(id: string) {
+    if (!this.guard()) return;
+    const t = TUTORIALS.find((x) => x.id === id);
+    if (!t) return;
+    const doc = t.build();
+    const had = this.store.doc.parts.length > 0;
+    this.store.run(tutorialText(t.title), () => doc, { sel: { parts: [], wires: [] } });
+    this.tut = { t, step: 0, mem: {}, done: false };
+    this.renderTutorial();
+    this.fit();
+    if (had) this.toast(ct('tutReplaced'));
+  }
+  private renderTutorial() {
+    const box = this.els.tut;
+    const st = this.tut;
+    box.hidden = !st;
+    if (!st) { box.replaceChildren(); return; }
+    const steps = tutorialSteps(st.t);
+    const go = (d: number) => { st.step = Math.max(0, Math.min(steps.length - 1, st.step + d)); this.renderTutorial(); };
+    box.dataset.tutorial = st.t.id;
+    box.replaceChildren(
+      h('div', { class: 'cx-row cx-tut-head' }, h('h3', {}, tutorialText(st.t.title)),
+        h('button', { class: 'cx-btn', 'data-testid': 'tutorial-close', 'aria-label': ct('close'), onclick: () => { this.tut = null; this.renderTutorial(); } }, '✕')),
+      h('p', { class: `cx-tut-goal ${st.done ? 'done' : ''}`, 'data-testid': 'tutorial-goal', 'data-done': st.done ? '1' : '' }, `${st.done ? '✓' : '◎'} ${ct('tutGoal')}: ${tutorialText(st.t.goal)}`),
+      h('ol', { class: 'cx-tut-steps' }, ...steps.map((txt, i) => h('li', { class: i === st.step ? 'on' : i < st.step ? 'past' : '', 'data-testid': `tutorial-step-${i + 1}`, 'aria-current': i === st.step ? 'step' : undefined }, txt))),
+      h('div', { class: 'cx-row' },
+        h('button', { class: 'cx-btn', 'data-testid': 'tutorial-prev', disabled: st.step === 0, onclick: () => go(-1) }, `◀ ${ct('tutPrev')}`),
+        h('span', { class: 'cx-muted cx-small', 'data-testid': 'tutorial-count' }, ct('tutStepOf', String(st.step + 1), String(steps.length))),
+        h('button', { class: 'cx-btn', 'data-testid': 'tutorial-next', disabled: st.step === steps.length - 1, onclick: () => go(1) }, `${ct('tutNext')} ▶`)));
+  }
+  private checkTutorial(v: FrameView) {
+    const st = this.tut;
+    if (!st || st.done) return;
+    const serial = [...this.serialBy.values()].map((l) => l.join('\n')).join('\n');
+    if (st.t.check({ doc: this.store.doc, parts: v.parts, serial }, st.mem)) { st.done = true; this.renderTutorial(); this.toast(ct('tutDone')); }
+  }
   insertExample(id: string) {
     if (!this.guard()) return;
     const ex = EXAMPLES.find((x) => x.id === id);
@@ -907,6 +950,7 @@ export class CircuitWorkspace {
       if (p.type === 'pot') d.setPos?.(Number(this.engine?.live.get(p.id)?.pos ?? p.props.pos ?? 0.5));
     }
     this.renderAlerts(v.alerts);
+    this.checkTutorial(v);
     this.v3d?.applyFrame(v, { boardTx: performance.now() - this.lastSerialAt < 120, live: this.engine?.live });
     this.els.time.textContent = fmtTime(v.timeUs);
     this.els.time.dataset.us = String(Math.round(v.timeUs));

@@ -5,6 +5,7 @@ import { Hd44780, glyphRows, LCD_SIZES } from '../../src/circuits/sim/hd44780';
 import { echoWidthUs, soundSpeed } from '../../src/circuits/sim/peripherals';
 import { compileSketch } from '../../src/circuits/mcu/interp';
 import { AvrBoard } from '../../src/circuits/mcu/avr-board';
+import { TUTORIALS } from '../../src/circuits/tutorials';
 import { parsePlotLine, SerialPlotter, PLOT_POINTS } from '../../src/circuits/ui/plotter';
 import { hexOf } from '../fixtures/avr-programs';
 import { doc, part, pin, wire } from './circuit-helpers';
@@ -288,5 +289,61 @@ nib:
     avr.run(101, 1e12);
     avr.setInputs(() => 0); // held: not overwritten
     expect(avr.cpu.data[0x23] & 1).toBe(1);
+  });
+});
+
+describe('F2-US-31 starter tutorials', () => {
+  const sim = (d: CircuitDoc, ms: number, during?: (e: SimEngine, t: number) => void) => {
+    const e = new SimEngine(d);
+    let serial = '';
+    e.onSerial = (_id, t) => { serial += t; };
+    const errs = e.start();
+    const mem: Record<string, boolean> = {};
+    let done = false;
+    const tut = (id: string) => TUTORIALS.find((x) => x.id === id)!;
+    const frames: ReturnType<SimEngine['frame']>[] = [];
+    for (let t = 0; t < ms; t += 16) { during?.(e, t); frames.push(e.frame(16, 1e9)); }
+    return { errs, frames, check: (id: string) => { for (const f of frames) done = tut(id).check({ doc: d, parts: f.parts, serial }, mem) || done; return done; } };
+  };
+  it('five tutorials with title, goal and the same number of steps in Spanish and English', () => {
+    expect(TUTORIALS.length).toBe(5);
+    for (const t of TUTORIALS) {
+      expect(t.title.es && t.title.en && t.goal.es && t.goal.en).toBeTruthy();
+      expect(t.steps.es.length).toBeGreaterThanOrEqual(4);
+      expect(t.steps.en.length).toBe(t.steps.es.length);
+    }
+  });
+  it('1. first LED: dark until the missing wire is drawn, then the goal is reached', () => {
+    const d = TUTORIALS[0].build();
+    expect(sim(d, 200).check('first-led')).toBe(false);
+    const led = d.parts.find((p) => p.type === 'led')!, bat = d.parts.find((p) => p.type === 'battery9v')!;
+    const fixed = { ...d, wires: [...d.wires, wire(pin(led, 'k'), pin(bat, 'neg'))] };
+    const r = sim(fixed, 200);
+    expect(r.errs).toEqual([]);
+    expect(r.check('first-led')).toBe(true);
+    expect(r.frames.at(-1)!.alerts).toEqual([]);
+  });
+  it('2. push button: LED only while pressed', () => {
+    const d = TUTORIALS[1].build();
+    const btn = d.parts.find((p) => p.type === 'button')!;
+    expect(sim(d, 200).check('push-button')).toBe(false);
+    expect(sim(d, 300, (e, t) => { if (t === 96) e.press(btn.id, true); }).check('push-button')).toBe(true);
+  });
+  it('3. multimeter reads 6 V across the 2 kΩ resistor', () => {
+    const r = sim(TUTORIALS[2].build(), 100);
+    expect(r.check('multimeter')).toBe(true);
+  });
+  it('4. first program: the LED is seen on and off', () => {
+    const r = sim(TUTORIALS[3].build(), 2300);
+    expect(r.errs).toEqual([]);
+    expect(r.check('first-program')).toBe(true);
+  });
+  it('5. read a button: «pulsado» only after pressing', () => {
+    const d = TUTORIALS[4].build();
+    const btn = d.parts.find((p) => p.type === 'button')!;
+    const idle = sim(d, 300);
+    expect(idle.errs).toEqual([]);
+    expect(idle.check('read-button')).toBe(false);
+    expect(sim(d, 400, (e, t) => { if (t === 160) e.press(btn.id, true); }).check('read-button')).toBe(true);
   });
 });
