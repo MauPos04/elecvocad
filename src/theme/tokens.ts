@@ -123,6 +123,8 @@ export interface ThemeParts {
   lcdBlueLit: CssColor; lcdBlueDim: CssColor; lcdBlueInk: CssColor; lcdGreenLit: CssColor; lcdGreenDim: CssColor; lcdGreenInk: CssColor;
   /** Cable colour 9 («Gris»; the nine Okabe–Ito wires live in `circuits.wires`). */
   wireGrey: CssColor;
+  /** PCB view (1.5.0): substrate, front and back copper, pads, silkscreen, drill holes, ratsnest and DRC markers. */
+  pcbBoard: CssColor; pcbCopperF: CssColor; pcbCopperB: CssColor; pcbPad: CssColor; pcbSilk: CssColor; pcbDrill: CssColor; pcbRats: CssColor; pcbDrc: CssColor;
   /** LED lens colour when off / lit, by LED colour. */
   led: Record<'red' | 'yellow' | 'green' | 'blue' | 'white', { off: CssColor; on: CssColor }>;
   /** Resistor colour-code bands. */

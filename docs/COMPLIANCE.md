@@ -142,3 +142,21 @@ Sin dependencias nuevas (runtime ni dev). `npm run licenses`, `check:compliance`
 | Textos de interfaz ES/EN («Ejemplos 3D», nombres de los ejemplos) | Texto | Propios | Propio (Apache-2.0) | — |
 
 Revisión de la fase 1.4.0: sin hallazgos. Los ejemplos no reproducen modelos, personajes ni productos de terceros; el catálogo no copia el aspecto, los iconos ni los textos del editor de referencia.
+
+### 1.5.0 — editor de PCB básico y exportación Gerber/Excellon (ADR 0015)
+
+Dependencia nueva **solo de desarrollo**: `@tracespace/parser` 5.0.0-next.0 (MIT), con `moo` (BSD-3-Clause) y los tipos `@types/moo`, `@types/unist` (MIT). Lee los archivos exportados en las pruebas unitarias y e2e; no entra en el paquete de la aplicación. Sin dependencias nuevas de ejecución. `npm run licenses`, `check:compliance` y `check:brand` en verde sin cambios en los scripts.
+
+| Elemento | Tipo | Origen | Licencia / base | Referencia |
+|---|---|---|---|---|
+| Huellas de inserción (axiales, radiales, LED, TO-92, TO-220, DIP con filas a 7,62 mm, pulsador 6 × 6 mm, display de 7 segmentos, relé, tiras de pines, borneras de 5,08 mm) | Gráficos / datos | Generadas por código propio a partir de la rejilla de 2,54 mm de cada pieza y de medidas genéricas de encapsulados comunes; diámetros de taladro y pads elegidos por el proyecto; no se copió ninguna biblioteca de huellas | Propio (Apache-2.0) | ADR 0015 |
+| Escritor Gerber RS-274X (formato 4.6 mm, aperturas C/R/O, atributos de archivo) y Excellon (métrico, decimal) | Algoritmo | Código propio a partir de la descripción pública de los formatos (estructura y comandos, no texto ni figuras) | Propio (Apache-2.0) | ADR 0015 |
+| ZIP sin compresión y CRC-32 | Algoritmo | Código propio a partir de la estructura pública del formato ZIP y del polinomio estándar de CRC-32 | Propio (Apache-2.0) | — |
+| Conectividad, líneas de conexión pendientes (árbol mínimo por red) y DRC | Algoritmo | Propios (`src/circuits/pcb/board.ts`) | Propio (Apache-2.0) | — |
+| Reglas por defecto (separación 0,25 mm, ancho mínimo 0,25 mm, borde 0,5 mm, máscara +0,1 mm) | Datos | Valores genéricos redondeados por el proyecto, no tomados de un fabricante concreto | Conocimiento general | — |
+| Ejemplo «PCB: LED con pila» y colores de la vista PCB | Contenido / gráficos | Propios | Propio (Apache-2.0) | — |
+| Textos de interfaz ES/EN | Texto | Propios | Propio (Apache-2.0) | — |
+| `@tracespace/parser` (lector Gerber/Excellon, solo pruebas) | Dependencia de desarrollo | npm | MIT (+ `moo` BSD-3-Clause) | — |
+
+Revisión de la fase 1.5.0: sin hallazgos. No se usó código de editores de PCB, bibliotecas de huellas ni modelos 3D de terceros; la interfaz no imita a ningún editor de PCB existente. La exportación no está verificada por un fabricante y así se dice en la interfaz, en los archivos y en la documentación.
+

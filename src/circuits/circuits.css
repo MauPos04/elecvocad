@@ -246,3 +246,25 @@ body.mode-circuit #app { visibility: hidden; }
 .cx-root.view-3d .cx-tut { display: none; }
 /* Serial plotter (1.3.0). */
 .cx-plot { width: 100%; height: 180px; display: block; border-radius: 6px; }
+
+/* PCB view (1.5.0) */
+.cx-pcbhost { position: absolute; inset: 0; background: var(--cx-canvas-bg); }
+.cx-pcbhost[hidden] { display: none; }
+.cx-pcb-svg { display: block; width: 100%; height: 100%; touch-action: none; cursor: default; outline: none; }
+.cx-pcb-svg.routing { cursor: crosshair; }
+.cx-pcb-fp { cursor: move; }
+.cx-pcb-svg.routing .cx-pcb-fp { cursor: crosshair; }
+.cx-pcb-ref { font-family: var(--font-mono, monospace); }
+.cx-pcb-panel { position: absolute; top: 8px; right: 8px; bottom: 44px; width: 250px; overflow: auto; padding: 8px 10px; border: 1px solid var(--cx-border); border-radius: 8px; background: var(--cx-surface); color: var(--cx-text); font-size: 13px; display: flex; flex-direction: column; gap: 6px; }
+.cx-pcb-panel h3 { margin: 0; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--cx-text-muted); }
+.cx-pcb-panel .cx-field { display: flex; flex-direction: column; gap: 2px; }
+.cx-pcb-panel .cx-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.cx-pcb-panel input[type=number] { width: 80px; }
+.cx-pcb-panel .cx-seg button { padding: 3px 10px; }
+.cx-pcb-panel p { margin: 0; }
+.cx-pcb-drc { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; max-height: 180px; overflow: auto; }
+.cx-pcb-drc button { width: 100%; text-align: left; border: 0; border-radius: 4px; padding: 3px 6px; font-size: 12px; background: var(--cx-sim-err-bg); color: var(--cx-sim-err-text); cursor: pointer; }
+.cx-pcb-drcstate { font-weight: 600; }
+.cx-pcb-drcstate.ok { color: var(--cx-success); }
+.cx-pcb-drcstate.bad { color: var(--cx-danger); }
+.cx-pcb-note { right: 270px; }

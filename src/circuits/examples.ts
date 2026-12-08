@@ -4,6 +4,7 @@ import type { CircuitDoc, CPart, CWire, PartType, Pt, Rot } from './model';
 import { newId } from './model';
 import type { CKey } from './i18n';
 import { getLang } from '../core/lang';
+import { withExamplePcb } from './pcb/example';
 
 /** Example sketches in Spanish (default UI language). */
 export const SKETCHES_ES = {
@@ -856,6 +857,8 @@ export const EXAMPLES: { id: string; name: CKey; build: () => CircuitDoc }[] = [
     b.wire(b.pin(r, 'p2'), neg, 0, [[15, 23], [3, 23]]);
     return b.doc();
   } },
+  // 1.5.0: the first example laid out on a printed circuit board (PCB view).
+  { id: 'pcb', name: 'ex_pcb', build: () => withExamplePcb(EXAMPLES[0].build()) },
 ];
 
 /** Generator → series part → capacitor to COM, with a 2-channel oscilloscope on the input and on the capacitor. */

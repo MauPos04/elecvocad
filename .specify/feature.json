@@ -1,5 +1,5 @@
 {
-  "feature": "007-3d-shapes",
+  "feature": "008-pcb-editor",
   "updated": "2026-12-07",
-  "note": "Active feature folder under specs/. 1.4.0 brings the sixteen 3D shapes back to the catalogue and adds five 3D examples (ROADMAP P-404, ADR 0014). Changing a Git branch does not change this value; edit this file when you start a different feature."
+  "note": "Active feature folder under specs/. 1.5.0 adds a basic PCB editor: footprints, placement, two-layer tracks, simple DRC, Gerber and Excellon export (ROADMAP P-405, ADR 0015). Changing a Git branch does not change this value; edit this file when you start a different feature."
 }

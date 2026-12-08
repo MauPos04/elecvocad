@@ -1,15 +1,15 @@
 # Fase 2 (Circuitos): criterios de aceptación → pruebas
 
-> Mapa de los **104 criterios** de la spec de circuitos cerrada (25 historias; resumen vivo en `specs/002-circuits/spec.md`) a su estado en la **1.0**, más los criterios añadidos en la 1.1 (F2-US-26 y F2-US-27, simulación en el tiempo y variantes: `specs/004-transient-analysis/spec.md`) en la 1.2 (F2-US-20.3 y F2-US-28, esquema y circuitos integrados: `specs/005-schematic-and-ics/spec.md`) y en la 1.3 (F2-US-29 a F2-US-31, LCD, sensor ultrasónico y tutoriales; F2-US-14.5 y F2-US-16.6 pasan a ✅: `specs/006-lcd-boards-plotter/spec.md`). Fecha: 2026-12-07 (hora de Bogotá). El ❌ de prioridad S que queda está detallado en `ROADMAP.md` (1.1).
+> Mapa de los **104 criterios** de la spec de circuitos cerrada (25 historias; resumen vivo en `specs/002-circuits/spec.md`) a su estado en la **1.0**, más los criterios añadidos en la 1.1 (F2-US-26 y F2-US-27, simulación en el tiempo y variantes: `specs/004-transient-analysis/spec.md`) en la 1.2 (F2-US-20.3 y F2-US-28, esquema y circuitos integrados: `specs/005-schematic-and-ics/spec.md`) en la 1.3 (F2-US-29 a F2-US-31, LCD, sensor ultrasónico y tutoriales; F2-US-14.5 y F2-US-16.6 pasan a ✅: `specs/006-lcd-boards-plotter/spec.md`) y en la 1.5 (F2-US-32, editor de PCB básico: `specs/008-pcb-editor/spec.md`). Fecha: 2026-12-07 (hora de Bogotá). El ❌ de prioridad S que queda está detallado en `ROADMAP.md` (1.1).
 
-**Resumen (129 criterios en 1.3.0):** ✅ cubierto por prueba automática: **91** · 🟡 implementado, verificación manual o parcial: **37** · ⏭ pendiente (no bloquea): **0** · ❌ pendiente (prioridad S): **1**.
+**Resumen (137 criterios en 1.5.0):** ✅ cubierto por prueba automática: **99** · 🟡 implementado, verificación manual o parcial: **37** · ⏭ pendiente (no bloquea): **0** · ❌ pendiente (prioridad S): **1**.
 
 ## Leyenda de pruebas
-- **U-trans** `tests/unit/transient.test.ts` · **U-teng** `tests/unit/transient-engine.test.ts` · **U-3d** `tests/unit/circuit3d.test.ts` · **U-var** `tests/unit/variants.test.ts` · **E-analog** `e2e/analog.spec.ts` (1.1.0) · **U-ics** `tests/unit/ics.test.ts` · **U-opamp** `tests/unit/opamp.test.ts` · **E-ics** `e2e/ics.spec.ts` (1.2.0) · **U-p3** `tests/unit/phase3.test.ts` · **U-tiny** `tests/unit/attiny85-spike.test.ts` · **E-p3** `e2e/phase3.spec.ts` (1.3.0).
+- **U-trans** `tests/unit/transient.test.ts` · **U-teng** `tests/unit/transient-engine.test.ts` · **U-3d** `tests/unit/circuit3d.test.ts` · **U-var** `tests/unit/variants.test.ts` · **E-analog** `e2e/analog.spec.ts` (1.1.0) · **U-ics** `tests/unit/ics.test.ts` · **U-opamp** `tests/unit/opamp.test.ts` · **E-ics** `e2e/ics.spec.ts` (1.2.0) · **U-p3** `tests/unit/phase3.test.ts` · **U-tiny** `tests/unit/attiny85-spike.test.ts` · **E-p3** `e2e/phase3.spec.ts` (1.3.0) · **U-pcb** `tests/unit/pcb.test.ts` · **E-pcb** `e2e/pcb.spec.ts` (1.5.0).
 - **U-solver** `tests/unit/circuit-solver.test.ts` · **U-interp** `tests/unit/arduino-interp.test.ts` · **U-engine** `tests/unit/circuit-engine.test.ts` · **U-examples** `tests/unit/circuit-examples.test.ts`.
 - **E-…** `e2e/circuits.spec.ts`: E-led «LED + resistencia + pila 9 V construido a mano…», E-danado «sin resistencia el LED se daña…», E-blink «Blink… 0,5 Hz», E-pulsador, E-pot «potenciómetro… monitor serie», E-error «error de compilación…», E-guardar «guardar y reabrir…», E-instr «servo, LDR/TMP36 y multímetro», E-bloques «programa de bloques por defecto…», E-marca «F2-US-25…», E-rend «F2-US-23.2 / 15.4…».
 - **check:brand** `scripts/check-brand-ui.mjs` (parte de `npm run check`).
-- Capturas: `../screenshots-qa-circuits/` (fuera del repo) (c01–c11).
+- Capturas: `../screenshots-qa-circuits/` (fuera del repo) (c01–c11; p01–p04 de la PCB).
 
 ## Tabla
 | Criterio | Estado | Qué se comprueba / nota | Prueba |
@@ -142,10 +142,18 @@
 | F2-US-30.1 | ✅ | Sensor ultrasónico: eco de 2·d/c (≈ 58 µs/cm a 20 °C, c = 331,3 + 0,606·T); `pulseIn` del ejemplo lee la distancia ±1 cm y sigue el deslizador durante la simulación | U-p3 «F2-US-30», E-p3 «F2-US-30» |
 | F2-US-30.2 | ✅ | Sin disparo `pulseIn` agota el tiempo y da 0; fuera de rango, pulso de 38 ms | U-p3 «F2-US-30» |
 | F2-US-31 | ✅ | Cinco tutoriales de iniciación (primer LED, pulsador, multímetro, primer programa, leer un botón) en español e inglés, 5 pasos cada uno; el objetivo solo se cumple cuando el circuito hace lo pedido (p. ej. tras dibujar el cable que falta) | U-p3 «F2-US-31», E-p3 «F2-US-31» |
+| F2-US-32.1 | ✅ | Vista PCB: una huella por pieza que la tiene (protoboards e instrumentos fuera), cabecera J1 con una pista por red que llega a la EV-1 (D13 y GND en Blink); cada pad lleva la red de su pata | U-pcb «F2-US-32.1», E-pcb «F2-US-32.3/32.4» |
+| F2-US-32.2 | ✅ | Huellas según variante: paso de la resistencia por potencia (7,62–20,32 mm), orden de patas del transistor por patillaje, capacitor 2,54/5,08 mm por diámetro, DIP con filas a 7,62 mm, pin 1 cuadrado, anillo ≥ 0,6 mm, sin pads solapados | U-pcb «F2-US-32.2» |
+| F2-US-32.3 | ✅ | Arrastre en rejilla de 1,27 mm, rotación R a 90°, deshacer con Ctrl+Z, tamaño de placa 10–300 mm, guardado y reabierto en la vista PCB; proyectos sin `pcb` se abren igual | U-pcb «F2-US-32.3», E-pcb «F2-US-32.3/32.4» |
+| F2-US-32.4 | ✅ | Pista de pad a pad en la capa activa: une los pads y quita su línea de conexión pendiente; L cambia de capa, ancho 0,25–3 mm, Supr borra; una pista que une dos redes aparece como cortocircuito | U-pcb «F2-US-32.4», E-pcb «F2-US-32.3/32.4», «F2-US-32.7» |
+| F2-US-32.5 | ✅ | DRC: separación (0,25 mm), ancho mínimo, borde, fuera de placa, huellas solapadas, sin rutear y extremo suelto, cada uno con posición y marca en la placa; el ejemplo sale limpio | U-pcb «F2-US-32.5», E-pcb «F2-US-32.1/32.5/32.6» |
+| F2-US-32.6 | ✅ | Gerber RS-274X (cobre, máscara ×2, serigrafía, contorno) y Excellon leídos por un lector independiente (`@tracespace/parser`, MIT, solo en pruebas): un flash por pad, un trazo por segmento con el ancho de la pista, contorno cerrado del tamaño de la placa, un taladro por pad con su diámetro; ZIP con CRC32 comprobado | U-pcb «F2-US-32.6», E-pcb «F2-US-32.1/32.5/32.6» |
+| F2-US-32.7 | ✅ | Textos ES/EN, tema claro y noche; redibujado completo del ejemplo (placa, conectividad, DRC y SVG) por debajo de un fotograma: mediana 1,2–1,4 ms | E-pcb «F2-US-32.7» |
+| F2-US-32.8 | ✅ | La interfaz, los archivos exportados (comentario de cabecera), el CHANGELOG, el README y la spec dicen que ningún fabricante ha verificado la exportación y que hay que revisarla antes de pedir la placa | E-pcb «F2-US-32.1/32.5/32.6», U-pcb «F2-US-32.6» |
 | F2-US-26.7 | 🟡 | Tiempo real: un fotograma nunca excede mucho su presupuesto (automático); circuito típico (Blink + NPN + PWM + capacitor + osciloscopio) medido a ×1,0 con 4,3 ms de media por fotograma (manual) | U-teng «F2-US-23.2», medición manual |
 
 ## Cómo ejecutar
 ```bash
 npm run check                                  # tipos, unitarias, licencias, cumplimiento y marca
-E2E_PORT=5189 SCREENSHOT_DIR_CIRCUITS=../screenshots-qa-circuits npx playwright test e2e/circuits.spec.ts e2e/analog.spec.ts e2e/ics.spec.ts e2e/phase3.spec.ts
+E2E_PORT=5189 SCREENSHOT_DIR_CIRCUITS=../screenshots-qa-circuits npx playwright test e2e/circuits.spec.ts e2e/analog.spec.ts e2e/ics.spec.ts e2e/phase3.spec.ts e2e/pcb.spec.ts
 ```
