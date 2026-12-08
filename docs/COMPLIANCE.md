@@ -228,3 +228,25 @@ Sin dependencias nuevas (runtime ni dev): 60 dependencias de ejecución + 3 comp
 | Nombres: «Análisis», «Puerto», «Subcircuito», «Lista de componentes»; SPICE solo como nombre del formato de intercambio | Nombres | Nombres genéricos; SPICE se nombra como formato, sin logotipos ni marcas de un fabricante | — | — |
 
 Revisión de la fase 1.8.0: sin hallazgos. No se usaron archivos SPICE ni hojas de datos de fabricantes, bibliotecas de un motor SPICE, activos de terceros, bibliotecas de huellas, símbolos o modelos 3D de terceros. Las bibliotecas y las opciones de la lista de componentes se quedan en el navegador. El análisis de ruido, la distorsión (THD), la importación de definiciones `.subckt`, de MOSFET de canal P, de fuentes controladas y de inductancias acopladas, y la colocación de un bloque entero como una sola huella en la PCB no se hicieron y así se dice en la documentación.
+
+
+### 1.9.0 — herramientas del editor 3D (ADR 0019)
+
+Sin dependencias nuevas (runtime ni dev): 60 dependencias de ejecución + 3 componentes vendorizados + 98 paquetes de desarrollo. Blockly (Apache-2.0) ya estaba como dependencia de circuitos y se reutiliza, cargado bajo demanda. `npm run licenses`, `check:compliance`, `check:brand` y `check:theme` en verde sin cambios en los scripts.
+
+| Elemento | Tipo | Origen | Licencia / base | Referencia |
+|---|---|---|---|---|
+| Dibujo a mano alzada, líneas y curva suave; primitiva `sketch` (extruir y revolucionar) (`src/core/sketch.ts`) | Algoritmo | Código propio; simplificación de Ramer–Douglas–Peucker y curva de Catmull–Rom son algoritmos publicados de dominio público, escritos desde cero | Propio (Apache-2.0) | ADR 0019 |
+| Formas nuevas: cápsula, tuerca hexagonal, flecha y cruz (`src/core/geometry.ts`) | Geometría | Propias, generadas por código; sin modelos ni mallas de terceros | Propio (Apache-2.0) | ADR 0014, ADR 0019 |
+| Poner sobre una cara, medir y edición rápida de grupos (`src/core/tools3d.ts`, `src/ui/tools19.ts`) | Algoritmo | Propios | Propio (Apache-2.0) | ADR 0019 |
+| Historial local de versiones (`src/core/versions.ts`, base IndexedDB `elecvocad-versions`) | Datos del usuario | Se guardan solo en el navegador; no se envía nada a ningún sitio | Propio (Apache-2.0) | ADR 0019 |
+| SVG para corte láser (`src/core/laser.ts`); corte a una altura con la operación `slice` de manifold-3d | Algoritmo | Propio; usa el motor CSG ya vendorizado (Apache-2.0) sin modificarlo | Propio (Apache-2.0) | ADR 0019 |
+| Vistas de bloques y de ladrillos (`src/core/voxel.ts`) | Diseño / algoritmo | Diseño propio, sin tetones; no copia el aspecto, los colores ni las formas de ninguna marca de juguetes o de juegos de construcción | Propio (Apache-2.0) | ADR 0019 |
+| Escritor ZIP propio (almacenado, CRC-32, fechas fijas) (`src/core/zip.ts`) | Formato / algoritmo | Escrito desde la descripción pública del formato ZIP y del CRC-32; sin biblioteca de terceros | Propio (Apache-2.0) | ADR 0019 |
+| Exportación 3MF (`src/core/threemf.ts`) | Formato / algoritmo | XML del modelo escrito desde la especificación pública del núcleo de 3MF (3MF Consortium); sin código ni biblioteca de terceros | Propio (Apache-2.0) | ADR 0019 |
+| Bloques 3D: bloques propios «añadir forma» y «nota», intérprete del JSON del espacio de trabajo (`src/core/blocks3d.ts`, `src/ui/blocks3d-editor.ts`) | Código | Propios sobre Blockly 13 (Apache-2.0, ya incluido); el JSON se interpreta directamente, no se genera ni se evalúa código | Propio (Apache-2.0) + Blockly | ADR 0019 |
+| Ejemplo 3D «Mesa de taller» / Workbench | Contenido | Escrito para el proyecto con las formas propias y un jarrón dibujado y revolucionado | Propio (Apache-2.0) | — |
+| Colores `LASER_COLORS`, `BLOCK3D_COLORS` y de las formas nuevas (`src/theme/`) | Diseño | Propios, solo en `src/theme/` (`npm run check:theme`) | Propio (Apache-2.0) | docs/THEMING.md |
+| Textos de interfaz ES/EN (`src/ui/i18n19.ts`) | Texto | Propios | Propio (Apache-2.0) | — |
+
+Revisión de la fase 1.9.0: sin hallazgos. No se usaron modelos 3D, mallas, ejemplos ni activos de terceros, ni bibliotecas de ZIP o 3MF, ni código copiado de otros editores. Del formato 3MF solo se usan los nombres de elementos y atributos de la especificación publicada. No se copió código, texto ni diseño del editor de referencia. Los datos del usuario (proyectos, versiones, programas de bloques) se quedan en el navegador. La exportación STEP, la compensación del ancho de corte, la capa de grabado y el anidado del SVG láser, la compresión, las texturas y los ajustes de impresión de 3MF, los bloques «si» y lógicos y las vistas de bloques y ladrillos como exportación no se hicieron y así se dice en la documentación.

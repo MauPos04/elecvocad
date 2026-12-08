@@ -47,6 +47,12 @@ flowchart LR
 | `src/core/history.ts`, `store.ts` | Núcleo | Historial undo/redo y estado del editor |
 | `src/core/geometry.ts`, `csg.ts`, `font.ts` | Núcleo | Geometría de primitivas, texto con fuente propia de píxeles, CSG |
 | `src/core/serialize.ts`, `stl.ts`, `persistence.ts` | Núcleo | Formato de proyecto JSON, STL/OBJ, autosave |
+| `src/core/sketch.ts`, `tools3d.ts` | Núcleo (1.9.0) | Primitiva `sketch` (puntos del dibujo normalizados a una caja unidad, escala como tamaño; extruir y revolucionar de 10 a 360°; simplificación Ramer–Douglas–Peucker; curva Catmull–Rom), poner sobre una cara, medir y edición rápida de grupos. Ver ADR 0019 |
+| `src/core/versions.ts` | Núcleo (1.9.0) | Historial local de versiones en IndexedDB (`elecvocad-versions`): automáticas cada 5 minutos como mucho, 30 por proyecto, límite de 8 MB |
+| `src/core/laser.ts`, `zip.ts`, `threemf.ts` | Núcleo (1.9.0) | SVG para corte láser (silueta o corte con `slice` de manifold), escritor ZIP propio (almacenado, CRC-32, fechas fijas) y exportación 3MF desde la especificación publicada |
+| `src/core/voxel.ts` | Núcleo (1.9.0) | Vóxeles (celda ≈ lado mayor / 24, hasta 96 celdas por eje) y ladrillos (tiras de hasta tres celdas, capas giradas 90°) para las vistas de bloques y ladrillos |
+| `src/core/blocks3d.ts`, `src/ui/blocks3d-editor.ts` | Núcleo / Interfaz (1.9.0) | Bloques de código 3D: el JSON del espacio de trabajo de Blockly se interpreta directamente (sin generar ni evaluar código; 500 formas, 200 000 pasos) y se guarda en el proyecto bajo `blocks3d` |
+| `src/ui/editor19.ts`, `tools19.ts`, `i18n19.ts` | Interfaz (1.9.0) | Menú Dibujar, herramientas de medir y poner sobre caras, barra de edición de grupo, diálogos de versiones y de láser, exportación 3MF, botones de vista de bloques y ladrillos, textos ES/EN |
 | `src/ui/*` | Interfaz | Viewport, gizmos, cubo de vistas, paneles, catálogo, atajos, íconos (lucide, ISC) |
 | `src/theme/*` | Tema | Tokens de diseño y paletas (Taller de cobre por defecto, esquema noche); único sitio con colores |
 | `scripts/*`, `playwright.config.ts`, `vite.config.ts`, `.github/workflows/*` | Tooling | Licencias, cumplimiento, marca, tema, CI y despliegue en Pages |
@@ -81,6 +87,7 @@ interface DocumentState { objects: SceneObject[]; settings: { snap: number; rota
 - **Importar:** STL (binario/ASCII), OBJ (todos los objetos fundidos en una forma) y SVG (contornos extruidos 10 mm; se rechazan scripts, `on*`, referencias externas, `<image>`, `<use>`, `<foreignObject>`; 96 px = 1 in). STL/OBJ preguntan unidades (mm o pulgadas). Límite 25 MB.
 - **Exportar:** STL binario/ASCII y OBJ (fusión manifold de sólidos visibles; huecos y ocultos excluidos), glTF binario (.glb, una malla por sólido con su color) y SVG de la vista superior (proyección manifold, mm, regla par-impar).
 - **Archivo de proyecto** `.elecvocad.json`: `{ format: 'elecvocad-project', version: 1, settings, objects }`, validado al abrir (formato, versión, estructura), con mensaje de error claro.
+- **1.9.0:** el archivo de proyecto puede llevar la clave opcional `blocks3d` (programa de bloques 3D); los proyectos sin ella se abren igual. Las versiones locales viven en otra base IndexedDB (`elecvocad-versions`), no en el archivo. Exportar suma SVG para corte láser y 3MF (ZIP propio con la especificación publicada de 3MF).
 - **STL**: exportación binaria (y ASCII disponible en código) de la unión de sólidos visibles en coordenadas mundo, Z arriba, mm. Importación STL binaria y ASCII (STLLoader de Three) → `MeshObject` centrado y apoyado en el plano.
 - **OBJ**: exportación con OBJExporter de Three.
 
