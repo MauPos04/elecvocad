@@ -14,7 +14,6 @@ import { buildBoard, clipRect, connectivity, drc, emptyPcb, footprints, teardrop
 import { buildBoard3d, PCB_THICK } from '../../src/circuits/pcb/board3d';
 import { generatePcbBox, pcbBoxDims } from '../../src/circuits/pcb/enclosure';
 import { withExamplePcb } from '../../src/circuits/pcb/example';
-import { withAdvancedPcb } from '../../src/circuits/pcb/example110';
 import { ipcD356, ipcRecord, pickPlaceCsv, pickPlaceRows } from '../../src/circuits/pcb/fab';
 import { footprintOf, SOIC } from '../../src/circuits/pcb/footprints';
 import { copperLayer, drillFile, fabricationFiles, pasteLayer, silkLayer } from '../../src/circuits/pcb/gerber';

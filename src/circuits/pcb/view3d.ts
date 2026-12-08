@@ -65,7 +65,7 @@ export class PcbBoard3dView {
     if (!this.built) return;
     const box = new Box3().setFromObject(this.built.group);
     const c = box.getCenter(new Vector3()), size = box.getSize(new Vector3()).length();
-    this.camera.position.set(c.x - size * 0.35, c.y + size * 0.9, c.z + size * 1.05);
+    this.camera.position.set(c.x - size * 0.45, c.y + size * 1.35, c.z + size * 1.55);
     this.controls.target.copy(c);
     this.controls.update();
     this.framed = true;

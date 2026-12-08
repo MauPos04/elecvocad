@@ -30,7 +30,7 @@ export function withAdvancedPcb(doc: CircuitDoc): CircuitDoc {
       [key('R3')]: { x: 20.32, y: 24.13, rot: 0, side: 'B' },
       ...(bat ? { [bat.key]: { x: 6.35, y: 15.24, rot: 90 } } : {}),
     },
-    keepouts: [{ id: 'ko1', pts: [[36, 22], [42, 22], [42, 28], [36, 28]], layers: ['F', 'B'], tracks: true, vias: true, pours: true }],
+    keepouts: [{ id: 'ko1', pts: [[33, 20], [39, 20], [39, 26], [33, 26]], layers: ['F', 'B'], tracks: true, vias: true, pours: true }],
   };
   const pcb = withPlacements(d, base);
   const r = autoroute(buildBoard(d, pcb), { width: 0.4, viaCost: 14 });

@@ -491,7 +491,7 @@ export class PcbView {
     const copper = (layer: Layer) => (layer === 'F' ? C.pcbCopperF : C.pcbCopperB);
     const pts = (q: XY[]) => q.map((r) => r.join(',')).join(' ');
     const pourEl = (layer: Layer) => {
-      const g = s('g', { 'data-pours': layer, opacity: layer === this.layer ? 0.5 : 0.25, 'pointer-events': 'none' });
+      const g = s('g', { 'data-pours': layer, opacity: layer === this.layer ? 0.6 : 0.4, 'pointer-events': 'none' });
       b.pours.forEach((bp) => {
         if (bp.pour.layer !== layer || bp.outline.length < 3) return;
         const mid = `cxpcb-pour-${bp.pour.id}`;
@@ -650,11 +650,11 @@ export class PcbView {
       tr ? h('div', { class: 'cx-row', 'data-testid': 'pcb-sel' }, h('strong', {}, `${ct('pcbSelTrack')} ${fmt(tr.w)} mm`),
         h('button', { type: 'button', class: 'cx-btn', 'data-testid': 'pcb-delete', onclick: () => this.deleteTrack(tr.id) }, ct('pcbDelete'))) : null,
       this.sel.via ? h('div', { class: 'cx-row', 'data-testid': 'pcb-sel' }, h('strong', {}, ct('pcbToolVia')),
-        h('button', { type: 'button', class: 'cx-btn', 'data-testid': 'pcb-delete', onclick: () => this.deleteVia(this.sel.via!) }, ct('pcbDelete'))) : null,
+        h('button', { type: 'button', class: 'cx-btn', 'data-testid': 'pcb-delete', onclick: () => this.deleteVia(this.sel.via!) }, ct('pcbDeleteSel'))) : null,
       pour ? h('div', { class: 'cx-row', 'data-testid': 'pcb-sel' }, h('strong', {}, `${ct('pcbPour')} · ${pour.layer === 'F' ? ct('pcbLayerF') : ct('pcbLayerB')}`),
-        h('button', { type: 'button', class: 'cx-btn', 'data-testid': 'pcb-delete', onclick: () => this.deletePour(pour.id) }, ct('pcbDelete'))) : null,
+        h('button', { type: 'button', class: 'cx-btn', 'data-testid': 'pcb-delete', onclick: () => this.deletePour(pour.id) }, ct('pcbDeleteSel'))) : null,
       this.sel.keepout ? h('div', { class: 'cx-row', 'data-testid': 'pcb-sel' }, h('strong', {}, ct('pcbKeepout')),
-        h('button', { type: 'button', class: 'cx-btn', 'data-testid': 'pcb-delete', onclick: () => this.deleteKeepout(this.sel.keepout!) }, ct('pcbDelete'))) : null,
+        h('button', { type: 'button', class: 'cx-btn', 'data-testid': 'pcb-delete', onclick: () => this.deleteKeepout(this.sel.keepout!) }, ct('pcbDeleteSel'))) : null,
       h('p', { class: 'cx-muted cx-small', 'data-testid': 'pcb-summary' }, b.fps.length ? ct('pcbSummary', b.fps.length, nets, this.con.ratsnest.length) : ct('pcbEmpty')),
       h('button', { type: 'button', class: 'cx-btn', 'data-testid': 'pcb-autoroute', disabled: !this.con.ratsnest.length, onclick: () => this.runAutoroute() }, ct('pcbAutoroute')),
       check(ct('pcbTeardrops'), 'teardrops', !!b.pcb.teardrops, (v) => this.setOption('teardrops', v)),
