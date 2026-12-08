@@ -26,6 +26,7 @@
   "dependencies": {
     "@codemirror/lang-cpp": "^6.0.3",
     "@codemirror/language": "^6.13.1",
+    "@dimforge/rapier3d-compat": "^0.21.0",
     "@lezer/highlight": "^1.2.5",
     "avr8js": "^0.21.1",
     "blockly": "^13.5.0",

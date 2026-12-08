@@ -19,11 +19,21 @@ export interface ProjectExtension {
 }
 const extensions = new Map<string, ProjectExtension>();
 const extListeners = new Set<() => void>();
-export function registerProjectExtension(ext: ProjectExtension): void { extensions.set(ext.key, ext); }
+/**
+ * The last project read. A workspace that registers its extension after the project was read (the app restores
+ * the autosave before every workspace is built) still gets its section, instead of losing it on the next save.
+ */
+let lastRead: Record<string, unknown> | null = null;
+export function registerProjectExtension(ext: ProjectExtension): void {
+  extensions.set(ext.key, ext);
+  if (lastRead && lastRead[ext.key] !== undefined) {
+    try { ext.load(lastRead[ext.key]); } catch { ext.load(undefined); }
+  }
+}
 export function onProjectExtensionChange(fn: () => void): void { extListeners.add(fn); }
 export function notifyProjectExtensionChange(): void { for (const fn of extListeners) fn(); }
 /** Reset every extension to its empty state (new project). */
-export function resetProjectExtensions(): void { for (const ext of extensions.values()) ext.load(undefined); }
+export function resetProjectExtensions(): void { lastRead = null; for (const ext of extensions.values()) ext.load(undefined); }
 
 export interface ProjectFile {
   format: string;
@@ -120,6 +130,7 @@ export function parseProject(text: string): { doc: DocumentState; name: string }
       notes.push({ id: x.id, text: x.text.slice(0, 140), position: x.position });
     });
   }
+  lastRead = f as Record<string, unknown>;
   for (const ext of extensions.values()) {
     try { ext.load(f[ext.key]); } catch (e) { throw new ProjectFormatError(`${ext.key}: ${e instanceof Error ? e.message : String(e)}`); }
   }

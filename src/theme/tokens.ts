@@ -239,6 +239,12 @@ export const PCB3D_COLORS = {
   enclosure: '#9aa4ad',
 } as const;
 
+/** Physics lab (1.11.0): trace colours (one per body, in turn) and the joint markers; identical in every theme. */
+export const PHYS_COLORS = {
+  traces: ['#e0533d', '#2e86de', '#27ae60', '#d4a017', '#8e44ad', '#16a2a2'],
+  joint: '#ff7a1a', spring: '#c2410c',
+} as const;
+
 /** CSS custom-property name for each `theme.css` key. */
 export const CSS_VARS: Record<keyof ThemeCss, `--${string}`> = {
   bg: '--bg',

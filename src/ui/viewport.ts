@@ -274,6 +274,20 @@ export class Viewport {
     this.requestRender();
   }
 
+  /**
+   * Physics lab playback (1.11.0): draw objects at the given world matrices without touching the document;
+   * null puts every object back where the document has it.
+   */
+  setPosePreview(poses: Map<string, Matrix4> | null) {
+    for (const [id, e] of this.nodes) {
+      const m = poses?.get(id);
+      e.node.matrix.copy(m ?? transformToMatrix(e.obj.transform));
+      e.node.matrixWorldNeedsUpdate = true;
+    }
+    this.world.updateMatrixWorld(true);
+    this.invalidateShadows();
+  }
+
   private removeNode(id: string) {
     const e = this.nodes.get(id);
     if (!e) return;
