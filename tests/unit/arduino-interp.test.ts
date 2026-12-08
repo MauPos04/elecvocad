@@ -109,8 +109,9 @@ describe('Arduino subset interpreter', () => {
     expect([e.key, e.line, e.args[0]]).toEqual(['undeclared', 7, 'digitalWrit']);
   });
   it('F2-US-14.6: unsupported features fail clearly with the line', () => {
-    expect([compileErr('void setup(){\n attachInterrupt(0, f, RISING);\n} void loop(){}').key, compileErr('void setup(){\n attachInterrupt(0, f, RISING);\n} void loop(){}').line]).toEqual(['unsupported', 2]);
-    expect(compileErr('#include <Wire.h>\nvoid setup(){} void loop(){}').key).toBe('unsupportedInclude');
+    // Interrupts, Wire and SPI are supported since 1.7.0; other calls and libraries still fail with the line.
+    expect([compileErr('void setup(){\n analogReadResolution(12);\n} void loop(){}').key, compileErr('void setup(){\n analogReadResolution(12);\n} void loop(){}').line]).toEqual(['unsupported', 2]);
+    expect(compileErr('#include <EEPROM.h>\nvoid setup(){} void loop(){}').key).toBe('unsupportedInclude');
     expect(compileErr('String s;\nvoid setup(){} void loop(){}').key).toBe('unsupported');
     expect(compileErr('void setup(){}').key).toBe('noLoop');
     expect(compileErr('Servo s; void setup(){} void loop(){}').key).toBe('needInclude');

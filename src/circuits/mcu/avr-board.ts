@@ -1,5 +1,5 @@
 /** ATmega328P emulation with avr8js (MIT) for user-supplied .hex programs. */
-import { AVRADC, AVRIOPort, AVRTimer, AVRUSART, CPU, adcConfig, avrInstruction, portBConfig, portCConfig, portDConfig, PinState, timer0Config, timer1Config, timer2Config, usart0Config } from 'avr8js';
+import { AVRADC, AVRIOPort, AVRTimer, AVRTWI, AVRUSART, CPU, adcConfig, twiConfig, avrInstruction, portBConfig, portCConfig, portDConfig, PinState, timer0Config, timer1Config, timer2Config, usart0Config } from 'avr8js';
 import type { PinDrive } from '../sim/circuit';
 import { parseIntelHex } from './hex';
 
@@ -14,6 +14,8 @@ export class AvrBoard {
   readonly ports: AVRIOPort[];
   readonly adc: AVRADC;
   readonly usart: AVRUSART;
+  /** Two-wire interface (I2C master); the engine sets its event handler to the devices on the bus. */
+  readonly twi: AVRTWI;
   readonly drives: PinDrive[] = Array.from({ length: 20 }, () => ({ mode: 'in' as const, level: 0 }));
   private tracks: PinTrack[] = Array.from({ length: 20 }, () => ({ level: 0, since: 0, high: [0], rises: [0], toggles: [0], lastRise: -1, pulse: 0 }));
   onSerial: ((text: string) => void) | null = null;
@@ -41,6 +43,7 @@ export class AvrBoard {
     this.adc = new AVRADC(this.cpu, adcConfig);
     this.usart = new AVRUSART(this.cpu, usart0Config, F_CPU);
     this.usart.onByteTransmit = (b) => this.onSerial?.(String.fromCharCode(b));
+    this.twi = new AVRTWI(this.cpu, twiConfig, F_CPU);
   }
   private pinMap: [AVRIOPort, number, number][];
 

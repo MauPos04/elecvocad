@@ -9,7 +9,7 @@ export class CompileError extends Error {
 const OPS = ['<<=', '>>=', '...', '++', '--', '+=', '-=', '*=', '/=', '%=', '&=', '|=', '^=', '<<', '>>', '<=', '>=', '==', '!=', '&&', '||', '->', '::',
   '+', '-', '*', '/', '%', '&', '|', '^', '~', '!', '=', '<', '>', '?', ':', ';', ',', '.', '(', ')', '{', '}', '[', ']'];
 
-export const SUPPORTED_INCLUDES = new Set(['Arduino.h', 'Servo.h', 'LiquidCrystal.h', 'LedStrip.h']);
+export const SUPPORTED_INCLUDES = new Set(['Arduino.h', 'Servo.h', 'LiquidCrystal.h', 'LedStrip.h', 'Wire.h', 'SPI.h', 'LiquidCrystal_I2C.h']);
 
 export interface Lexed { toks: Tok[]; includes: Set<string> }
 

@@ -4,7 +4,7 @@
  * every statement costs 1 µs and `delay()` yields to the scheduler, so the UI never freezes.
  */
 import { CompileError } from './lexer';
-import { parseSketch, type Expr, type FuncDecl, type Stmt, type Ty, type VarDecl } from './parser';
+import { parseExpression, parseSketch, type Expr, type FuncDecl, type Stmt, type Ty, type VarDecl } from './parser';
 
 export { CompileError };
 
@@ -27,18 +27,49 @@ export interface McuHost {
   serialPeek(): number;
   /** Addressable LEDs on `pin`: one frame of green, red, blue bytes per LED. */
   stripShow(pin: number, bytes: number[]): void;
+  /** Pin level without side effects (interrupt detection, SPI data in). */
+  level?(pin: number): number;
+  /** Earliest instant (µs, at most `until`) at which one of `pins` may change level; `until` when nothing is due before. */
+  nextChange?(pins: number[], until: number): number;
+  /** I2C write to a 7-bit address at `hz`; advances time. Returns the Wire status: 0 sent, 2 address not acknowledged, 3 data not acknowledged. */
+  i2cWrite?(addr: number, bytes: number[], hz: number): number;
+  /** I2C read of `n` bytes at `hz`; advances time. An empty list when no device answers. */
+  i2cRead?(addr: number, n: number, hz: number): number[];
+}
+
+/** One variable as the debugger shows it. */
+export interface DebugVar { name: string; type: string; value: string; local: boolean }
+/** Breakpoint on a source line; `cond` is a C expression evaluated in the scope of that line. */
+export interface Breakpoint { line: number; cond?: string }
+/** Debugger of a sketch compiled with `{ debug: true }`. Breakpoints stop before the statement on that line runs. */
+export interface Debugger {
+  readonly paused: boolean;
+  /** Line of the statement about to run (or the one in progress when paused inside delay()). */
+  readonly line: number;
+  readonly reason: '' | 'break' | 'step' | 'pause' | 'condError';
+  /** Replace the breakpoints. Returns one error key per breakpoint ('' when valid). */
+  setBreakpoints(list: Breakpoint[]): string[];
+  pause(): void;
+  resume(): void;
+  /** Run one statement, then stop again. */
+  step(): void;
+  vars(): DebugVar[];
 }
 
 export class RuntimeError extends Error { constructor(public key: string, public line: number, public args: string[] = []) { super(key); } }
 
-type Y = { until: number } | 0;
+type Y = { until: number } | 0 | 1;
 type Gen<T> = Generator<Y, T, void>;
 interface Frame { L: unknown[]; ret: number }
 type Ev = (f: Frame) => number;
 interface CE { ty: Ty; ev: Ev; str?: (f: Frame) => string; lv?: { get: Ev; set: (f: Frame, v: number) => void }; arr?: { len: number; get: (f: Frame) => number[] }; servo?: (f: Frame) => ServoObj }
 interface ServoObj { pin: number; angle: number }
-/** LiquidCrystal object: bus pins and the shadow of the controller registers the library keeps. */
-interface LcdObj { rs: number; rw: number; en: number; d: number[]; fn: number; ctl: number; mode: number; offs: number[]; rows: number }
+/**
+ * LiquidCrystal object: bus pins and the shadow of the controller registers the library keeps. For the I2C
+ * backpack (LiquidCrystal_I2C) `i2c` is the expander address and `bl` its backlight bit; otherwise `i2c` is −1.
+ */
+interface LcdObj { rs: number; rw: number; en: number; d: number[]; fn: number; ctl: number; mode: number; offs: number[]; rows: number; cols: number; i2c: number; bl: number }
+interface IntEntry { pin: number; mode: number; fn: FnInfo; last: number }
 /** LedStrip object (own class for addressable LEDs): data pin, colours as 0xRRGGBB and the brightness 0–255. */
 interface StripObj { pin: number; px: number[]; bright: number }
 const enum C { Normal = 0, Break = 1, Continue = 2, Return = 3 }
@@ -74,8 +105,12 @@ const CONSTS: Record<string, [number, Ty]> = {
   A0: [14, 'u8'], A1: [15, 'u8'], A2: [16, 'u8'], A3: [17, 'u8'], A4: [18, 'u8'], A5: [19, 'u8'],
   DEC: [10, 'i16'], HEX: [16, 'i16'], OCT: [8, 'i16'], BIN: [2, 'i16'], PI: [Math.PI, 'f'], HALF_PI: [Math.PI / 2, 'f'], TWO_PI: [Math.PI * 2, 'f'],
   DEG_TO_RAD: [Math.PI / 180, 'f'], RAD_TO_DEG: [180 / Math.PI, 'f'], MSBFIRST: [1, 'i16'], LSBFIRST: [0, 'i16'], DEFAULT: [1, 'i16'], CHANGE: [1, 'i16'], RISING: [3, 'i16'], FALLING: [2, 'i16'],
+  NOT_AN_INTERRUPT: [-1, 'i16'], SPI_MODE0: [0x00, 'u8'], SPI_MODE1: [0x04, 'u8'], SPI_MODE2: [0x08, 'u8'], SPI_MODE3: [0x0c, 'u8'],
+  SPI_CLOCK_DIV4: [0x00, 'u8'], SPI_CLOCK_DIV16: [0x01, 'u8'], SPI_CLOCK_DIV64: [0x02, 'u8'], SPI_CLOCK_DIV128: [0x03, 'u8'], SPI_CLOCK_DIV2: [0x04, 'u8'], SPI_CLOCK_DIV8: [0x05, 'u8'], SPI_CLOCK_DIV32: [0x06, 'u8'],
 };
-export const UNSUPPORTED_CALLS = new Set(['attachInterrupt', 'detachInterrupt', 'interrupts', 'noInterrupts', 'analogReadResolution',
+/** SPI clock divider constant → divider of the 16 MHz clock. */
+const SPI_DIV: Record<number, number> = { 0: 4, 1: 16, 2: 64, 3: 128, 4: 2, 5: 8, 6: 32 };
+export const UNSUPPORTED_CALLS = new Set(['analogReadResolution',
   'analogWriteResolution', 'pulseInLong', 'yield', 'sprintf', 'malloc', 'free', 'strcpy', 'strlen', 'itoa', 'dtostrf']);
 export const SUPPORTED_FUNCTIONS = ['pinMode', 'digitalWrite', 'digitalRead', 'analogRead', 'analogWrite', 'delay', 'delayMicroseconds', 'millis', 'micros', 'map', 'constrain',
   'min', 'max', 'abs', 'pow', 'sqrt', 'sq', 'sin', 'cos', 'tan', 'floor', 'ceil', 'round', 'fabs', 'random', 'randomSeed', 'tone', 'noTone', 'pulseIn', 'shiftOut', 'shiftIn', 'bitRead', 'bitSet',
@@ -84,6 +119,10 @@ export const SUPPORTED_FUNCTIONS = ['pinMode', 'digitalWrite', 'digitalRead', 'a
   'LiquidCrystal.begin', 'LiquidCrystal.clear', 'LiquidCrystal.home', 'LiquidCrystal.setCursor', 'LiquidCrystal.print', 'LiquidCrystal.write', 'LiquidCrystal.cursor',
   'LiquidCrystal.noCursor', 'LiquidCrystal.blink', 'LiquidCrystal.noBlink', 'LiquidCrystal.display', 'LiquidCrystal.noDisplay', 'LiquidCrystal.scrollDisplayLeft',
   'LiquidCrystal.scrollDisplayRight', 'LiquidCrystal.leftToRight', 'LiquidCrystal.rightToLeft', 'LiquidCrystal.autoscroll', 'LiquidCrystal.noAutoscroll', 'LiquidCrystal.createChar',
+  'attachInterrupt', 'detachInterrupt', 'digitalPinToInterrupt', 'interrupts', 'noInterrupts',
+  'Wire.begin', 'Wire.end', 'Wire.setClock', 'Wire.beginTransmission', 'Wire.write', 'Wire.endTransmission', 'Wire.requestFrom', 'Wire.available', 'Wire.read', 'Wire.peek',
+  'SPI.begin', 'SPI.end', 'SPI.beginTransaction', 'SPI.endTransaction', 'SPI.transfer', 'SPI.transfer16', 'SPI.setBitOrder', 'SPI.setDataMode', 'SPI.setClockDivider',
+  'LiquidCrystal_I2C.init', 'LiquidCrystal_I2C.begin', 'LiquidCrystal_I2C.backlight', 'LiquidCrystal_I2C.noBacklight', 'LiquidCrystal_I2C.setBacklight',
   'LedStrip.begin', 'LedStrip.show', 'LedStrip.clear', 'LedStrip.setPixelColor', 'LedStrip.getPixelColor', 'LedStrip.fill', 'LedStrip.setBrightness', 'LedStrip.getBrightness', 'LedStrip.numPixels', 'LedStrip.Color'];
 
 interface VarInfo { g: boolean; idx: number; ty: Ty; isConst: boolean; arr?: number }
@@ -95,10 +134,14 @@ export interface SketchRunner {
   run(targetUs: number, deadline: number): void;
   wakeAt: number;
   finished: boolean;
+  /** Present when compiled with `{ debug: true }`. */
+  dbg?: Debugger;
 }
+export interface CompileOptions { debug?: boolean }
 
-export function compileSketch(src: string): CompiledSketch {
+export function compileSketch(src: string, opts: CompileOptions = {}): CompiledSketch {
   const prog = parseSketch(src);
+  const debug = !!opts.debug;
   const funcs = new Map<string, FnInfo>();
   for (const f of prog.funcs) {
     const ex = funcs.get(f.name);
@@ -109,7 +152,13 @@ export function compileSketch(src: string): CompiledSketch {
   for (const f of funcs.values()) if (!f.decl.body) throw new CompileError('noBody', f.decl.line, [f.decl.name]);
 
   // Runtime state shared by the compiled closures (set on start()).
-  const R = { host: null as unknown as McuHost, G: [] as unknown[], ops: 0, sync: 0, syncOps: 0, rnd: 12345 };
+  const R = {
+    host: null as unknown as McuHost, G: [] as unknown[], ops: 0, sync: 0, syncOps: 0, rnd: 12345,
+    /** Interrupts attached by pin (2 = INT0, 3 = INT1), global enable, inside a handler, flags waiting. */
+    ints: new Map<number, IntEntry>(), ien: true, inIsr: false, pend: new Set<number>(),
+    wire: { on: false, addr: 0, tx: [] as number[], rx: [] as number[], hz: 100_000, open: false },
+    spi: { on: false, hz: 4e6, msb: 1, mode: 0 },
+  };
   const globals = new Map<string, VarInfo>();
   let scopes: Map<string, VarInfo>[] = [];
   let nslots = 0;
@@ -129,7 +178,7 @@ export function compileSketch(src: string): CompiledSketch {
 
   // ---------- expressions ----------
   function num(e: CE, line: number): Ev {
-    if (e.ty === 'str' || e.ty === 'servo' || e.ty === 'lcd' || e.ty === 'strip' || e.arr) throw new CompileError('badOperand', line);
+    if (e.ty === 'str' || e.ty === 'servo' || e.ty === 'lcd' || e.ty === 'lcdi2c' || e.ty === 'strip' || e.arr) throw new CompileError('badOperand', line);
     if (e.ty === 'void') throw new CompileError('voidValue', line);
     return e.ev;
   }
@@ -150,7 +199,7 @@ export function compileSketch(src: string): CompiledSketch {
         if (v) {
           const get = slotGet(v);
           if (v.ty === 'servo') return { ty: 'servo', ev: () => 0, servo: get as (f: Frame) => ServoObj };
-          if (v.ty === 'lcd' || v.ty === 'strip') return { ty: v.ty, ev: () => 0 };
+          if (v.ty === 'lcd' || v.ty === 'lcdi2c' || v.ty === 'strip') return { ty: v.ty, ev: () => 0 };
           if (v.arr !== undefined) return { ty: v.ty, ev: () => 0, arr: { len: v.arr, get: get as (f: Frame) => number[] } };
           const set = v.g ? (_f: Frame, x: number) => { R.G[v.idx] = x; } : (f: Frame, x: number) => { f.L[v.idx] = x; };
           return { ty: v.ty, ev: get as Ev, lv: v.isConst ? undefined : { get: get as Ev, set } };
@@ -205,7 +254,7 @@ export function compileSketch(src: string): CompiledSketch {
       case 'bin': return compileBin(e.op, compileExpr(e.a), compileExpr(e.b), e.line);
       case 'assign': {
         const t = compileExpr(e.target);
-        if (!t.lv) throw new CompileError(t.ty === 'servo' || t.ty === 'lcd' || t.ty === 'strip' || t.arr ? 'unsupported' : 'notLvalue', e.line, ['=']);
+        if (!t.lv) throw new CompileError(t.ty === 'servo' || t.ty === 'lcd' || t.ty === 'lcdi2c' || t.ty === 'strip' || t.arr ? 'unsupported' : 'notLvalue', e.line, ['=']);
         const { get, set } = t.lv, ty = t.ty;
         if (e.e.t === 'list') throw new CompileError('unsupported', e.line, ['{…}']);
         const rhs = compileExpr(e.e);
@@ -269,10 +318,157 @@ export function compileSketch(src: string): CompiledSketch {
       for (;;) {
         const r = gen.next();
         if (r.done) return r.value;
-        if (r.value && r.value.until > R.host.now()) R.host.advance(r.value.until - R.host.now());
+        if (typeof r.value === 'object') sleepTo(r.value.until);
         if (++R.syncOps > 5_000_000) throw new RuntimeError('tooLong', line);
       }
     } finally { if (--R.sync === 0) R.syncOps = 0; }
+  }
+
+  // ---------- interrupts (INT0 on pin 2, INT1 on pin 3) ----------
+  /** Read the level of every attached pin; an edge that matches the mode raises the flag, and the handlers run while enabled. */
+  function pollInts() {
+    if (R.inIsr) return;
+    const h = R.host;
+    for (const it of R.ints.values()) {
+      const lv = h.level ? h.level(it.pin) : h.digitalRead(it.pin);
+      const was = it.last;
+      it.last = lv;
+      if (it.mode === 0 ? lv === 0 : lv !== was && (it.mode === 1 || (it.mode === 3 ? lv === 1 : it.mode === 2 && lv === 0))) R.pend.add(it.pin);
+    }
+    if (R.ien && R.pend.size) runIsrs();
+  }
+  /** Run pending handlers, INT0 first, with interrupts disabled (as on the chip); about 3 µs to enter each. */
+  function runIsrs() {
+    R.inIsr = true; R.ien = false;
+    try {
+      for (const pin of [2, 3]) {
+        if (!R.pend.delete(pin)) continue;
+        const it = R.ints.get(pin);
+        if (!it) continue;
+        R.host.advance(3);
+        runSync(it.fn.gen!([]), it.fn.decl.line);
+      }
+    } finally { R.inIsr = false; R.ien = true; }
+  }
+  /** Wait until `t` (µs). With interrupts attached, stop at every instant a watched pin may change and look for edges. */
+  function sleepTo(t: number, deadline = Infinity): boolean {
+    const h = R.host;
+    if (!R.ints.size || R.inIsr) { if (t > h.now()) h.advance(t - h.now()); return true; }
+    const pins = [...R.ints.keys()];
+    let n = 0;
+    while (h.now() < t) {
+      let nx = h.nextChange ? h.nextChange(pins, t) : t;
+      if (!(nx > h.now())) nx = h.now() + 1;
+      h.advance(Math.min(nx, t) - h.now());
+      pollInts();
+      if ((++n & 255) === 0 && performance.now() > deadline) return h.now() >= t;
+    }
+    return true;
+  }
+
+  /** Wire (I2C master): bytes are queued like the library's 32-byte buffer and sent by the host at the bus clock. */
+  function compileWire(e: Extract<Expr, { t: 'call' }>): CE {
+    if (!prog.includes.has('Wire.h')) throw new CompileError('needInclude', e.line, ['Wire.h']);
+    const A = (i: number, ty: Ty = 'i32') => conv(compileExpr(e.args[i]), ty, e.line);
+    const W = () => R.wire, H = () => R.host, line = e.line;
+    const need = () => { if (!W().on) throw new RuntimeError('wireBegin', line); };
+    const push = (b: number) => { const w = W(); if (!w.open || w.tx.length >= 32) return 0; w.tx.push(b & 0xff); return 1; };
+    switch (e.name) {
+      case 'begin':
+        if (e.args.length) throw new CompileError('unsupported', e.line, ['Wire.begin(address)']);
+        return { ty: 'void', ev: () => { W().on = true; return 0; } };
+      case 'end': argc(e, 0); return { ty: 'void', ev: () => { W().on = false; return 0; } };
+      case 'setClock': argc(e, 1); { const hz = A(0, 'u32'); return { ty: 'void', ev: (f) => { W().hz = Math.max(10_000, Math.min(1_000_000, hz(f))); return 0; } }; }
+      case 'beginTransmission': argc(e, 1); { const a = A(0); return { ty: 'void', ev: (f) => { need(); const w = W(); w.addr = a(f) & 0x7f; w.tx = []; w.open = true; return 0; } }; }
+      case 'write': {
+        argc(e, 1, 2);
+        const x = compileExpr(e.args[0]);
+        if (e.args[1]) {
+          if (!x.arr) throw new CompileError('notArray', e.line);
+          const arr = x.arr.get, n = A(1);
+          return { ty: 'u16', ev: (f) => { const a = arr(f); let k = 0; for (let i = 0; i < Math.min(n(f), a.length); i++) k += push(a[i]); return k; } };
+        }
+        if (x.str) { const st = x.str; return { ty: 'u16', ev: (f) => { let k = 0; for (const b of new TextEncoder().encode(st(f))) k += push(b); return k; } }; }
+        const v = num(x, e.line);
+        return { ty: 'u16', ev: (f) => push(v(f)) };
+      }
+      case 'endTransmission': {
+        argc(e, 0, 1);
+        return { ty: 'u8', ev: () => { need(); const w = W(); if (!w.open) return 4; w.open = false; return H().i2cWrite ? H().i2cWrite!(w.addr, w.tx, w.hz) : 2; } };
+      }
+      case 'requestFrom': {
+        argc(e, 2, 3);
+        const a = A(0), n = A(1);
+        return { ty: 'u8', ev: (f) => { need(); const w = W(), k = Math.max(0, Math.min(32, n(f))); w.rx = k && H().i2cRead ? H().i2cRead!(a(f) & 0x7f, k, w.hz).slice(0, k) : []; return w.rx.length; } };
+      }
+      case 'available': argc(e, 0); return { ty: 'i16', ev: () => W().rx.length };
+      case 'read': argc(e, 0); return { ty: 'i16', ev: () => W().rx.shift() ?? -1 };
+      case 'peek': argc(e, 0); return { ty: 'i16', ev: () => W().rx[0] ?? -1 };
+      default: throw new CompileError('unsupported', e.line, [`Wire.${e.name}`]);
+    }
+  }
+
+  /**
+   * SPI master on D13 (SCK), D11 (MOSI) and D12 (MISO): every byte clocks eight bits out on the pins at the set clock
+   * rate, in the selected mode and bit order, so shift registers and the analysers see real edges.
+   */
+  function compileSpi(e: Extract<Expr, { t: 'call' }>): CE {
+    if (!prog.includes.has('SPI.h')) throw new CompileError('needInclude', e.line, ['SPI.h']);
+    const A = (i: number, ty: Ty = 'i32') => conv(compileExpr(e.args[i]), ty, e.line);
+    const S = () => R.spi, line = e.line;
+    const byte = (v: number): number => {
+      const h = R.host, sp = S();
+      if (!sp.on) throw new RuntimeError('spiBegin', line);
+      const half = 0.5e6 / sp.hz, cpol = (sp.mode >> 3) & 1, cpha = (sp.mode >> 2) & 1;
+      const miso = () => (h.level ? h.level(12) : h.digitalRead(12));
+      let inb = 0;
+      for (let i = 0; i < 8; i++) {
+        const bit = sp.msb ? 7 - i : i, out = (v >> bit) & 1;
+        if (!cpha) { h.digitalWrite(11, out); h.advance(half); h.digitalWrite(13, cpol ^ 1); inb |= miso() << bit; h.advance(half); h.digitalWrite(13, cpol); }
+        else { h.digitalWrite(13, cpol ^ 1); h.digitalWrite(11, out); h.advance(half); h.digitalWrite(13, cpol); inb |= miso() << bit; h.advance(half); }
+      }
+      h.advance(1);
+      return inb;
+    };
+    const setMode = (m: number) => { const sp = S(); sp.mode = m & 0x0c; if (sp.on) R.host.digitalWrite(13, (sp.mode >> 3) & 1); };
+    switch (e.name) {
+      case 'begin': argc(e, 0); return { ty: 'void', ev: () => {
+        const h = R.host;
+        // SS (D10) as an output keeps the port in master mode, as the library does.
+        h.pinMode(10, 1); h.digitalWrite(10, 1); h.pinMode(13, 1); h.pinMode(11, 1); h.pinMode(12, 0);
+        h.digitalWrite(13, (S().mode >> 3) & 1); h.digitalWrite(11, 0);
+        S().on = true; return 0;
+      } };
+      case 'end': argc(e, 0); return { ty: 'void', ev: () => { S().on = false; return 0; } };
+      case 'beginTransaction': {
+        argc(e, 1);
+        const st = e.args[0];
+        if (st.t !== 'call' || st.obj || st.name !== 'SPISettings' || st.args.length !== 3) throw new CompileError('unsupported', e.line, ['SPI.beginTransaction(…)']);
+        const [hz, order, mode] = st.args.map((x) => conv(compileExpr(x), 'u32', e.line));
+        return { ty: 'void', ev: (f) => { const sp = S(); sp.hz = Math.max(1000, Math.min(8e6, hz(f))); sp.msb = order(f) ? 1 : 0; setMode(mode(f)); return 0; } };
+      }
+      case 'endTransaction': argc(e, 0); return { ty: 'void', ev: () => 0 };
+      case 'setBitOrder': argc(e, 1); { const o = A(0); return { ty: 'void', ev: (f) => { S().msb = o(f) ? 1 : 0; return 0; } }; }
+      case 'setDataMode': argc(e, 1); { const m = A(0); return { ty: 'void', ev: (f) => { setMode(m(f)); return 0; } }; }
+      case 'setClockDivider': argc(e, 1); { const d = A(0); return { ty: 'void', ev: (f) => { S().hz = 16e6 / (SPI_DIV[d(f) & 7] ?? 4); return 0; } }; }
+      case 'transfer': {
+        argc(e, 1, 2);
+        const x = compileExpr(e.args[0]);
+        if (e.args[1]) {
+          if (!x.arr) throw new CompileError('notArray', e.line);
+          const arr = x.arr.get, n = A(1);
+          return { ty: 'void', ev: (f) => { const a = arr(f); for (let i = 0; i < Math.min(n(f), a.length); i++) a[i] = byte(a[i] & 0xff); return 0; } };
+        }
+        const v = num(x, e.line);
+        return { ty: 'u8', ev: (f) => byte(v(f) & 0xff) };
+      }
+      case 'transfer16': {
+        argc(e, 1);
+        const v = A(0, 'u16');
+        return { ty: 'u16', ev: (f) => { const w = v(f); if (S().msb) { const hi = byte(w >> 8); return (hi << 8) | byte(w & 0xff); } const lo = byte(w & 0xff); return lo | (byte(w >> 8) << 8); } };
+      }
+      default: throw new CompileError('unsupported', e.line, [`SPI.${e.name}`]);
+    }
   }
 
   function textOf(a: CE, line: number, fmtArg?: CE): (f: Frame) => string {
@@ -294,12 +490,17 @@ export function compileSketch(src: string): CompiledSketch {
    * LiquidCrystal on the pins: every call toggles RS, R/W, E and the data pins through the host with the timing of
    * the controller's published initialisation and instruction times, so the panel only works if it is wired.
    */
-  function compileLcd(e: Extract<Expr, { t: 'call' }>, lo: (f: Frame) => LcdObj): CE {
+  function compileLcd(e: Extract<Expr, { t: 'call' }>, lo: (f: Frame) => LcdObj, i2c = false): CE {
     const H = () => R.host;
     const A = (i: number, ty: Ty = 'i32') => conv(compileExpr(e.args[i]), ty, e.line);
     const pulse = (o: LcdObj) => { const h = H(); h.digitalWrite(o.en, 0); h.advance(1); h.digitalWrite(o.en, 1); h.advance(1); h.digitalWrite(o.en, 0); h.advance(100); };
     const bits = (o: LcdObj, v: number, n: number) => { for (let i = 0; i < n; i++) H().digitalWrite(o.d[i], (v >> i) & 1); pulse(o); };
+    // I2C backpack (expander bits: P0 = RS, P1 = R/W, P2 = E, P3 = backlight, P4–P7 = D4–D7). Like the usual library,
+    // every nibble is three one-byte writes: data, data with E high, data with E low.
+    const xw = (o: LcdObj, v: number) => { H().i2cWrite?.(o.i2c, [(v | o.bl) & 0xff], R.wire.hz); };
+    const nib = (o: LcdObj, v4: number, rs: number) => { const v = ((v4 & 15) << 4) | rs; xw(o, v); xw(o, v | 4); H().advance(1); xw(o, v & ~4); H().advance(50); };
     const send = (o: LcdObj, v: number, rs: number) => {
+      if (o.i2c >= 0) { nib(o, v >> 4, rs); nib(o, v & 15, rs); return; }
       const h = H();
       h.digitalWrite(o.rs, rs);
       if (o.rw >= 0) h.digitalWrite(o.rw, 0);
@@ -310,6 +511,32 @@ export function compileSketch(src: string): CompiledSketch {
     // Text goes out as UTF-8 bytes, like a sketch compiled from a UTF-8 source file.
     const bytes = (t: string) => [...new TextEncoder().encode(t)];
     const V = (ty: Ty, ev: Ev): CE => ({ ty, ev });
+    if (i2c) switch (e.name) {
+      case 'init': case 'begin': {
+        argc(e, 0, 3);
+        const c = e.args[0] ? A(0) : null, r = e.args[1] ? A(1) : null;
+        return V('void', (f) => {
+          const o = lo(f), h = H();
+          if (c) o.cols = c(f);
+          if (r) o.rows = Math.max(1, Math.min(4, r(f)));
+          R.wire.on = true;
+          o.offs = [0x00, 0x40, o.cols, 0x40 + o.cols];
+          o.fn = o.rows > 1 ? 0x08 : 0;
+          h.advance(50_000);
+          xw(o, 0); h.advance(1000);
+          nib(o, 3, 0); h.advance(4500); nib(o, 3, 0); h.advance(4500); nib(o, 3, 0); h.advance(150); nib(o, 2, 0);
+          cmd(o, 0x20 | o.fn);
+          o.ctl = 0x04; cmd(o, 0x08 | o.ctl);
+          cmd(o, 0x01); h.advance(2000);
+          o.mode = 0x02; cmd(o, 0x04 | o.mode);
+          cmd(o, 0x02); h.advance(2000);
+          return 0;
+        });
+      }
+      case 'backlight': case 'noBacklight': { argc(e, 0); const on = e.name === 'backlight'; return V('void', (f) => { const o = lo(f); o.bl = on ? 8 : 0; xw(o, 0); return 0; }); }
+      case 'setBacklight': { argc(e, 1); const v = A(0); return V('void', (f) => { const o = lo(f); o.bl = v(f) ? 8 : 0; xw(o, 0); return 0; }); }
+      default: break;
+    }
     switch (e.name) {
       case 'begin': argc(e, 2, 3); {
         const c = A(0), r = A(1), cs = e.args[2] ? A(2) : null;
@@ -422,10 +649,12 @@ export function compileSketch(src: string): CompiledSketch {
         default: throw new CompileError('unsupported', e.line, [`Serial.${e.name}`]);
       }
     }
+    if (e.obj === 'Wire' && !lookup('Wire')) return compileWire(e);
+    if (e.obj === 'SPI' && !lookup('SPI')) return compileSpi(e);
     if (e.obj) {
       const v = lookup(e.obj);
       if (!v) throw new CompileError('undeclared', e.line, [e.obj]);
-      if (v.ty === 'lcd') return compileLcd(e, slotGet(v) as (f: Frame) => LcdObj);
+      if (v.ty === 'lcd' || v.ty === 'lcdi2c') return compileLcd(e, slotGet(v) as (f: Frame) => LcdObj, v.ty === 'lcdi2c');
       if (v.ty === 'strip') return compileStrip(e, slotGet(v) as (f: Frame) => StripObj);
       if (v.ty !== 'servo') throw new CompileError('unsupported', e.line, [`${e.obj}.${e.name}`]);
       const so = slotGet(v) as (f: Frame) => ServoObj;
@@ -454,14 +683,36 @@ export function compileSketch(src: string): CompiledSketch {
     if (UNSUPPORTED_CALLS.has(e.name)) throw new CompileError('unsupported', e.line, [e.name]);
     const f1 = (fn: (x: number) => number, ty: Ty = 'f'): CE => { argc(e, 1); const a = A(0, 'f'); return { ty, ev: (f) => fn(a(f)) }; };
     switch (e.name) {
+      case 'digitalPinToInterrupt': argc(e, 1); { const p = A(0); return { ty: 'i16', ev: (f) => { const x = p(f); return x === 2 ? 0 : x === 3 ? 1 : -1; } }; }
+      case 'attachInterrupt': {
+        argc(e, 3);
+        const n = A(0), m = A(2), fe = e.args[1];
+        const fn = fe.t === 'id' ? funcs.get(fe.name) : undefined;
+        if (!fn || fn.decl.params.length || fn.decl.ret !== 'void') throw new CompileError('isrFunction', e.line, [fe.t === 'id' ? fe.name : '…']);
+        const line = e.line;
+        return { ty: 'void', ev: (f) => {
+          const k = n(f);
+          if (k !== 0 && k !== 1) throw new RuntimeError('badInterrupt', line, [String(k)]);
+          const pin = k === 0 ? 2 : 3, h = R.host;
+          R.ints.set(pin, { pin, mode: m(f) & 3, fn, last: h.level ? h.level(pin) : h.digitalRead(pin) });
+          R.pend.delete(pin);
+          return 0;
+        } };
+      }
+      case 'detachInterrupt': argc(e, 1); { const n = A(0); return { ty: 'void', ev: (f) => { const k = n(f), pin = k === 0 ? 2 : k === 1 ? 3 : -1; R.ints.delete(pin); R.pend.delete(pin); return 0; } }; }
+      case 'interrupts': case 'noInterrupts': {
+        argc(e, 0);
+        const on = e.name === 'interrupts';
+        return { ty: 'void', ev: () => { if (R.inIsr) return 0; R.ien = on; if (on && R.pend.size) runIsrs(); return 0; } };
+      }
       case 'pinMode': argc(e, 2); { const p = A(0), m = A(1); return { ty: 'void', ev: (f) => (H().pinMode(p(f), m(f)), 0) }; }
       case 'digitalWrite': argc(e, 2); { const p = A(0), v = A(1); return { ty: 'void', ev: (f) => (H().digitalWrite(p(f), v(f) ? 1 : 0), 0) }; }
       case 'digitalRead': argc(e, 1); { const p = A(0); return { ty: 'i16', ev: (f) => H().digitalRead(p(f)) }; }
       case 'analogRead': argc(e, 1); { const p = A(0); return { ty: 'i16', ev: (f) => { const x = p(f); return H().analogRead(x < 14 ? x + 14 : x); } }; }
       case 'analogWrite': argc(e, 2); { const p = A(0), v = A(1); return { ty: 'void', ev: (f) => (H().analogWrite(p(f), Math.max(0, Math.min(255, v(f)))), 0) }; }
       case 'analogReference': argc(e, 1); return { ty: 'void', ev: () => 0 };
-      case 'delay': argc(e, 1); { const ms = A(0, 'u32'); return { ty: 'void', ev: (f) => (H().advance(ms(f) * 1000), 0), delay: (f) => ms(f) * 1000 }; }
-      case 'delayMicroseconds': argc(e, 1); { const us = A(0, 'u32'); return { ty: 'void', ev: (f) => (H().advance(us(f)), 0), delay: (f) => us(f) }; }
+      case 'delay': argc(e, 1); { const ms = A(0, 'u32'); return { ty: 'void', ev: (f) => (sleepTo(H().now() + ms(f) * 1000), 0), delay: (f) => ms(f) * 1000 }; }
+      case 'delayMicroseconds': argc(e, 1); { const us = A(0, 'u32'); return { ty: 'void', ev: (f) => (sleepTo(H().now() + us(f)), 0), delay: (f) => us(f) }; }
       case 'millis': argc(e, 0); return { ty: 'u32', ev: () => Math.floor(H().now() / 1000) >>> 0 };
       case 'micros': argc(e, 0); return { ty: 'u32', ev: () => Math.floor(H().now()) >>> 0 };
       case 'map': argc(e, 5); { const x = A(0), a = A(1), b = A(2), c = A(3), d = A(4); return { ty: 'i32', ev: (f) => { const den = b(f) - a(f); return den === 0 ? c(f) : wrap('i32', Math.trunc(((x(f) - a(f)) * (d(f) - c(f))) / den) + c(f)); } }; }
@@ -555,8 +806,19 @@ export function compileSketch(src: string): CompiledSketch {
       scope.set(d.name, info);
       return (f) => {
         const v = args.map((a) => a(f));
-        const o: LcdObj = { rs: v[0], rw: rw ? v[1] : -1, en: v[rw ? 2 : 1], d: v.slice(rw ? 3 : 2), fn: 0, ctl: 0, mode: 0, offs: [0, 0x40, 16, 0x50], rows: 1 };
+        const o: LcdObj = { rs: v[0], rw: rw ? v[1] : -1, en: v[rw ? 2 : 1], d: v.slice(rw ? 3 : 2), fn: 0, ctl: 0, mode: 0, offs: [0, 0x40, 16, 0x50], rows: 1, cols: 16, i2c: -1, bl: 0 };
         store(f, o);
+      };
+    }
+    if (d.ty === 'lcdi2c') {
+      if (d.arr || d.init) throw new CompileError('unsupported', d.line, ['LiquidCrystal_I2C[]']);
+      const args = (d.ctor ?? []).map((x) => conv(compileExpr(x), 'i16', d.line));
+      // (address, columns, rows); the backlight starts off, as in the usual library.
+      if (args.length !== 3) throw new CompileError('argCount', d.line, ['LiquidCrystal_I2C', '3']);
+      scope.set(d.name, info);
+      return (f) => {
+        const v = args.map((a) => a(f));
+        store(f, { rs: -1, rw: -1, en: -1, d: [], fn: 0, ctl: 0, mode: 0, offs: [0, 0x40, v[1], 0x40 + v[1]], rows: Math.max(1, Math.min(4, v[2])), cols: v[1], i2c: v[0] & 0x7f, bl: 0 } as LcdObj);
       };
     }
     if (d.arr) {
@@ -581,16 +843,93 @@ export function compileSketch(src: string): CompiledSketch {
 
   const TICK = 0 as const;
   function* exec(s: CS, f: Frame): Gen<C> { if (s.sync) return s.sync(f); return yield* s.gen!(f); }
-  const cost = () => { R.host.advance(1); };
+  const cost = () => { R.host.advance(1); if (R.ints.size) pollInts(); };
 
+  // ---------- debugger (only with { debug: true }: every statement becomes a generator that can stop) ----------
+  const PAUSE = 1 as const;
+  interface At { scopes: Map<string, VarInfo>[]; fn: FnInfo | null }
+  const lineAt = new Map<number, At>();
+  const D = {
+    paused: false, line: 0, reason: '' as Debugger['reason'], stepReq: false,
+    bps: new Map<number, Ev | null>(), frame: null as Frame | null, at: null as At | null,
+  };
   function compileStmt(s: Stmt): CS {
+    if (!debug || s.t === 'block') return compileStmt0(s);
+    const at: At = { scopes: scopes.map((m) => new Map(m)), fn: curFn };
+    if (!lineAt.has(s.line)) lineAt.set(s.line, at);
+    const cs = compileStmt0(s), line = s.line;
+    return {
+      *gen(f) {
+        if (!R.sync && !R.inIsr) {
+          D.frame = f; D.at = at; D.line = line;
+          let why: Debugger['reason'] = '';
+          if (D.stepReq) why = 'step';
+          else if (D.bps.has(line)) {
+            const c = D.bps.get(line);
+            try { if (!c || c(f)) why = 'break'; } catch { why = 'condError'; }
+          }
+          if (why) { D.stepReq = false; D.paused = true; D.reason = why; yield PAUSE; }
+        }
+        return cs.sync ? cs.sync(f) : yield* cs.gen!(f);
+      },
+    };
+  }
+  /** Compile a breakpoint condition in the scope of the first statement on `line`. */
+  function compileCond(line: number, text: string): Ev {
+    const at = lineAt.get(line);
+    if (!at) throw new CompileError('noStatement', line);
+    const keep = scopes, keepFn = curFn;
+    scopes = at.scopes; curFn = at.fn;
+    try { return num(compileExpr(parseExpression(text)), line); } finally { scopes = keep; curFn = keepFn; }
+  }
+  const C_TYPES: Partial<Record<Ty, string>> = { bool: 'bool', char: 'char', i8: 'int8_t', u8: 'byte', i16: 'int', u16: 'unsigned int', i32: 'long', u32: 'unsigned long', f: 'float', servo: 'Servo', lcd: 'LiquidCrystal', lcdi2c: 'LiquidCrystal_I2C', strip: 'LedStrip' };
+  function showVal(v: VarInfo, x: unknown): string {
+    const one = (n: unknown) => {
+      if (typeof n !== 'number') return '…';
+      if (v.ty === 'f') return Number.isInteger(n) ? n.toFixed(1) : String(Number(n.toPrecision(7)));
+      if (v.ty === 'bool') return n ? 'true' : 'false';
+      if (v.ty === 'char' && n >= 32 && n < 127) return `${n} '${String.fromCharCode(n)}'`;
+      return String(n);
+    };
+    if (v.ty === 'servo' || v.ty === 'lcd' || v.ty === 'lcdi2c' || v.ty === 'strip') return '{…}';
+    if (v.arr !== undefined && Array.isArray(x)) return `{${x.slice(0, 16).map(one).join(', ')}${x.length > 16 ? ', …' : ''}}`;
+    return one(x);
+  }
+  const dbgApi: Debugger = {
+    get paused() { return D.paused; },
+    get line() { return D.line; },
+    get reason() { return D.reason; },
+    setBreakpoints(list) {
+      D.bps.clear();
+      return list.map((b) => {
+        if (!b.cond?.trim()) { D.bps.set(b.line, null); return lineAt.has(b.line) ? '' : 'noStatement'; }
+        // An invalid condition is reported and not armed (it would otherwise stop on every pass).
+        try { D.bps.set(b.line, compileCond(b.line, b.cond)); return ''; } catch (err) { return err instanceof CompileError ? err.key : 'badCondition'; }
+      });
+    },
+    pause() { if (!D.paused) { D.paused = true; D.reason = 'pause'; } },
+    resume() { D.paused = false; D.reason = ''; D.stepReq = false; },
+    step() { D.paused = false; D.reason = ''; D.stepReq = true; },
+    vars() {
+      const out: DebugVar[] = [];
+      for (const [name, v] of globals) out.push({ name, type: (C_TYPES[v.ty] ?? v.ty) + (v.arr !== undefined ? `[${v.arr}]` : ''), value: showVal(v, R.G[v.idx]), local: false });
+      if (D.at && D.frame) {
+        const seen = new Map<string, VarInfo>();
+        for (const m of D.at.scopes) for (const [name, v] of m) seen.set(name, v);
+        for (const [name, v] of seen) out.push({ name, type: (C_TYPES[v.ty] ?? v.ty) + (v.arr !== undefined ? '[]' : ''), value: showVal(v, D.frame.L[v.idx]), local: true });
+      }
+      return out;
+    },
+  };
+
+  function compileStmt0(s: Stmt): CS {
     switch (s.t) {
       case 'empty': return { sync: () => C.Normal };
       case 'expr': {
         const e = s.e;
         if (e.t === 'call' && !e.obj) {
           const c = compileCall(e) as CE & { delay?: (f: Frame) => number; userGen?: (f: Frame) => Gen<number> };
-          if (c.delay) { const d = c.delay; return { *gen(f) { cost(); const us = d(f); if (R.sync) R.host.advance(us); else yield { until: R.host.now() + us }; return C.Normal; } }; }
+          if (c.delay) { const d = c.delay; return { *gen(f) { cost(); const us = d(f); if (R.sync || R.inIsr) sleepTo(R.host.now() + us); else yield { until: R.host.now() + us }; return C.Normal; } }; }
           if (c.userGen) { const g = c.userGen; return { *gen(f) { cost(); yield* g(f); return C.Normal; } }; }
           const ev = c.ev;
           return { sync: (f) => { cost(); ev(f); return C.Normal; } };
@@ -703,6 +1042,10 @@ export function compileSketch(src: string): CompiledSketch {
   return {
     start(host) {
       R.host = host; R.G = []; R.ops = 0; R.sync = 0; R.syncOps = 0; R.rnd = 12345;
+      R.ints.clear(); R.ien = true; R.inIsr = false; R.pend.clear();
+      R.wire = { on: false, addr: 0, tx: [], rx: [], hz: 100_000, open: false };
+      R.spi = { on: false, hz: 4e6, msb: 1, mode: 0 };
+      D.paused = false; D.reason = ''; D.stepReq = false; D.line = 0; D.frame = null; D.at = null;
       const g0: Frame = { L: [], ret: 0 };
       for (const init of globalInits) init(g0);
       const setup = funcs.get('setup')!, loop = funcs.get('loop')!;
@@ -712,15 +1055,20 @@ export function compileSketch(src: string): CompiledSketch {
       })();
       const runner: SketchRunner = {
         wakeAt: 0, finished: false,
+        dbg: debug ? dbgApi : undefined,
         run(targetUs, deadline) {
           let n = 0;
+          // Inputs change between runs (a button pressed, a slider moved): look for edges at once, even inside delay().
+          if (R.ints.size && !D.paused) pollInts();
           while (host.now() < targetUs) {
+            if (D.paused) return;
             if (runner.wakeAt > host.now()) {
-              if (runner.wakeAt <= targetUs) host.advance(runner.wakeAt - host.now());
-              else { host.advance(targetUs - host.now()); return; }
+              const to = Math.min(runner.wakeAt, targetUs);
+              if (!sleepTo(to, deadline) || runner.wakeAt > targetUs) return;
             }
             const r = main.next();
             if (r.done) { runner.finished = true; return; }
+            if (r.value === PAUSE) return;
             if (r.value) runner.wakeAt = r.value.until;
             if ((++n & 63) === 0 && performance.now() > deadline) return;
           }
