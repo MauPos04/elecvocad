@@ -271,7 +271,9 @@ body.mode-circuit #app { visibility: hidden; }
 .cx-pcb-drcstate.bad { color: var(--cx-danger); }
 .cx-pcb-note { right: 270px; }
 /* 1.7.0 debugger and instruments */
-.cx-dbg { border-top: 1px solid var(--cx-border); padding: 6px 0; }
+.cx-dbg { border-top: 1px solid var(--cx-border); padding: 6px 0; flex: 0 1 auto; min-height: 2.4em; overflow: auto; }
+/* Fixed rows of the code drawer never shrink; the editor, blocks, debugger and output panes share what is left. */
+.cx-code > .cx-row, .cx-code > .cx-seg, .cx-code > .cx-tabs, .cx-code > .cx-help, .cx-code > p { flex-shrink: 0; }
 .cx-dbg h3 { margin: 0 0 4px; font-size: 0.95rem; }
 .cx-dbg h4 { margin: 8px 0 2px; font-size: 0.85rem; }
 .cx-dbg-status { padding: 3px 6px; border-radius: 4px; background: var(--cx-surface2); color: var(--cx-text); margin-top: 4px; }
