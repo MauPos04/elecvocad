@@ -1,0 +1,41 @@
+---
+status: accepted
+date: 2026-12-07
+---
+
+# Analyses, SPICE exchange and subcircuits for 1.8.0: small-signal AC on the own solver, flattening for hierarchy, a generic SPICE subset, no noise or THD
+
+## Context and Problem Statement
+
+P-408 asks for a DC sweep, a frequency response (Bode), a parameter sweep with exportable plots, SPICE netlist import and export, reusable subcircuits with hierarchical sheets and a configurable bill of materials; noise and distortion only if viable. The rules still hold: no backend, no third-party code outside the licence list, no manufacturer models (no SPICE files from manufacturers), and the app runs in the browser. The simulator already has its own nodal solver with Newton iteration (ADR 0010) and models that are simplified on purpose for learning. A design has to say what an "analysis" means on top of them, how a hierarchy reaches every consumer of the circuit (simulation, analyses, SPICE, bill of materials, PCB), and what a netlist is for.
+
+## Considered Options
+
+* Bundle or port a SPICE engine (ngspice-class) for the analyses and the netlists
+* A separate frequency-domain model of each part, written for the analysis only
+* Small-signal AC on the existing solver: linearise at the operating point, add the reactive terms, solve the complex system
+* Hierarchy handled inside the solver and the netlist builder (every consumer knows about blocks) versus flattening the document before any consumer sees it
+* SPICE as a full interchange format (decks with `.subckt`, controlled sources, command cards and manufacturer models) versus a small exchange subset with generic models
+* Noise and distortion analyses
+
+## Decision Outcome
+
+Chosen option: **small-signal AC and sweeps on the own solver, flattening for hierarchy, and SPICE as an exchange subset with generic models; noise and distortion are not done.** No dependency is added.
+
+* **Analyses on the same solver.** The DC sweep sets the value of a source or component, re-solves the operating point with the normal Newton iteration and reads the meters; generators are held at their offset. The frequency response linearises every device at the operating point (`AnalogSolver.smallSignal()` returns the companion conductances of the last Newton iteration), adds jωC for capacitors and 1/(jωL) for inductors, treats the signal generator as an AC source and solves the complex system as a real system of twice the size, reusing the LU routines of the solver. Gain is reported in dB and phase in degrees relative to the generator terminal voltage, and the −3 dB corner is found from the curve. A parameter sweep is the same analysis repeated for a family of values (Bode curves with a generator, DC sweeps without). Board pins are high-impedance inputs and logic chips keep their state during an analysis, because there is no time axis. The circuit document is never changed. This is not SPICE and the documentation says so: a result is as good as the simplified models. It was chosen because it adds no engine, uses the models the learner already sees in the time domain, and the same circuit gives consistent answers in all three views (verified in the tests against the analytic RC corner, the series RLC resonance and the op-amp gain).
+* **Plots and files.** SVG drawn by own code with theme colours (nothing outside `src/theme/`), shown in the dialog and saved as a standalone SVG; the data saves as CSV with one column per meter (dB and degrees for Bode).
+* **Hierarchy by flattening.** `CircuitDoc` gets an optional `subckts: SubcktDef[]` (old projects open unchanged; definitions are validated on load). `port` marks a terminal in a definition; `subckt` is an instance whose pins come from the ports, sorted top to bottom and then left to right with duplicates suffixed. `flattenDoc` expands every instance before simulation, analyses, SPICE export, the bill of materials and the PCB see the circuit: inner parts get the ids `instance/part` and alerts are shown on the instance. Nesting goes to depth 4 (`MAX_DEPTH`); recursion is detected. «Crear subcircuito» moves the selection into a definition (wires between selected parts go inside; outside wires that ended on a port move to the instance pin; others that cross the boundary are removed). «Abrir hoja» edits a definition as a sheet with its own undo history and a breadcrumb bar; leaving writes it back as one undo step on the main circuit, all copies update and renamed ports rename the terminals of every copy. Parts inside blocks get their own footprints on the PCB; the port and the block have none. Flattening was preferred to teaching every consumer about blocks: one place handles the hierarchy and the consumers stay as they were. The block library is stored in this browser (localStorage, `elecvocad:subckt-library`) with the blocks each one uses; inside a sheet a block cannot contain the sheet itself.
+* **SPICE as an exchange subset.** The export writes the flattened circuit as R, C, L, V, D, Q, M and X lines with ground as node 0 and generic `.model` lines made from the simulator's own parameters, never a manufacturer model. The generator is a V source with `SIN` or `PULSE`, `AC 1` and its 50 Ω output resistor `R…_OUT`; the op-amp is an `EV_OPAMP` subcircuit; the ammeter is a 0 V source and the voltmeter a 10 MΩ resistor, each marked with a comment so that the import can restore it; of the EV-1 only the 5 V and 3.3 V outputs are exported, and the program and the digital chips, which have no SPICE equivalent, are listed as not exported. The import reads R, C, L, V (DC, SIN, PULSE), D (`BV` gives a zener, `DLED_<COLOR>` an LED), Q (with `BF`), M (N-channel) and 0 V sources, with continuation lines, scale suffixes and the title-line rule; everything else (`.subckt`, P-channel MOSFETs, K, controlled sources and command cards) is reported with its line number and skipped. Imported parts are laid out on a grid with one wire lane per node as one undo step. The writer and the parser are written from the netlist format itself.
+* **Bill of materials.** One function over the flattened circuit: reference designators from the footprint prefixes (off-board parts A, BB, TP, X), value, package, quantity and type, grouped by value or one row per part, instruments optional, columns chosen by the user. The default CSV keeps the 1.0 header; the options live in localStorage (`elecvocad:bom`).
+* **Not done.** Noise analysis: the simplified device models have no noise sources, so any number would be invented. Distortion / THD: the AC analysis is linear, and harmonics would need a long periodic-steady-state transient plus an FFT, which the piecewise-linear diodes of the educational models do not support well. SPICE import of `.subckt` definitions, P-channel MOSFETs, controlled sources, coupled inductors and command cards; SPICE export of the EV-1 program and the digital chips; PCB placement of a whole block as one footprint; editing a library block in place.
+* **Licences.** Everything is own code written from textbook small-signal theory and the netlist format; no SPICE files, no manufacturer models, no third-party assets or libraries.
+
+### Consequences
+
+* Good, because no dependency, licence or backend is added and projects saved with 1.7.0 or earlier open unchanged (`subckts` is optional).
+* Good, because the analyses agree with theory (Bode of the example measured at 1588 Hz for a 1.59 kHz corner; unit tests hold it within 1 %) and cost little (the Bode of the example about 41 ms, a 26-point DC sweep about 43 ms, in Chromium on a desktop).
+* Good, because flattening keeps the hierarchy in one module and the solver, the netlist builder, the bill of materials and the PCB stay unaware of blocks.
+* Good, because a netlist in this subset moves a circuit in and out of other tools without carrying anyone's model library.
+* Bad, because the analyses inherit the limits of the simplified models and are small-signal only: no noise, no distortion, no large-signal effects in the Bode plot.
+* Bad, because the import skips what it does not know: a deck with `.subckt`, controlled sources or command cards imports only partly, and the report lists what was left out.
+* Neutral, because blocks are flattened for the PCB, so a block is placed as its parts, not as one footprint.

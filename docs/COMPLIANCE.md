@@ -207,3 +207,24 @@ Sin dependencias nuevas (runtime ni dev): 60 dependencias de ejecución + 3 comp
 | Nombres: «Expansor I2C de 8 bits», «LCD de caracteres I2C», «Motor con encoder», «Analizador lógico», «Generador de patrones», «Frecuencímetro», «Analizador I2C», «Analizador SPI», «Voltímetro», «Amperímetro»; 8574 / 8574A, 74HC595 y HD44780 solo como referencia | Nombres | Nombres genéricos; los números de familia son referencias estándar de la industria, no marcas de un fabricante | — | — |
 
 Revisión de la fase 1.7.0: sin hallazgos. No se usó código de bibliotecas de terceros para `Wire`, `SPI` ni `LiquidCrystal_I2C`, ni firmware, logotipos, modelos de fabricantes, archivos SPICE o bibliotecas de huellas, símbolos o modelos 3D de terceros. El SPI por hardware de un `.hex`, la forma de onda I2C de un `.hex`, los puntos de vigilancia y el depurador de `.hex` no están modelados y así se dice en la documentación.
+
+
+### 1.8.0 — análisis, netlist SPICE, subcircuitos y lista de componentes (ADR 0018)
+
+Sin dependencias nuevas (runtime ni dev): 60 dependencias de ejecución + 3 componentes vendorizados + 98 paquetes de desarrollo; `npm run licenses`: todas las licencias permitidas. `check:compliance` y `check:brand` en verde sin cambios en los scripts.
+
+| Elemento | Tipo | Origen | Licencia / base | Referencia |
+|---|---|---|---|---|
+| Análisis: barrido DC, respuesta en frecuencia (Bode) y barrido de parámetro (`src/circuits/sim/analysis.ts`) | Algoritmo | Código propio sobre el solucionador nodal propio (ADR 0010); las ecuaciones son de libro de texto: linealización de pequeña señal en el punto de operación (conductancias del compañero de Newton), jωC y 1/(jωL), sistema complejo resuelto como un sistema real de tamaño doble; teoría de circuitos RC y RLC como referencia de las pruebas | Propio (Apache-2.0) | ADR 0018 |
+| Gráficas SVG de los análisis, CSV y SVG descargables | Gráficos / código | Propios; colores solo desde `src/theme/` | Propio (Apache-2.0) | ADR 0018 |
+| Exportación e importación de netlists SPICE (`src/circuits/spice.ts`) | Formato / algoritmo | Escritas desde el propio formato de netlist (tarjetas R, C, L, V, D, Q, M, X, `.model`, `.subckt`, `.end`); no se usó código, motor ni biblioteca SPICE de terceros | Propio (Apache-2.0) | ADR 0018 |
+| Líneas `.model` genéricas (diodo, LED por color, zener, NPN, PNP, MOSFET) y el subcircuito `EV_OPAMP` | Modelo / datos | Hechas a partir de los parámetros del propio simulador (valores genéricos elegidos por el proyecto); no se usó ningún archivo de modelos SPICE ni hoja de datos de un fabricante, y la importación solo lee las claves que el simulador conoce (`BV`, `BF`, color en el nombre del modelo) | Propio (Apache-2.0) | ADR 0018 |
+| Subcircuitos y hojas jerárquicas (`src/circuits/subckt.ts`, piezas `port` y `subckt`, aplanado, historial de hoja, migas de pan) | Algoritmo / código | Propios | Propio (Apache-2.0) | ADR 0018 |
+| Biblioteca de bloques (`elecvocad:subckt-library`) y opciones de la lista de componentes (`elecvocad:bom`) | Datos del usuario | Se guardan en `localStorage` del navegador; no se envía nada a ningún sitio | — | ADR 0018 |
+| Lista de componentes configurable (`src/circuits/bom.ts`: designadores por prefijo de huella, valor, encapsulado, agrupación, columnas, CSV) | Algoritmo | Propio; los prefijos de designador son convenciones habituales de rotulado | Propio (Apache-2.0) | ADR 0018 |
+| Dibujos 2D, símbolos de esquema y modelos 3D procedurales de `port` y `subckt` | Gráficos | Propios (`src/circuits/ui/`, `src/circuit3d/models/`); sin activos de terceros | Propio (Apache-2.0) | ADR 0015 |
+| Tres ejemplos («Bode: filtro RC paso bajo», «Barrido DC: curva del LED», «Subcircuitos: dos etapas RC») | Contenido | Escritos para el proyecto | Propio (Apache-2.0) | — |
+| Textos de interfaz ES/EN (análisis, SPICE, hojas, biblioteca, lista de componentes, errores) | Texto | Propios | Propio (Apache-2.0) | — |
+| Nombres: «Análisis», «Puerto», «Subcircuito», «Lista de componentes»; SPICE solo como nombre del formato de intercambio | Nombres | Nombres genéricos; SPICE se nombra como formato, sin logotipos ni marcas de un fabricante | — | — |
+
+Revisión de la fase 1.8.0: sin hallazgos. No se usaron archivos SPICE ni hojas de datos de fabricantes, bibliotecas de un motor SPICE, activos de terceros, bibliotecas de huellas, símbolos o modelos 3D de terceros. Las bibliotecas y las opciones de la lista de componentes se quedan en el navegador. El análisis de ruido, la distorsión (THD), la importación de definiciones `.subckt`, de MOSFET de canal P, de fuentes controladas y de inductancias acopladas, y la colocación de un bloque entero como una sola huella en la PCB no se hicieron y así se dice en la documentación.

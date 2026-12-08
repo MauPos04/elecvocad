@@ -1,5 +1,5 @@
 {
-  "feature": "010-debug-instruments",
+  "feature": "011-analysis-spice",
   "updated": "2026-12-07",
-  "note": "Active feature folder under specs/. 1.7.0 adds debugging and instruments: interrupts, I2C and SPI in the interpreter, a line debugger, digital instruments and meters, and the parts moved from 1.6.0 (I2C port expander, I2C character LCD, motor with encoder) (ROADMAP P-407, ADR 0017). Changing a Git branch does not change this value; edit this file when you start a different feature."
+  "note": "Active feature folder under specs/. 1.8.0 adds analysis and exchange: DC sweep, small-signal frequency response (Bode) and parameter sweep with exportable plots, SPICE netlist export and import, subcircuits and hierarchical sheets with a block library, and a configurable bill of materials (ROADMAP P-408, ADR 0018). Changing a Git branch does not change this value; edit this file when you start a different feature."
 }
