@@ -29,6 +29,7 @@ Arduino is a trademark of Arduino SA. Elecvocad is not affiliated with, associat
 - [specs/010-debug-instruments/spec.md](specs/010-debug-instruments/spec.md): interrupts, I2C (`Wire`), SPI and `LiquidCrystal_I2C` in the interpreter, line debugger with conditional breakpoints, logic analyser, pattern generator, frequency counter, I2C and SPI analysers, voltmeter, ammeter, I2C port expander, I2C character LCD and motor with encoder (1.7.0)
 - [specs/011-analysis-spice/spec.md](specs/011-analysis-spice/spec.md): «Análisis» dialog (DC sweep, small-signal frequency response / Bode, parameter sweep, CSV and SVG plots), SPICE netlist export and import, subcircuits and hierarchical sheets with a block library, configurable bill of materials (1.8.0)
 - [specs/012-3d-editor-tools/spec.md](specs/012-3d-editor-tools/spec.md): 3D editor tools: drawing (freehand, lines, curves; extrude and revolve), four more shapes, place on faces, measure, quick group editing, local version history, SVG for laser cutting, 3MF export, block and brick views, 3D code blocks (1.9.0)
+- [specs/013-pcb-advanced/spec.md](specs/013-pcb-advanced/spec.md): advanced PCB: vias, copper pours, keep-out areas, teardrops, mounting holes, SMD packages, TO-126 and wide DIP, bottom-side parts, own autorouter, 3D board view, enclosure from the outline, pick-and-place and IPC-D-356; STEP evaluated and left out (1.10.0)
 
 ## Architecture and acceptance
 

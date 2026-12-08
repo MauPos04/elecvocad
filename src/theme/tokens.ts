@@ -232,6 +232,13 @@ export const BLOCK3D_COLORS = {
 /** Laser-cutter convention (1.9.0): red hairline = cut, blue = engrave; identical in every theme. */
 export const LASER_COLORS = { cut: '#ff0000', engrave: '#0000ff' } as const;
 
+/** 3D board view (1.10.0): solder mask, substrate edge, copper, silkscreen, holes and generic part bodies; identical in every theme. */
+export const PCB3D_COLORS = {
+  mask: '#1e6a3c', edge: '#c9b47a', copper: '#c98a3c', silk: '#f4f1ea', hole: '#1a1612',
+  black: '#26231f', beige: '#d8c39a', blue: '#2c5d9e', green: '#2f8a4c', grey: '#8f8f8f', red: '#d6402f', clear: '#efe9dc', white: '#f2f2f2', metal: '#b8bec5',
+  enclosure: '#9aa4ad',
+} as const;
+
 /** CSS custom-property name for each `theme.css` key. */
 export const CSS_VARS: Record<keyof ThemeCss, `--${string}`> = {
   bg: '--bg',

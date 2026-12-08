@@ -43,13 +43,13 @@ export function capCan(farads: number, volts: number): { dia: number; h: number 
   return { dia: row[1], h: row[2] };
 }
 
-export type Pkg = 'to92' | 'to220';
-export const PKGS: Pkg[] = ['to92', 'to220'];
+export type Pkg = 'to92' | 'to220' | 'to126' | 'sot23';
+export const PKGS: Pkg[] = ['to92', 'to126', 'to220', 'sot23'];
 export interface PkgLimits { imax: number; pmax: number }
-/** Generic limits: TO-92 small signal, TO-220 power in free air (no heat sink). */
-export const BJT_PKG: Record<Pkg, PkgLimits> = { to92: { imax: 0.6, pmax: 0.625 }, to220: { imax: 4, pmax: 2 } };
-export const MOS_PKG: Record<Pkg, PkgLimits & { k: number }> = { to92: { imax: 0.2, pmax: 0.4, k: 0.1 }, to220: { imax: 5, pmax: 2, k: 0.5 } };
-export const pkgOf = (type: string, v: unknown): Pkg => (v === 'to92' || v === 'to220' ? v : type === 'nmos' || type === 'pmos' ? 'to220' : 'to92');
+/** Generic limits in free air (no heat sink): TO-92 and SOT-23 small signal, TO-126 medium power (1.10.0), TO-220 power. */
+export const BJT_PKG: Record<Pkg, PkgLimits> = { to92: { imax: 0.6, pmax: 0.625 }, to126: { imax: 1.5, pmax: 1.25 }, to220: { imax: 4, pmax: 2 }, sot23: { imax: 0.5, pmax: 0.25 } };
+export const MOS_PKG: Record<Pkg, PkgLimits & { k: number }> = { to92: { imax: 0.2, pmax: 0.4, k: 0.1 }, to126: { imax: 2, pmax: 1.25, k: 0.3 }, to220: { imax: 5, pmax: 2, k: 0.5 }, sot23: { imax: 0.3, pmax: 0.35, k: 0.1 } };
+export const pkgOf = (type: string, v: unknown): Pkg => ((PKGS as unknown[]).includes(v) ? v as Pkg : type === 'nmos' || type === 'pmos' ? 'to220' : 'to92');
 
 /** LED body diameter (mm): 3, 5 (default, also for projects saved before 1.6.0) or 10. Same electrical model. */
 export const LED_SIZES = ['3', '5', '10'] as const;
@@ -143,3 +143,26 @@ export const counterGate = (v: unknown): number => { const x = Number(v); return
 export const LOGIC_THRESHOLD = 2;
 /** Voltmeter input resistance (like a handheld meter) and ammeter shunt. */
 export const VOLTMETER_OHMS = 10e6, AMMETER_OHMS = 0.05;
+
+/**
+ * How a part is mounted on the PCB (1.10.0, ADR 0020): through-hole (default, also for projects saved before 1.10.0)
+ * or a surface-mount package. Only the footprint changes, never the electrical model. DIP ICs also come in the wide
+ * 15.24 mm (600 mil) body and in SOIC; polarised (electrolytic) capacitors stay radial.
+ */
+export type Mount = 'tht' | '0805' | '1206' | 'sod123' | 'dip' | 'dip600' | 'soic';
+const CHIP_MOUNTS: Mount[] = ['tht', '0805', '1206'];
+export const DIP_ICS = new Set(['gate_and', 'gate_or', 'gate_nand', 'gate_nor', 'gate_xor', 'gate_not', 'timer555', 'opamp', 'shift595',
+  'comparator', 'optocoupler', 'hbridge', 'timer556', 'schmitt', 'dff', 'jkff', 'latch573', 'counter393', 'johnson4017', 'adder283', 'bcd7seg']);
+/** Mount choices of a part type, or null when it has one way of going on the board. */
+export function mountsOf(type: string, props: Record<string, unknown> = {}): Mount[] | null {
+  if (type === 'resistor' || type === 'led') return CHIP_MOUNTS;
+  if (type === 'capacitor') return capPolar(props.kind, Number(props.farads) || 10e-6) ? null : CHIP_MOUNTS;
+  if (type === 'diode' || type === 'zener') return ['tht', 'sod123'];
+  if (DIP_ICS.has(type)) return ['dip', 'dip600', 'soic'];
+  return null;
+}
+export function mountOf(type: string, props: Record<string, unknown> = {}): Mount {
+  const opts = mountsOf(type, props);
+  if (!opts) return DIP_ICS.has(type) ? 'dip' : 'tht';
+  return opts.includes(props.mount as Mount) ? props.mount as Mount : opts[0];
+}

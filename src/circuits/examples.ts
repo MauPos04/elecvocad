@@ -6,6 +6,7 @@ import { newId } from './model';
 import type { CKey } from './i18n';
 import { getLang } from '../core/lang';
 import { withExamplePcb } from './pcb/example';
+import { withAdvancedPcb } from './pcb/example110';
 
 /** Example sketches in Spanish (default UI language). */
 export const SKETCHES_ES = {
@@ -1791,6 +1792,8 @@ export const EXAMPLES: { id: string; name: CKey; build: () => CircuitDoc }[] = [
   { id: 'subckt', name: 'ex_subckt', build: () => subcktDoc() },
   // 1.5.0: the first example laid out on a printed circuit board (PCB view).
   { id: 'pcb', name: 'ex_pcb', build: () => withExamplePcb(EXAMPLES[0].build()) },
+  // 1.10.0: SMD parts, a part on the bottom side, ground pour, keep-out, teardrops, mounting holes and autorouted tracks.
+  { id: 'pcbsmd', name: 'ex_pcbsmd', build: () => withAdvancedPcb(EXAMPLES.find((e) => e.id === 'timer555')!.build()) },
 ];
 
 /** Generator → series part → capacitor to COM, with a 2-channel oscilloscope on the input and on the capacitor. */

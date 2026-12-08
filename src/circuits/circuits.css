@@ -315,3 +315,12 @@ body.mode-circuit #app { visibility: hidden; }
 .cx-lib { list-style: none; padding: 0; margin: 0 0 8px; display: flex; flex-direction: column; gap: 6px; }
 .cx-lib li { display: flex; gap: 8px; align-items: center; }
 .cx-lib li span { flex: 1; }
+
+/* 1.10.0 advanced PCB: tool row wraps, option checkboxes, selection box, 3D board view. */
+.cx-pcb-panel .cx-seg { flex-wrap: wrap; }
+.cx-pcb-panel .cx-check { flex-direction: row; align-items: center; gap: 6px; }
+.cx-pcb-selbox { display: flex; flex-direction: column; gap: 4px; padding: 6px; border: 1px solid var(--cx-border); border-radius: 6px; }
+.cx-pcb3d-host { position: absolute; inset: 0; }
+.cx-pcb3d-host[hidden] { display: none; }
+.cx-pcb3d { position: absolute; inset: 0; right: 270px; }
+.cx-pcb3d-canvas { display: block; width: 100%; height: 100%; outline: none; touch-action: none; }
