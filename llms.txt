@@ -22,6 +22,7 @@ Arduino is a trademark of Arduino SA. Elecvocad is not affiliated with, associat
 - [specs/003-design-system/spec.md](specs/003-design-system/spec.md): Taller de cobre visual system
 - [specs/004-transient-analysis/spec.md](specs/004-transient-analysis/spec.md): time-domain simulation, analog parts, oscilloscope, part variants (1.1.0)
 - [specs/005-schematic-and-ics/spec.md](specs/005-schematic-and-ics/spec.md): schematic view, logic chips, 555, op-amp, shift register, seven-segment display, relay (1.2.0)
+- [specs/006-lcd-boards-plotter/spec.md](specs/006-lcd-boards-plotter/spec.md): character LCD, ultrasonic sensor, several boards over serial, serial plotter, starter tutorials, ATtiny85 evaluation (1.3.0)
 
 ## Architecture and acceptance
 

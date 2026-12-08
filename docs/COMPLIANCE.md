@@ -109,3 +109,24 @@ Sin dependencias nuevas (runtime ni dev). `npm run licenses`, `check:compliance`
 | Nombres: «Puertas AND ×4 (DIP-14)», «Temporizador 555», «Registro de desplazamiento 595»; referencias 74HC08 … 74HC595 solo en el inspector | Nombres | Nombres genéricos; los números de familia son referencias estándar de la industria, no marcas de un fabricante | — | — |
 
 Revisión de la fase 1.2.0: sin hallazgos. No se usó ninguna biblioteca de símbolos, huellas ni modelos 3D de terceros.
+
+### 1.3.0 — LCD, sensor ultrasónico, varias placas, trazador serie y tutoriales (ADR 0012, ADR 0013)
+
+Sin dependencias nuevas (runtime ni dev). `npm run licenses`, `check:compliance` y `check:brand` en verde sin cambios en los scripts. La prueba de evaluación del ATtiny85 usa el ensamblador de pruebas que trae `avr8js` (MIT, ya presente) solo en las pruebas unitarias.
+
+| Elemento | Tipo | Origen | Licencia / base | Referencia |
+|---|---|---|---|---|
+| Capa de periféricos alimentada por flancos de pata; planificador de varias placas con reloj propio y enlaces serie TX → RX | Algoritmo | Propio (`src/circuits/sim/peripherals.ts`, `engine.ts`) | Propio (Apache-2.0) | ADR 0012 |
+| Controlador de LCD de caracteres tipo HD44780: DDRAM, CGRAM, contador de direcciones, modo de entrada, desplazamiento, bus de 4 y 8 bits | Modelo | Escrito con código propio a partir del comportamiento funcional del juego de instrucciones estándar (función, no texto, tablas ni figuras de una hoja de datos) | Conocimiento técnico publicado | — |
+| Fuente de matriz 5×7 (ASCII imprimible y signo de grado) | Datos / gráficos | Dibujada para el proyecto carácter a carácter (`src/circuits/sim/hd44780.ts`); no es la ROM de caracteres de ningún fabricante | Propio (Apache-2.0) | — |
+| Tiempos de `LiquidCrystal` (50 ms, 4,5 ms, 150 µs, 2 ms) y secuencia de inicialización a 4/8 bits | Datos / algoritmo | Comportamiento documentado de la API de la placa reimplementado con código propio; valores de tiempo de uso común | Propio (Apache-2.0) | — |
+| Velocidad del sonido c = 331,3 + 0,606·T m/s; eco = 2·d/c; disparo ≥ 10 µs, rango 2–400 cm, tiempo de espera 38 ms | Modelo / datos | Fórmula de física de libro; valores típicos genéricos de los módulos ultrasónicos, redondeados por el proyecto | Conocimiento general | — |
+| Trazador serie: análisis de líneas con valores simples o `etiqueta:valor`, 300 puntos, escala automática | Algoritmo | Propio (`src/circuits/ui/plotter.ts`) | Propio (Apache-2.0) | — |
+| Mapa de registros del ATtiny85 en la prueba de evaluación (PORTB, Timer0, vectores) | Datos | Direcciones de registro (dato funcional) escritas a mano; programas de prueba en ensamblador propios | Dato técnico no protegible | ADR 0013 |
+| Dibujos 2D (LCD con rejilla de puntos, sensor con dos transductores) y modelos 3D (módulo LCD 16×2 / 20×4, sensor ultrasónico) | Gráficos | Propios, a partir de medidas genéricas de módulos comunes; sin logotipos ni marcas | Propio (Apache-2.0) | — |
+| Cuatro ejemplos (LCD, ultrasónico, dos placas, trazador) y sus sketches | Contenido | Escritos para el proyecto | Propio (Apache-2.0) | — |
+| Cinco tutoriales de iniciación (circuitos, pasos y objetivos ES/EN) | Contenido | Escritos para el proyecto | Propio (Apache-2.0) | — |
+| Textos de interfaz ES/EN | Texto | Propios | Propio (Apache-2.0) | — |
+| Nombres: «Pantalla LCD de caracteres», «Sensor ultrasónico de distancia»; referencia HD44780 solo en el inspector | Nombres | Nombres genéricos; HD44780 es la referencia estándar de la industria para este tipo de controlador | — | — |
+
+Revisión de la fase 1.3.0: sin hallazgos. No se usaron fuentes, ROM de caracteres, bibliotecas ni modelos 3D de terceros; no se incluyó firmware ni cargador de arranque de terceros.

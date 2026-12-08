@@ -9,6 +9,7 @@ Living, spec-anchored documents in the [GitHub Spec Kit](https://github.github.i
 | [003-design-system](003-design-system/spec.md) | Taller de cobre visual system | `src/theme/`, `src/styles/`, `public/brand/` | [docs/ACCEPTANCE-DESIGN-V2.md](../docs/ACCEPTANCE-DESIGN-V2.md) |
 | [004-transient-analysis](004-transient-analysis/spec.md) | Time-domain simulation, analog parts, oscilloscope (1.1.0) | `src/circuits/sim/`, `src/circuit3d/models/analog.ts` | [docs/ACCEPTANCE-PHASE2.md](../docs/ACCEPTANCE-PHASE2.md) (F2-US-13, F2-US-26) |
 | [005-schematic-and-ics](005-schematic-and-ics/spec.md) | Schematic view, logic chips, 555, op-amp, 595, seven-segment display, relay (1.2.0) | `src/circuits/sim/devices.ts`, `src/circuits/ui/schematic.ts`, `src/circuit3d/models/ics.ts` | [docs/ACCEPTANCE-PHASE2.md](../docs/ACCEPTANCE-PHASE2.md) (F2-US-20.3, F2-US-28) |
+| [006-lcd-boards-plotter](006-lcd-boards-plotter/spec.md) | Character LCD, ultrasonic sensor, several boards, serial plotter, starter tutorials (1.3.0) | `src/circuits/sim/hd44780.ts`, `src/circuits/sim/peripherals.ts`, `src/circuits/sim/engine.ts`, `src/circuits/ui/plotter.ts`, `src/circuits/tutorials.ts` | [docs/ACCEPTANCE-PHASE2.md](../docs/ACCEPTANCE-PHASE2.md) (F2-US-14.5, F2-US-16.6, F2-US-29 … 31) |
 
 In each folder: `spec.md` (what and why), `plan.md` (how), `tasks.md` (progress). Task checkboxes reflect the last reviewed **committed** state, which is documented at the top of each `tasks.md`. The detailed evidence tables in `docs/` remain authoritative for individual criterion status.
 
