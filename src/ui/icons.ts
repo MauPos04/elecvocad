@@ -3,7 +3,7 @@ import {
   AlignCenterVertical, AlignEndVertical, AlignStartVertical, ArrowDownToLine, Box, CircleHelp, Cone, Copy,
   Cylinder, Download, FilePlus, FlipHorizontal, Focus, FolderOpen, Group, House, Move3d, Pyramid, Redo2,
   Rotate3d, Save, Scale3d, Slice, Square, SquareDashed, Torus, Trash2, Type, Undo2, Ungroup, Upload, X,
-  Circle, CircleDot, Triangle, Layers, Plus, Minus, Grid3x3, Ruler, LibraryBig, StickyNote, Lock, LockOpen, Eye, EyeOff, LayoutGrid, Puzzle, Globe, Pill, Hexagon, MoveRight, Cross, Pencil, Spline, History, Blocks, BrickWall, Code, Magnet, SquarePen, Scissors, RulerDimensionLine, Play, createElement, type IconNode,
+  Circle, CircleDot, Triangle, Layers, Plus, Minus, Grid3x3, Ruler, LibraryBig, StickyNote, Lock, LockOpen, Eye, EyeOff, LayoutGrid, Puzzle, Globe, Pill, Hexagon, MoveRight, Cross, Pencil, Spline, History, Blocks, BrickWall, Code, Magnet, SquarePen, Scissors, RulerDimensionLine, Play, Pause, Atom, createElement, type IconNode,
 } from 'lucide';
 
 const ICONS: Record<string, IconNode> = {
@@ -15,7 +15,7 @@ const ICONS: Record<string, IconNode> = {
   undo: Undo2, ungroup: Ungroup, upload: Upload, close: X, sphere: Circle, tube: CircleDot, top: Triangle, layers: Layers, plus: Plus, minus: Minus, workplane: Grid3x3, ruler: Ruler, projects: LibraryBig, notes: StickyNote,
   lock: Lock, unlock: LockOpen, eye: Eye, eyeOff: EyeOff, grid: LayoutGrid, piece: Puzzle, globe: Globe,
   capsule: Pill, nut: Hexagon, arrow: MoveRight, cross: Cross, pencil: Pencil, spline: Spline, history: History, blocks: Blocks,
-  bricks: BrickWall, code: Code, magnet: Magnet, editGroup: SquarePen, laser: Scissors, measure: RulerDimensionLine, play: Play,
+  bricks: BrickWall, code: Code, magnet: Magnet, editGroup: SquarePen, laser: Scissors, measure: RulerDimensionLine, play: Play, pause: Pause, physics: Atom,
 };
 
 export function icon(name: keyof typeof ICONS | string, size = 18): SVGElement {

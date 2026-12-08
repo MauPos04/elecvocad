@@ -53,6 +53,7 @@ flowchart LR
 | `src/core/voxel.ts` | Núcleo (1.9.0) | Vóxeles (celda ≈ lado mayor / 24, hasta 96 celdas por eje) y ladrillos (tiras de hasta tres celdas, capas giradas 90°) para las vistas de bloques y ladrillos |
 | `src/core/blocks3d.ts`, `src/ui/blocks3d-editor.ts` | Núcleo / Interfaz (1.9.0) | Bloques de código 3D: el JSON del espacio de trabajo de Blockly se interpreta directamente (sin generar ni evaluar código; 500 formas, 200 000 pasos) y se guarda en el proyecto bajo `blocks3d` |
 | `src/ui/editor19.ts`, `tools19.ts`, `i18n19.ts` | Interfaz (1.9.0) | Menú Dibujar, herramientas de medir y poner sobre caras, barra de edición de grupo, diálogos de versiones y de láser, exportación 3MF, botones de vista de bloques y ladrillos, textos ES/EN |
+| `src/core/physics.ts`, `physics-sim.ts`, `physics-example.ts`, `src/ui/physics-lab.ts`, `i18n111.ts` | Núcleo / Interfaz (1.11.0) | Laboratorio de física (ADR 0021): documento `physics` opcional (ajustes, cuerpos por id, articulaciones) validado al abrir; Rapier (Apache-2.0) cargado bajo demanda; cuerpos con orientación identidad y la geometría girada en sus colisionadores (envolventes convexas si se mueven, triángulos exactos si son fijos); grabación a 60 fps repetida en el viewport con `setPosePreview` sin tocar el documento; «Aplicar este instante» es un paso de deshacer; trayectorias y articulaciones en la capa superpuesta; CSV |
 | `src/ui/*` | Interfaz | Viewport, gizmos, cubo de vistas, paneles, catálogo, atajos, íconos (lucide, ISC) |
 | `src/theme/*` | Tema | Tokens de diseño y paletas (Taller de cobre por defecto, esquema noche); único sitio con colores |
 | `scripts/*`, `playwright.config.ts`, `vite.config.ts`, `.github/workflows/*` | Tooling | Licencias, cumplimiento, marca, tema, CI y despliegue en Pages |
@@ -88,6 +89,7 @@ interface DocumentState { objects: SceneObject[]; settings: { snap: number; rota
 - **Exportar:** STL binario/ASCII y OBJ (fusión manifold de sólidos visibles; huecos y ocultos excluidos), glTF binario (.glb, una malla por sólido con su color) y SVG de la vista superior (proyección manifold, mm, regla par-impar).
 - **Archivo de proyecto** `.elecvocad.json`: `{ format: 'elecvocad-project', version: 1, settings, objects }`, validado al abrir (formato, versión, estructura), con mensaje de error claro.
 - **1.9.0:** el archivo de proyecto puede llevar la clave opcional `blocks3d` (programa de bloques 3D); los proyectos sin ella se abren igual. Las versiones locales viven en otra base IndexedDB (`elecvocad-versions`), no en el archivo. Exportar suma SVG para corte láser y 3MF (ZIP propio con la especificación publicada de 3MF).
+- **1.11.0:** clave opcional `physics` (laboratorio de física). Las secciones leídas antes de que su espacio de trabajo se registre (el autosave se restaura antes de construirlos) se entregan al registrarse.
 - **STL**: exportación binaria (y ASCII disponible en código) de la unión de sólidos visibles en coordenadas mundo, Z arriba, mm. Importación STL binaria y ASCII (STLLoader de Three) → `MeshObject` centrado y apoyado en el plano.
 - **OBJ**: exportación con OBJExporter de Three.
 

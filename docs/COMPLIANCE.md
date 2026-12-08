@@ -17,6 +17,7 @@ Documento de cumplimiento del proyecto. Todo lo que aquí se afirma se puede com
 
 - Runtime actual: `three` (MIT), `three-bvh-csg` (MIT), `three-mesh-bvh` (MIT), `lucide` (ISC), manifold-3d vendorizado (Apache-2.0) e Inter + IBM Plex Mono vendorizadas (OFL-1.1).
 - **Fase 2 (circuitos):** `avr8js` 0.21.1 (MIT, emulador ATmega328P para la vía `.hex`), `codemirror` 6 + `@codemirror/lang-cpp` y sus `@codemirror/*`/`@lezer/*` (MIT), `blockly` 13.5.0 (Apache-2.0, editor de bloques, cargado bajo demanda). Los archivos de interfaz de Blockly (`media/`) se sirven sin modificar desde `public/vendor/blockly-media/` con su `LICENSE` (sin red ni CDN).
+- **1.11.0 (laboratorio de física):** `@dimforge/rapier3d-compat` 0.21.0 (Apache-2.0, sin dependencias propias), motor de física con su WebAssembly incrustado, cargado bajo demanda en un fragmento aparte (ADR 0021). Su `LICENSE` está en `THIRD_PARTY_LICENSES`.
 - `jsdom` y su árbol (`@csstools/*` MIT-0, etc.) llegan como *peer* de Blockly solo para Node: **no entran en el bundle** (Blockly usa el DOM del navegador); el script los lista igualmente. MIT-0 es permisiva y compatible con Apache-2.0.
 - Sin GCC ni código GPL en el repo: la compilación de C++ completo (avr-gcc WASM) queda para 2.2 como paquete aparte (`FIRMWARE-COMPILE.md`).
 - **Fuentes (OFL-1.1):** Inter 4.1 (https://github.com/rsms/inter/releases/tag/v4.1) e IBM Plex Mono 2.5.0 (https://github.com/IBM/plex/releases/tag/@ibm/plex-mono@2.5.0), copiadas sin modificar (solo los pesos usados) en `vendor/fonts/` con su OFL. El OFL-1.1 permite empaquetar e incrustar las fuentes junto a un programa Apache-2.0; no se venden solas ni se republican bajo otra licencia. El script de licencias las cuenta como "vendored" y exige su `LICENSE.txt`.
@@ -271,3 +272,21 @@ Sin dependencias nuevas (runtime ni dev): 60 dependencias de ejecución + 3 comp
 | Exportación STEP | Evaluación | **No se entrega.** OpenCascade.js, el único núcleo STEP para el navegador encontrado, es LGPL-2.1 y la política de licencias no lo permite; un escritor AP214 propio no podría comprobarse con un lector independiente de licencia permitida | — | ADR 0020, ROADMAP P-307 |
 
 Revisión de la fase 1.10.0: sin hallazgos. No se usaron bibliotecas de huellas, modelos 3D de fabricante, archivos SPICE de fabricante, logotipos ni código de otros editores o ruteadores. Las huellas salen de medidas nominales genéricas y los nombres de encapsulado son genéricos (0805, SOIC-8, SOT-23, TO-126). En la interfaz la placa sigue siendo EV-1. Los datos del usuario (placa, planos, zonas) se guardan con el proyecto en el navegador. La exportación STEP, el ruteo con deshacer y reintentar, los alivios térmicos, la eliminación de islas, los planos y zonas poligonales, el contorno libre, los cuerpos SMD en la vista 3D del circuito y un lector independiente de IPC-D-356 no se hicieron y así se dice en la documentación (ROADMAP P-307 y P-308).
+
+### 1.11.0 — Laboratorio de física y evaluación de placas (ADR 0021, ADR 0022)
+
+Una dependencia de ejecución nueva: `@dimforge/rapier3d-compat` 0.21.0 (Apache-2.0, sin dependencias propias, publicada por Dimforge; WebAssembly compilado desde el código Rust abierto del mismo proyecto, también Apache-2.0). Total: 61 dependencias de ejecución + 3 componentes vendorizados + 98 paquetes de desarrollo. `npm run licenses`, `check:compliance`, `check:brand` y `check:theme` en verde sin cambios en los scripts. La CSP de producción no cambia (`'wasm-unsafe-eval'` ya estaba permitido por el motor CSG).
+
+| Elemento | Tipo | Origen | Licencia / base | Referencia |
+|---|---|---|---|---|
+| Motor de física Rapier (`@dimforge/rapier3d-compat`) | Dependencia | npm, sin modificar, cargado bajo demanda | Apache-2.0 | ADR 0021 |
+| Modelo del laboratorio: cuerpos, articulaciones, validación, grabación, CSV (`src/core/physics.ts`, `physics-sim.ts`) | Código | Propio, escrito desde cero sobre la API pública de Rapier | Propio (Apache-2.0) | ADR 0021 |
+| Materiales genéricos (madera, plástico, metal, goma, hielo) | Datos | Valores típicos genéricos de densidad, fricción y restitución; sin tablas de un proveedor | Propio (Apache-2.0) | ADR 0021 |
+| Panel del laboratorio (`src/ui/physics-lab.ts`), textos ES/EN (`src/ui/i18n111.ts`) | Código / texto | Propios | Propio (Apache-2.0) | — |
+| Ejemplo «Laboratorio de física» (`src/core/physics-example.ts`) | Contenido | Escrito para el proyecto | Propio (Apache-2.0) | — |
+| Iconos Pause y Atom | Icono | Lucide, ya incluido | ISC | — |
+| Colores `PHYS_COLORS` (`src/theme/tokens.ts`) | Diseño | Propios, solo en `src/theme/` | Propio (Apache-2.0) | docs/THEMING.md |
+| Placa tipo micro:bit | Evaluación | **No se entrega.** QEMU (único emulador de nRF51/nRF52 encontrado) es GPL-2.0; el simulador MakeCode (MIT) ejecuta programas MakeCode, no firmware, y trae la marca y el arte de ese producto. `rp2040js` (MIT) emula otro chip y queda como posible vía | — | ADR 0022, ROADMAP P-309 |
+| Placa con Wi-Fi (ESP32 / ESP8266) | Evaluación | **No se entrega.** El fork de QEMU de Espressif es GPL-2.0; `esp32-emu` se declara MIT pero incluye la ROM de arranque propietaria de Espressif (firmware de terceros), requiere aislamiento de origen cruzado y un puente WebSocket a una pasarela (servidor) | — | ADR 0022, ROADMAP P-310 |
+
+Revisión de la fase 1.11.0: sin hallazgos. No se usó código, modelos, texturas ni textos de otros laboratorios o simuladores de física, ni firmware de terceros. No se añadió servidor ni conexión de red: el motor viaja dentro del propio sitio. La física se guarda con el proyecto en el navegador. Las placas tipo micro:bit y con Wi-Fi no se añadieron por falta de un emulador con licencia permitida y sin firmware de terceros (ROADMAP P-309 y P-310).

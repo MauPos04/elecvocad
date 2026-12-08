@@ -29,6 +29,8 @@ import { thumbs } from './thumbs';
 import { hideTooltip, tip, tooltip, upgradeTitles } from './tooltip';
 import { ViewCube } from './viewcube';
 import { Editor19 } from './editor19';
+import { PhysicsLab } from './physics-lab';
+import { t111 } from './i18n111';
 import { t19 } from './i18n19';
 
 const SHAPE_ICON: Record<PrimitiveType, string> = {
@@ -74,6 +76,7 @@ export class App {
   private thumbsWarned = false;
   /** 1.9.0 tools: drawing, measuring, faces, group editing, versions, laser, 3MF, block views, 3D code blocks. */
   readonly x19: Editor19;
+  readonly phys: PhysicsLab;
 
   constructor(private root: HTMLElement) {
     const storedLang = safeGet(LANG_KEY);
@@ -94,6 +97,7 @@ export class App {
       projectId: () => this.projectId, projectName: () => this.projectName, refresh: () => this.refresh(), flush: () => this.flushSave(),
       hint: (text) => { const el = this.els.toolHint; if (!el) return; el.hidden = !text; el.textContent = text ?? ''; },
     });
+    this.phys = new PhysicsLab({ store: this.store, viewport: () => this.viewport, root: this.root, toast: (m, ms) => this.toast(m, ms), projectName: () => this.projectName });
     this.render();
     void this.reloadPieces();
     this.store.subscribe(() => { this.refresh(); this.scheduleSave(); });
@@ -202,6 +206,7 @@ export class App {
       (this.els.editGroup = btn('btn-edit-group', 'editGroup', `${t19('editGroup')} (E)`, () => this.x19.editGroup())),
       btn('btn-versions', 'history', t19('versions'), () => void this.x19.showVersions()),
       btn('btn-blocks3d', 'code', t19('blocks3d'), () => void this.x19.showBlocks()),
+      btn('btn-physics', 'physics', t111('physTitle'), () => this.phys.toggle()),
       (this.els.basePlane = btn('btn-base-plane', 'home', t('basePlane'), () => this.viewport.setWorkplane(null), { hidden: '' })),
       h('div', { class: 'grow' }),
       h('label', { class: 'lang-wrap', title: LANG_LABEL, 'data-testid': 'lang-picker' }, icon('globe', 16), langSel),
@@ -388,7 +393,11 @@ export class App {
 
   private rerender() {
     hideTooltip();
+    // The physics panel lives in the root and draws in the viewport, both rebuilt by render().
+    const physOpen = this.phys?.isOpen;
+    if (physOpen) this.phys.close();
     this.render();
+    if (physOpen) this.phys.open();
     if (TEST_HOOKS) (window as unknown as { __elecvocad: { viewport: Viewport } }).__elecvocad.viewport = this.viewport;
   }
 

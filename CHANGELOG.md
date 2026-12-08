@@ -2,6 +2,33 @@
 
 Format based on Keep a Changelog. SemVer. Changes before 1.0.1 are in the git history.
 
+## [1.11.0] - 2026-12-07
+### Added
+- **Physics lab** in the 3D editor (button «Física» in the toolbar): a panel to set gravity (m/s², 0–50), duration (0.5–20 s) and a floor with its material, then press «Simular». The engine is Rapier (`@dimforge/rapier3d-compat` 0.21, Apache-2.0), loaded on the first run as a separate chunk (ADR 0021). The world is in millimetres, grams and seconds, computed at 120 Hz and recorded at 60 frames per second, up to 80 bodies.
+- **Bodies**: each shape is moving, fixed or out of the simulation (holes and hidden shapes are always out); five generic materials (wood, plastic, metal, rubber, ice) with density, friction and restitution; the mass is shown from the shape's volume; optional initial velocity; optional path. Moving shapes collide as convex hulls (one per visible solid piece of a group), fixed shapes as their exact triangles; continuous collision detection on moving bodies.
+- **Joints**: hinge (axis X, Y or Z, optional motor with rpm and maximum torque in N·m), fixed joint and spring (stiffness N/m, damping N·s/m, rest length), between two selected shapes or between one shape and the world; the joint points are editable and drawn in the view.
+- **Timeline**: play, pause and a slider over the recorded run; the view moves the shapes without changing the design, so undo, autosave and export are untouched. «Aplicar este instante» writes the current frame into the design as one undo step (the design scale is kept); «Volver al diseño» returns to the design. Paths of the traced bodies are drawn in the view.
+- **Data**: «Datos (.csv)» exports time, body, position, velocity and speed for every frame and moving body.
+- Example **«Laboratorio de física»**: a ramp with three balls (rubber, metal, wood), a pendulum on a hinge, a turntable driven by a motor with a block on it and a weight on a spring (11 shapes, 7 moving bodies, 3 joints, 6 paths).
+- The physics setup is saved with the project as an optional `physics` section (validated on open; deleted shapes are pruned on save). Old projects open unchanged.
+- Evaluated and **not delivered**: a micro:bit-type board (the only emulator of its chips, QEMU, is GPL-2.0; the MIT MakeCode simulator runs MakeCode programs, not firmware) and a Wi-Fi board (Espressif's QEMU fork is GPL-2.0; the `esp32-emu` package bundles the proprietary boot ROM, needs cross-origin isolation and a WebSocket gateway). ADR 0022, ROADMAP P-309 and P-310.
+- Tests: `tests/unit/physics111.test.ts` (25 tests, F1-US-59 … F1-US-65: free fall, restitution, pendulum and spring periods, motor torque limit, joints, validation, recording, CSV, save and reload) and `e2e/physics111.spec.ts` (4 tests).
+- New runtime dependency: `@dimforge/rapier3d-compat` 0.21.0 (Apache-2.0, no dependencies of its own).
+
+### Fixed
+- Project sections read before their workspace registers (the autosave is restored before the workspaces are built) are now delivered when the workspace registers. This also fixes the loss of the 1.9.0 `blocks3d` section (3D code blocks) on reload.
+
+### Changed
+- The production CSP is unchanged: the engine needs only `'wasm-unsafe-eval'`, already allowed for the CSG engine.
+- Measured: engine load 67 ms in Node; the example (5 s) 93 ms in Node, about 0.2 s in the browser (dev and production builds); 20 s of the example 173 ms. The engine chunk is about 4.3 MB (1.7 MB gzip) and is downloaded only on the first run.
+
+### Known simplifications
+- Concave moving shapes (a torus, a cup) collide as their convex hull; fixed shapes are exact.
+- No soft bodies, rolling resistance, joint limits, slider joints, gears or belts; the motor is a velocity motor with a torque limit (no electrical model, no link to the circuit simulation yet).
+- Joint points are world points at the start: moving a shape after adding a joint needs its point edited.
+- The recording becomes stale when the design changes and must be run again; there is no live interactive mode.
+- Material values are typical generic values, not from a supplier.
+
 ## [1.10.0] - 2026-12-07
 ### Added
 - **Vias** (tool «Vía», V; or L while routing, which ends the track with a via and continues on the other layer): a plated hole that joins the two copper layers (default pad 0.9 mm, drill 0.45 mm). Connectivity, DRC (a loose via is reported, a via touching another net is a short), Gerber (both coppers, tented, no mask opening) and the PTH drill file include them. ADR 0020.

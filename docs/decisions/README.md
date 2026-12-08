@@ -28,3 +28,5 @@ Do not delete an accepted ADR. If the choice changes, add a new record that supe
 | [0018](0018-analyses-spice-subcircuits.md) | Analyses, SPICE exchange and subcircuits for 1.8.0: small-signal AC on the own solver, flattening for hierarchy, a generic SPICE subset, no noise or THD | accepted |
 | [0019](0019-3d-editor-tools.md) | 3D editor tools for 1.9.0: an own sketch primitive, block programs interpreted from JSON, own ZIP and 3MF, own block and brick views, place on faces as an opt-in | accepted |
 | [0020](0020-advanced-pcb.md) | Advanced PCB for 1.10.0: optional board fields, raster connectivity for pours, an own grid router, generic 3D bodies, own fabrication writers, STEP left out | accepted |
+| [0021](0021-physics-lab.md) | Physics lab for 1.11.0: Rapier loaded on demand, a recorded run replayed in the 3D view; P-305 changed only for physics | accepted |
+| [0022](0022-board-evaluation.md) | Board evaluation for 1.11.0: no micro:bit-type board and no Wi-Fi board | accepted |
