@@ -41,6 +41,8 @@ const engine = (d: CircuitDoc) => {
   const run = (ms: number) => { let f = e.frame(16, 1e9); for (let t = 16; t < ms; t += 16) f = e.frame(16, 1e9); return f; };
   return { e, out, errs, run };
 };
+/** Tests that simulate several seconds of a whole example: a CI runner takes up to three times longer than a desktop. */
+const SIM_TIMEOUT = 30_000;
 const example = (id: string) => EXAMPLES.find((x) => x.id === id)!.build();
 
 describe('F2-US-33.1 sensors follow their laws with the live control', () => {
@@ -283,7 +285,7 @@ describe('F2-US-33.5 logic chips follow their tables', () => {
     expect(seen.slice(0, 6)).toEqual([0, 1, 2, 3, 4, 0].slice(seen[0], seen[0] + 6).length === 6 ? [0, 1, 2, 3, 4, 0].slice(seen[0]) : seen.slice(0, 6));
     for (let k = 1; k < seen.length; k++) expect(seen[k]).toBe((seen[k - 1] + 1) % 5);
     expect(seen.length).toBeGreaterThanOrEqual(5);
-  });
+   }, SIM_TIMEOUT);
   it('BCD example: the decoder shows the digits counted by the board', () => {
     const d = example('bcd'), s7 = d.parts.find((p) => p.type === 'seg7')!;
     const { run } = engine(d);
@@ -293,7 +295,7 @@ describe('F2-US-33.5 logic chips follow their tables', () => {
       shown.add(segs.slice(0, 7).reduce((s, x, i) => s + (x > 0.1 ? 2 ** i : 0), 0));
     }
     for (const n of [0, 1, 2, 3]) expect(shown.has(BCD_SEGS[n])).toBe(true);
-  });
+   }, SIM_TIMEOUT);
   it('DPDT relay switches both contacts; 556 runs two independent timer cells', () => {
     const bat = part('battery9v', 0, 30), k = part('relay_dpdt', 0, 0, { coil: 9 }), r1 = part('resistor', 20, 0, { ohms: 1000 }), r2 = part('resistor', 20, 4, { ohms: 1000 });
     const w = [wire(pin(k, 'c1'), pin(bat, 'pos')), wire(pin(k, 'c2'), pin(bat, 'neg')), wire(pin(k, 'com1'), pin(bat, 'pos')), wire(pin(k, 'com2'), pin(bat, 'pos')),
@@ -411,7 +413,7 @@ describe('F2-US-33.9 every new part is complete; older projects still open', () 
     }
     // Locally the slowest (BCD decoder) runs at about 0.45 × real time; the margin covers slower CI machines.
     for (const [id, r] of Object.entries(ratios)) expect(r, `${id}: ${r.toFixed(2)} × real time`).toBeLessThan(1.5);
-  });
+   }, SIM_TIMEOUT);
   it('a project saved before 1.6.0 opens unchanged (no new properties added)', () => {
     const old = { v: 1, parts: [{ id: 'p1', type: 'led', x: 1, y: 2, rot: 0, props: { color: 'red' } }, { id: 'p2', type: 'capacitor', x: 5, y: 2, rot: 0, props: { farads: 1e-5 } }, { id: 'p3', type: 'switch_slide', x: 9, y: 2, rot: 0, props: { pos: 'l' } }], wires: [] };
     const d = validateCircuit(JSON.parse(JSON.stringify(old)));
