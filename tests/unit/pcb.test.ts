@@ -7,7 +7,7 @@ import { buildBoard, connectivity, drc, emptyPcb, footprints, validatePcb, withP
 import { withExamplePcb } from '../../src/circuits/pcb/example';
 import { footprintOf, OFF_BOARD } from '../../src/circuits/pcb/footprints';
 import { copperLayer, crc32, drillFile, fabricationFiles, maskLayer, outlineLayer, silkLayer, zipStore } from '../../src/circuits/pcb/gerber';
-import { CATALOG } from '../../src/circuits/catalog';
+import { CATALOG, pinsOf } from '../../src/circuits/catalog';
 
 const part = (type: PartType, props: CPart['props'] = {}): CPart => ({ id: `p-${type}`, type, x: 0, y: 0, rot: 0, props: { ...CATALOG[type].defaults, ...props } });
 const example = (): CircuitDoc => withExamplePcb(EXAMPLES.find((e) => e.id === 'led')!.build());
@@ -21,7 +21,8 @@ describe('F2-US-32.2 footprints follow the variants', () => {
       const fp = footprintOf(part(t));
       if (OFF_BOARD.has(t)) { expect(fp, t).toBeNull(); continue; }
       expect(fp, t).not.toBeNull();
-      expect(fp!.pads.map((p) => p.pin).sort(), t).toEqual(CATALOG[t].pins.map((p) => p.id).sort());
+      // One pad per pin of this instance (DIP switch and pin header have a variable pin count since 1.6.0).
+      expect(fp!.pads.map((p) => p.pin).sort(), t).toEqual(pinsOf(part(t)).map((p) => p.id).sort());
       expect(fp!.pads[0].shape, t).toBe('rect');
       for (const p of fp!.pads) { expect(p.drill, t).toBeGreaterThanOrEqual(0.8); expect(p.drill, t).toBeLessThanOrEqual(1.3); expect(Math.min(p.w, p.h) - p.drill, `${t} annular ring`).toBeGreaterThanOrEqual(0.6); }
       // Pads of one footprint never overlap each other.

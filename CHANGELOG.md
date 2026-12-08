@@ -2,6 +2,31 @@
 
 Format based on Keep a Changelog. SemVer. Changes before 1.0.1 are in the git history.
 
+## [1.6.0] - 2026-12-07
+### Added
+- 37 new parts, each with Spanish and English names, a 2D drawing, its own procedural 3D model, a through-hole footprint for the PCB view (except the bench supply, which is off-board), a schematic symbol and save/open. ADR 0016.
+- Sensors (live control in the inspector while the simulation runs): photodiode, ambient light module, flex sensor, force sensor, PIR motion module, soil moisture module, tilt switch, gas module (heater, analog and threshold outputs) and an infrared receiver.
+- Infrared receiver with a remote in the inspector (keys 0–9, OK, arrows, ✱ and #): it sends NEC-format frames (9 ms leader, 4.5 ms space, 32 bits LSB first, stop mark) with their own command codes 0x00–0x10 and address 0x00; `pulseIn` measures the frame exactly.
+- Passives and controls: zener diode (2.7–12 V), DIP switch (4 or 8 positions), 4 × 4 keypad and pin header (1 × 2 … 1 × 10). The capacitor gains a type (automatic, ceramic or electrolytic) that decides polarity and the reverse-voltage alert. LEDs come in 3, 5 and 10 mm (the 3D lens and the footprint outline follow).
+- Semiconductors: P-channel MOSFET (TO-92 or TO-220, two pin orders), Darlington transistor (TO-220), dual comparator with open-collector outputs (DIP-8), optocoupler (DIP-4, current transfer ratio 100 %), dual H-bridge (DIP-16), 5 V and 3.3 V voltage regulators (with a power alert above 1.5 W or 1.5 A), DPDT relay (5 V or 12 V coil) and a dual 556-type timer (DIP-14).
+- 74HC-type logic: Schmitt-trigger inverters (×6), dual D flip-flop with preset and clear, dual JK flip-flop with clear, octal transparent latch with output enable, dual 4-bit binary counter, decade Johnson counter with ten decoded outputs, 4-bit full adder and BCD to seven-segment latch/decoder/driver. The usual family number appears in the inspector as a reference.
+- Outputs and power: addressable RGB LEDs (one LED, stick of 8, ring of 12 or 16; the pixels glow in 3D), incandescent bulb (6 V or 12 V, glows in 3D), vibration motor, gear motor (ratio 48 or 120, speed in rpm), four-digit multiplexed seven-segment display, adjustable bench supply (0–30 V, current limit, CV/CC indicator), solar cell or six-volt panel with a light slider and fruit battery (lemon or potato, 1–4 cells).
+- `LedStrip` in the sketch interpreter (`#include <LedStrip.h>`, `LedStrip name(count, pin)`; `begin`, `show`, `clear`, `setPixelColor` with 2 or 4 arguments, `getPixelColor`, `fill`, `setBrightness`, `getBrightness`, `numPixels`, `Color`): an own API, with the strip's DIN wired directly to the board pin. A `.hex` program drives the same strips through the real pin: the 800 kHz bit timing is decoded from the pin edges and chained through DOUT → DIN.
+- The analog solver's MOSFET element supports the P channel.
+- Eight examples: motion alarm (PIR and buzzer), keypad lock, 7805 from a 9 V battery, 555 clock into a 4017 chaser, BCD to seven segments, addressable LED ring rainbow, IR remote decoder on the serial monitor and a four-digit counter.
+
+### Changed
+- The parts panel gains two groups, "Sensors" (the photoresistor, temperature and ultrasonic sensors move into it) and "Digital logic" (the 1.2.0 gates move into it); the other groups list the new parts; search finds them by generic name, family number and Spanish or English keywords.
+
+### Fixed
+- The slide switch now follows its live position during the simulation. Before, toggling it while the circuit was running had no electrical effect until the next start.
+
+### Known simplifications
+- Sensor laws are generic typical curves, not a particular manufacturer's. The PIR output follows the motion control (no hold time or retrigger). The IR remote sends NEC frames only, with its own key codes and no repeat codes.
+- Logic parts use the 1.2.0 device model: threshold at half the supply (Schmitt inverters with hysteresis), 50 Ω outputs, no propagation delays, set-up or hold times. The regulator is an ideal series element with a fixed dropout and quiescent current, without thermal shutdown. Motors are resistive loads with speed proportional to voltage (no inertia, back-EMF or stall model). Addressable LEDs draw a fixed 1 mA each.
+- Sketches that use a third-party LED-strip library do not run in the interpreter; they run from a compiled `.hex`.
+- The I2C port expander, the I2C character LCD and the motor with encoder move to 1.7.0 (P-407: they need I2C and interrupts in the interpreter). TO-126, DIP-600 widths and SMD packages move to 1.10.0 (P-410). Details in `specs/009-more-components/spec.md`.
+
 ## [1.5.0] - 2026-12-07
 ### Added
 - PCB view: a fourth view ("PCB") next to 2D, 3D and Schematic, built from the same circuit and saved in the project (optional `pcb` field; older projects open unchanged). ADR 0015.

@@ -37,6 +37,7 @@ function build(t: Theme) {
     capCeramic: p.capCeramic, capElectrolytic: p.capElectrolytic, capStripe: p.capStripe, ferrite: p.ferrite,
     scopeScreen: p.scopeScreen, scopeGrid: p.scopeGrid, scopeTrace1: p.scopeTrace1, scopeTrace2: p.scopeTrace2,
     pcbBoard: p.pcbBoard, pcbCopperF: p.pcbCopperF, pcbCopperB: p.pcbCopperB, pcbPad: p.pcbPad, pcbSilk: p.pcbSilk, pcbDrill: p.pcbDrill, pcbRats: p.pcbRats, pcbDrc: p.pcbDrc,
+    solarCell: p.solarCell, fruitLemon: p.fruitLemon, fruitPotato: p.fruitPotato, bulbGlass: p.bulbGlass, bulbGlow: p.bulbGlow, sensorFilm: p.sensorFilm, pirDome: p.pirDome,
     lcdBlueLit: p.lcdBlueLit, lcdBlueDim: p.lcdBlueDim, lcdBlueInk: p.lcdBlueInk, lcdGreenLit: p.lcdGreenLit, lcdGreenDim: p.lcdGreenDim, lcdGreenInk: p.lcdGreenInk,
   };
 }

@@ -23,3 +23,4 @@ Do not delete an accepted ADR. If the choice changes, add a new record that supe
 | [0013](0013-attiny85-evaluation.md) | ATtiny85 evaluation: feasible on avr8js, part deferred | accepted |
 | [0014](0014-restore-3d-shapes.md) | Offer every 3D shape again, box and cylinder first | accepted |
 | [0015](0015-pcb-editor-and-gerber.md) | PCB section in the circuit document, own footprints, DRC and Gerber/Excellon writers | accepted |
+| [0016](0016-component-models-1-6.md) | Component models for 1.6.0: generic devices on the existing solver, own LED-strip API, NEC infrared timing | accepted |

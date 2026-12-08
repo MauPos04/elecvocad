@@ -5,7 +5,7 @@
  *  - capacitors and inductors as companion models integrated with BDF2 (Gear order 2) on a fixed step,
  *    starting with one backward-Euler step (the circuit is switched on at t = 0 with no stored energy),
  *  - piecewise-linear diodes (the same model as the DC solver),
- *  - bipolar transistors (simplified Ebers–Moll transport model) and an N-channel MOSFET (square law),
+ *  - bipolar transistors (simplified Ebers–Moll transport model) and N- and P-channel MOSFETs (square law),
  *    linearised with Newton–Raphson and junction-voltage limiting.
  * `dc: true` solves an operating point instead (capacitors open, inductors as 1 mΩ).
  */
@@ -21,8 +21,8 @@ export type AElem =
   | { kind: 'L'; a: number; b: number; henries: number; tag?: string }
   /** Bipolar transistor; `pnp` flips every junction. */
   | { kind: 'Q'; c: number; b: number; e: number; pnp: boolean; beta: number; tag?: string }
-  /** N-channel enhancement MOSFET (gate isolated; drain and source are symmetric). */
-  | { kind: 'M'; d: number; g: number; s: number; vth: number; k: number; lambda: number; tag?: string }
+  /** Enhancement MOSFET (gate isolated; drain and source are symmetric); `p` = P-channel (every voltage and current reversed, `vth` given as a magnitude). */
+  | { kind: 'M'; d: number; g: number; s: number; vth: number; k: number; lambda: number; p?: boolean; tag?: string }
   /** Operational amplifier: inputs p (+) and n (−), output o, supplies vp / vn; open-loop `gain`, output resistance `rout`. */
   | { kind: 'O'; p: number; n: number; o: number; vp: number; vn: number; gain: number; rout: number; tag?: string };
 
@@ -322,16 +322,17 @@ export class AnalogSolver {
     this.stampRow(A, e.e, nodes, [-gc[0] - gb[0], -gc[1] - gb[1], -gc[2] - gb[2]], -icC0 - ibC0);
   }
   private stampMos(A: Float64Array, e: Extract<AElem, { kind: 'M' }>, i: number) {
-    const v = this.v;
+    const v = this.v, sg = e.p ? -1 : 1;
     let d = e.d, s = e.s;
-    if (v[d] < v[s]) { d = e.s; s = e.d; }
-    let vgs = v[e.g] - v[s];
-    const vds = v[d] - v[s];
+    if (sg * v[d] < sg * v[s]) { d = e.s; s = e.d; }
+    let vgs = sg * (v[e.g] - v[s]);
+    const vds = sg * (v[d] - v[s]);
     const old = this.jn[2 * i];
     if (Math.abs(vgs - old) > 2) { vgs = old + Math.sign(vgs - old) * 2; this.limited = true; }
     this.jn[2 * i] = vgs;
     const m = mosEval(vgs, vds, e.vth, e.k, e.lambda);
-    const c = m.id - m.gm * vgs - m.gds * vds; // Id ≈ c + gm·(vg − vs) + gds·(vd − vs), leaving the drain
+    // Id ≈ c + gm·(vg − vs) + gds·(vd − vs), leaving the drain (P-channel: sg·Id with sg² = 1 on the slopes).
+    const c = sg * (m.id - m.gm * vgs - m.gds * vds);
     this.stampRow(A, d, [e.g, s, d], [m.gm, -m.gm - m.gds, m.gds], c);
     this.stampRow(A, s, [e.g, s, d], [-m.gm, m.gm + m.gds, -m.gds], -c);
   }
@@ -389,9 +390,10 @@ export class AnalogSolver {
         case 'C': case 'L': c = this.compG(e) * (v[e.a] - v[e.b]) + this.compJ(e, i); break;
         case 'Q': { const s = e.pnp ? -1 : 1; c = s * bjtEval(s * (v[e.b] - v[e.e]), s * (v[e.b] - v[e.c]), e.beta).ic; break; }
         case 'M': {
-          let d = e.d, so = e.s, sign = 1;
-          if (v[d] < v[so]) { d = e.s; so = e.d; sign = -1; }
-          c = sign * mosEval(v[e.g] - v[so], v[d] - v[so], e.vth, e.k, e.lambda).id;
+          const sg = e.p ? -1 : 1;
+          let d = e.d, so = e.s, sign = sg;
+          if (sg * v[d] < sg * v[so]) { d = e.s; so = e.d; sign = -sg; }
+          c = sign * mosEval(sg * (v[e.g] - v[so]), sg * (v[d] - v[so]), e.vth, e.k, e.lambda).id;
           break;
         }
         case 'O': { const m = opampEval(v[e.p] - v[e.n], v[e.vp], v[e.vn], e.gain); c = m.on ? (m.mid + m.half * Math.tanh(m.x) - v[e.o]) / e.rout : -v[e.o] * G_OFF; break; }

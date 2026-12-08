@@ -5,7 +5,7 @@
  * named arrow; the other nets join their pins with orthogonal lines along a minimum spanning tree.
  */
 import { CATALOG, formatValue, pinsOf } from '../catalog';
-import { IC_REF } from '../variants';
+import { capPolar, IC_REF } from '../variants';
 import { C } from '../colors';
 import type { CircuitDoc, CPart, Pt } from '../model';
 import { buildNetlist } from '../sim/netlist';
@@ -45,7 +45,7 @@ const SYMBOLS: Partial<Record<CPart['type'], Sym>> = {
   resistor: two('p1', 'p2', (g, p) => { g.append(pa('M1,0 L1.25,-0.5 L1.58,0.5 L1.92,-0.5 L2.25,0.5 L2.58,-0.5 L2.85,0.3 L3,0')); g.append(tx(2, -0.9, value(p))); }),
   inductor: two('p1', 'p2', (g, p) => { g.append(pa('M1,0 a0.25,0.35 0 0 1 0.5,0 a0.25,0.35 0 0 1 0.5,0 a0.25,0.35 0 0 1 0.5,0 a0.25,0.35 0 0 1 0.5,0')); g.append(tx(2, -0.8, value(p))); }),
   capacitor: two('p1', 'p2', (g, p) => {
-    const electro = Number(p.props.farads ?? 10e-6) >= 1e-6;
+    const electro = capPolar(p.props.kind, Number(p.props.farads ?? 10e-6));
     g.append(ln(1, 0, 1.8, 0), ln(2.2, 0, 3, 0), ln(1.8, -0.8, 1.8, 0.8));
     g.append(electro ? pa('M2.4,-0.8 Q2.1,0 2.4,0.8') : ln(2.2, -0.8, 2.2, 0.8));
     if (electro) g.append(tx(1.35, -0.55, '+', 0.6));
@@ -69,12 +69,23 @@ const SYMBOLS: Partial<Record<CPart['type'], Sym>> = {
       g.append(tx(1.45, -0.8, '−', 0.7), tx(1.45, 1.25, '+', 0.7));
     },
   },
+  zener: two('a', 'k', (g, p) => { g.append(pa('M1,-0.7 L1,0.7 L2.6,0 Z'), pa('M2.3,-0.9 L2.6,-0.7 L2.6,0.7 L2.9,0.9'), ln(1, 0, 3, 0), tx(2, -1.1, `${String(p.props.vz ?? 5.1).replace('.', getLang() === 'es' ? ',' : '.')} V`, 0.55)); }),
+  photodiode: two('a', 'k', (g, p) => { diodeBody(false)(g, p); g.append(pa('M2.4,-1.6 L1.9,-0.9 M1.9,-1.15 L1.9,-0.9 L2.15,-0.9'), pa('M3.1,-1.6 L2.6,-0.9 M2.6,-1.15 L2.6,-0.9 L2.85,-0.9')); }),
+  flex: two('p1', 'p2', (g) => { g.append(s('rect', { x: 1, y: -0.4, width: 2, height: 0.8, fill: 'none', stroke: C.text, 'stroke-width': W }), pa('M1.2,0.9 L2.8,-0.9 L2.8,-0.6')); }),
+  fsr: two('p1', 'p2', (g) => { g.append(s('rect', { x: 1, y: -0.4, width: 2, height: 0.8, fill: 'none', stroke: C.text, 'stroke-width': W }), pa('M2,-1.6 L2,-0.5 M1.8,-0.8 L2,-0.5 L2.2,-0.8'), tx(2, 1.2, 'F', 0.55)); }),
+  tilt: two('p1', 'p2', (g) => { g.append(ln(1, 0, 1.5, 0), pa('M1.5,0 L2.7,-0.6'), ln(2.7, 0, 3, 0), s('circle', { cx: 1.5, cy: 0, r: 0.12, fill: C.text }), s('circle', { cx: 2.7, cy: 0, r: 0.12, fill: C.text })); }),
+  bulb: two('p1', 'p2', (g) => { g.append(s('circle', { cx: 2, cy: 0, r: 0.8, fill: 'none', stroke: C.text, 'stroke-width': W }), pa('M1.45,-0.55 L2.55,0.55 M1.45,0.55 L2.55,-0.55')); }),
+  vibration: two('pos', 'neg', (g) => { g.append(s('circle', { cx: 2, cy: 0, r: 0.8, fill: 'none', stroke: C.text, 'stroke-width': W }), tx(2, 0.22, 'M', 0.65), pa('M1.2,-1.2 q0.2,-0.2 0.4,0 t0.4,0 t0.4,0 t0.4,0')); }),
+  gearmotor: two('p1', 'p2', (g) => { g.append(s('circle', { cx: 2, cy: 0, r: 0.8, fill: 'none', stroke: C.text, 'stroke-width': W }), tx(2, 0.22, 'M', 0.65), s('rect', { x: 1.6, y: -1.7, width: 0.8, height: 0.9, fill: 'none', stroke: C.text, 'stroke-width': W })); }),
+  solar: two('pos', 'neg', (g) => { g.append(ln(1, 0, 1.8, 0), ln(2.2, 0, 3, 0), ln(1.8, -0.9, 1.8, 0.9), ln(2.2, -0.45, 2.2, 0.45, 0.18), tx(1.35, -0.6, '+', 0.6), pa('M2.6,-1.8 L2.1,-1.1 M2.1,-1.35 L2.1,-1.1 L2.35,-1.1'), pa('M3.2,-1.8 L2.7,-1.1 M2.7,-1.35 L2.7,-1.1 L2.95,-1.1')); }),
+  fruit: two('pos', 'neg', (g, p) => { g.append(ln(1, 0, 1.8, 0), ln(2.2, 0, 3, 0), ln(1.8, -0.9, 1.8, 0.9), ln(2.2, -0.45, 2.2, 0.45, 0.18), tx(1.35, -0.6, '+', 0.6), tx(2, -1.2, `${Number(p.props.cells ?? 1)} ×`, 0.55)); }),
+  psu: two('pos', 'neg', (g, p) => { g.append(s('circle', { cx: 2, cy: 0, r: 1, fill: 'none', stroke: C.text, 'stroke-width': W }), tx(1.55, 0.2, '+', 0.6), tx(2.45, 0.2, '−', 0.6), tx(2, -1.3, `${String(p.props.volts ?? 5).replace('.', getLang() === 'es' ? ',' : '.')} V`, 0.55)); }),
   button: { pins: { '1a': [0, 0], '2a': [4, 0] }, body: (g) => { g.append(ln(0, 0, 1.2, 0), ln(2.8, 0, 4, 0), ln(1.2, -0.6, 2.8, -0.6), ln(2, -0.6, 2, -1.2), ln(1.5, -1.2, 2.5, -1.2), s('circle', { cx: 1.2, cy: 0, r: 0.12, fill: C.text }), s('circle', { cx: 2.8, cy: 0, r: 0.12, fill: C.text })); } },
 };
 
 /** Transistors: base/gate on the left, collector/drain up, emitter/source down. */
 function transistorSym(t: CPart['type']): Sym {
-  const mos = t === 'nmos';
+  const mos = t === 'nmos' || t === 'pmos';
   const [l, u, d] = mos ? ['g', 'd', 's'] : ['b', 'c', 'e'];
   return {
     pins: { [l]: [0, 0], [u]: [2.4, -2], [d]: [2.4, 2] },
@@ -82,7 +93,7 @@ function transistorSym(t: CPart['type']): Sym {
       g.append(s('circle', { cx: 1.9, cy: 0, r: 1.15, fill: 'none', stroke: C.text, 'stroke-width': W }));
       if (mos) {
         g.append(ln(0, 0, 1.2, 0), ln(1.2, -0.7, 1.2, 0.7), ln(1.5, -0.8, 1.5, -0.3), ln(1.5, -0.2, 1.5, 0.2), ln(1.5, 0.3, 1.5, 0.8));
-        g.append(ln(1.5, -0.55, 2.4, -0.55), ln(2.4, -0.55, 2.4, -2), ln(1.5, 0.55, 2.4, 0.55), ln(2.4, 0.55, 2.4, 2), pa('M1.55,0 L2.4,0 L2.4,0.55 M1.55,0 L1.85,-0.15 L1.85,0.15 Z'));
+        g.append(ln(1.5, -0.55, 2.4, -0.55), ln(2.4, -0.55, 2.4, -2), ln(1.5, 0.55, 2.4, 0.55), ln(2.4, 0.55, 2.4, 2), t === 'pmos' ? pa('M1.55,0 L2.4,0 L2.4,0.55 M2.3,0 L2.0,-0.15 L2.0,0.15 Z') : pa('M1.55,0 L2.4,0 L2.4,0.55 M1.55,0 L1.85,-0.15 L1.85,0.15 Z'));
       } else {
         g.append(ln(0, 0, 1.4, 0), ln(1.4, -0.7, 1.4, 0.7), ln(1.4, -0.35, 2.4, -1.1), ln(2.4, -1.1, 2.4, -2), ln(1.4, 0.35, 2.4, 1.1), ln(2.4, 1.1, 2.4, 2));
         g.append(t === 'npn' ? pa('M2.4,1.1 L2.0,1.05 L2.2,0.75 Z', C.text) : pa('M1.4,0.35 L1.8,0.4 L1.6,0.7 Z', C.text));
@@ -118,7 +129,7 @@ export function buildSchematic(doc: CircuitDoc, partName: (t: CPart['type']) => 
   const parts = doc.parts.filter((p) => p.type !== 'breadboard_full' && p.type !== 'breadboard_half');
   const used = (p: CPart, pin: string) => { const n = net.pinNet(p.id, pin); return n >= 0 && net.componentPins[n] >= 2; };
   for (const p of parts) {
-    const sym = SYMBOLS[p.type] ?? (p.type === 'npn' || p.type === 'pnp' || p.type === 'nmos' ? transistorSym(p.type) : boxSym(p, (pin) => used(p, pin) || p.type !== 'ev1'));
+    const sym = SYMBOLS[p.type] ?? (p.type === 'npn' || p.type === 'pnp' || p.type === 'nmos' || p.type === 'pmos' ? transistorSym(p.type) : boxSym(p, (pin) => used(p, pin) || p.type !== 'ev1'));
     const rot = SYMBOLS[p.type] && Object.keys(sym.pins).length === 2 ? p.rot : 0;
     const ox = p.x * SPREAD, oy = p.y * SPREAD;
     const g = s('g', { class: 'cx-sym', 'data-part': p.id, 'data-type': p.type, transform: `translate(${ox},${oy}) rotate(${rot})` }) as SVGGElement;

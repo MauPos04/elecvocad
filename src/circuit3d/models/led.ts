@@ -1,4 +1,4 @@
-/** Procedural 5 mm LED: flange, body, domed lens and two legs. The lens glows (emissive + halo) with the simulated brightness. */
+/** Procedural 3, 5 or 10 mm LED: flange, body, domed lens and two legs. The lens glows (emissive + halo) with the simulated brightness. */
 import { AdditiveBlending, CylinderGeometry, Group, Mesh, MeshBasicMaterial, SphereGeometry, type MeshStandardMaterial } from 'three';
 import { LED_HEX, C } from '../../circuits/colors';
 import type { CPart } from '../../circuits/model';
@@ -7,6 +7,7 @@ import { col } from '../colors3d';
 import { PITCH } from '../layout';
 import type { BuildCtx, PartModel } from './types';
 import { cyl } from './util';
+import { ledSize } from '../../circuits/variants';
 
 export type LedVisual = { state: 'off' | 'on' | 'over' | 'damaged'; brightness: number };
 /** Pure mapping from the simulation state of a part to what the 3D LED shows (C3D-US-03.1). */
@@ -35,9 +36,13 @@ export function ledModel(part: CPart, { mats }: BuildCtx): PartModel {
   const dome = new Mesh(new SphereGeometry(2.5, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), lens);
   dome.position.set(cx, 10, 0); dome.name = 'led-lens';
   group.add(flange, body, dome);
+  // 3, 5 or 10 mm body: the lens is drawn for 5 mm and scaled about the top of the legs.
+  const sz = ledSize(part.props.size) / 5;
+  for (const m of [flange, body, dome]) { m.scale.setScalar(sz); m.position.y = 4 + (m.position.y - 4) * sz; }
+  group.userData.size = ledSize(part.props.size);
   const haloMat = new MeshBasicMaterial({ color: col(c.on), transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false });
   const halo = new Mesh(new SphereGeometry(6.5, 16, 10), haloMat);
-  halo.position.set(cx, 9, 0); halo.name = 'led-halo'; halo.visible = false;
+  halo.scale.setScalar(sz); halo.position.set(cx, 4 + 5 * sz, 0); halo.name = 'led-halo'; halo.visible = false;
   group.add(halo);
   const set = (v: LedVisual) => {
     const m = lens as MeshStandardMaterial;
