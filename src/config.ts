@@ -4,7 +4,7 @@
  */
 export const APP_NAME = 'Elecvocad';
 export const APP_ID = 'elecvocad';
-export const APP_VERSION = '1.8.0';
+export const APP_VERSION = '1.9.0';
 /**
  * Test/QA hooks (`window.__elecvocad`, `window.__elecvocadCircuits`): only in the dev server (used by the
  * e2e suite) or in a build made with VITE_TEST_HOOKS=1. Production builds do not expose app internals.
