@@ -8,7 +8,7 @@ const mem = () => { const m: Record<string, string> = {}; return { m, s: { getIt
 describe('catalogue state', () => {
   it('keeps every catalogue primitive in exactly one tab item with its type as id', () => {
     const basics = CATALOG_ITEMS.filter((i) => i.tab === 'basicas');
-    expect(basics).toHaveLength(16);
+    expect(basics).toHaveLength(20);
     expect(CATALOG_ITEMS.filter((i) => i.tab === 'texto').every((i) => i.type === 'text')).toBe(true);
     expect(new Set(CATALOG_ITEMS.map((i) => i.id)).size).toBe(CATALOG_ITEMS.length);
   });
@@ -35,9 +35,9 @@ describe('catalogue state', () => {
     expect(sortItems(items, p).map((i) => i.id)[0]).toBe('torus');
     expect(sortItems(items, defaultPrefs()).map((i) => i.id)).toEqual(items.map((i) => i.id));
   });
-  it('1.4.0: the catalogue offers all sixteen shapes again (ADR 0014)', () => {
+  it('1.4.0: the catalogue offers all sixteen shapes again (ADR 0014); 1.9.0 adds capsule, nut, arrow and cross', () => {
     const types = new Set(CATALOG_ITEMS.map((i) => i.type));
-    expect(types.size).toBe(16);
+    expect(types.size).toBe(20);
     for (const s of ['cone', 'torus', 'pyramid', 'sphere', 'wedge', 'star', 'gear', 'heart', 'paraboloid']) expect(CATALOG_ITEMS.some((i) => i.id === s), s).toBe(true);
   });
 });

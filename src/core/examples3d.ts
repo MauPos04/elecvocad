@@ -16,6 +16,9 @@ export interface Example3D {
   build(doc: DocumentState, nameOf?: (t: PrimitiveType) => string): { doc: DocumentState; ids: string[] };
 }
 
+/** Half profile of a vase (radius, height) in mm, revolved around its left edge. */
+const VASE = [0, 0, 8, 0, 9, 4, 10, 9, 7, 14, 5, 17, 6, 20, 0, 20];
+
 interface Spec { type: PrimitiveType; at: Vec3; size: Vec3; rot?: Vec3; hole?: boolean; params?: PrimitiveParams }
 
 /** Add shapes; `groups` lists index sets to fuse (holes subtract). Returns the top-level ids. */
@@ -94,6 +97,18 @@ export const EXAMPLES_3D: Example3D[] = [
       { type: 'cylinder', at: [0, 0, 59], size: [16, 16, 1.5] },
       { type: 'cylinder', at: [0, 0, 60], size: [10, 10, 9] },
       { type: 'pyramid', at: [0, 0, 69], size: [4, 4, 4] },
+    ]),
+  },
+  {
+    // 1.9.0: the four new catalogue shapes and a revolved drawing (a vase drawn as a half profile).
+    id: 'workbench', name: { es: 'Mesa de taller', en: 'Workbench' }, uses: ['box', 'nut', 'capsule', 'arrow', 'cross', 'sketch'],
+    build: (d, n) => scene(d, n, [
+      { type: 'box', at: [0, 0, 0], size: [80, 44, 4] },
+      { type: 'nut', at: [-26, -8, 4], size: [16, 13.856, 7], params: { segments: 32, ratio: 0.5 } },
+      { type: 'capsule', at: [-6, -8, 4], size: [8, 8, 24], params: { segments: 32 } },
+      { type: 'arrow', at: [20, -10, 4], size: [24, 14, 3], params: { ratio: 0.4 } },
+      { type: 'cross', at: [22, 10, 4], size: [14, 14, 3], params: { ratio: 0.34 } },
+      { type: 'sketch', at: [-14, 12, 4], size: [16, 16, 18], params: { points: VASE, closed: true, smooth: false, op: 'revolve', angle: 360 } },
     ]),
   },
 ];

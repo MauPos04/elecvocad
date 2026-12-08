@@ -19,6 +19,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { csgEngine, intersectAll, subtract, unionAll } from './csg';
 import { textGeometry } from './font';
+import { sketchSolid } from './sketch';
 import { decodeFloat32, normalizeGeometry, stripDegenerateTriangles } from './geometry-utils';
 import { transformToMatrix } from './math';
 import type { GroupMode, PrimitiveObject, SceneObject, Vec3 } from './types';
@@ -167,6 +168,52 @@ export function primitiveGeometry(obj: Pick<PrimitiveObject, 'primitive' | 'para
     case 'text':
       g = textGeometry(obj.params.text ?? 'Hola');
       break;
+    case 'capsule': {
+      // Round ends measured in mm (built from the real height), unit radius 0.5 in plan.
+      const [sx, sy, sz] = scale.map((v) => Math.abs(v) || 1);
+      const cap = Math.min(Math.min(sx, sy) / 2, sz / 2);
+      const n = Math.max(3, Math.round(seg / 4));
+      const pts: Vector2[] = [new Vector2(0, 0)];
+      for (let i = 1; i <= n; i++) { const a = -HALF_PI + (i / n) * HALF_PI; pts.push(new Vector2(0.5 * Math.cos(a), (cap + cap * Math.sin(a)) / sz)); }
+      for (let i = 0; i <= n; i++) { const a = (i / n) * HALF_PI; pts.push(new Vector2(0.5 * Math.cos(a), (sz - cap + cap * Math.sin(a)) / sz)); }
+      pts[pts.length - 1].x = 0;
+      g = new LatheGeometry(pts, seg);
+      g.rotateX(HALF_PI);
+      break;
+    }
+    case 'nut': {
+      // Hexagonal nut: across-corners 1 (X), across-flats 1 after normalising (Y; regular at the default 20 × 17.321 size),
+      // round hole of `ratio` × across-flats.
+      const ratio = clampRatio(obj.params.ratio ?? 0.5);
+      const outer = new Shape();
+      for (let i = 0; i < 6; i++) { const a = (i * Math.PI) / 3; (i ? outer.lineTo.bind(outer) : outer.moveTo.bind(outer))(0.5 * Math.cos(a), 0.5 * Math.sin(a)); }
+      outer.closePath();
+      const hole = new Path();
+      hole.absarc(0, 0, 0.5 * Math.cos(Math.PI / 6) * ratio, 0, Math.PI * 2, true);
+      outer.holes.push(hole);
+      g = new ExtrudeGeometry(outer, { depth: 1, bevelEnabled: false, curveSegments: Math.max(4, Math.round(seg / 4)) });
+      g.scale(1, 1 / Math.cos(Math.PI / 6), 1);
+      break;
+    }
+    case 'arrow': {
+      const w = 0.5 * clampRatio(obj.params.ratio ?? 0.4);
+      g = new ExtrudeGeometry(new Shape([new Vector2(-0.5, -w / 2), new Vector2(0.1, -w / 2), new Vector2(0.1, -0.5), new Vector2(0.5, 0), new Vector2(0.1, 0.5), new Vector2(0.1, w / 2), new Vector2(-0.5, w / 2)]), { depth: 1, bevelEnabled: false });
+      break;
+    }
+    case 'cross': {
+      const a = 0.5 * clampRatio(obj.params.ratio ?? 0.34);
+      g = new ExtrudeGeometry(new Shape([[-a, -0.5], [a, -0.5], [a, -a], [0.5, -a], [0.5, a], [a, a], [a, 0.5], [-a, 0.5], [-a, a], [-0.5, a], [-0.5, -a], [-a, -a]].map(([x, y]) => new Vector2(x, y))), { depth: 1, bevelEnabled: false });
+      break;
+    }
+    case 'sketch': {
+      // Drawn outline in real millimetres, normalised to a unit box (the object's scale gives the real size).
+      g = sketchSolid(obj.params);
+      if (!g.getAttribute('position')) g = new BoxGeometry(1, 1, 1);
+      g.computeBoundingBox();
+      const size = g.boundingBox!.getSize(new Vector3());
+      g.scale(1 / (size.x || 1), 1 / (size.y || 1), 1 / (size.z || 1));
+      break;
+    }
     default:
       throw new Error(`Unknown primitive: ${String((obj as PrimitiveObject).primitive)}`);
   }
@@ -203,9 +250,9 @@ function remember(map: Map<string, BufferGeometry>, key: string, g: BufferGeomet
   map.set(key, g);
 }
 
-/** Only rounded boxes depend on the real size (the radius is in mm). */
+/** Only rounded boxes and capsules depend on the real size (round ends in mm). */
 function primitiveKey(obj: PrimitiveObject): string {
-  const sized = obj.primitive === 'box' && (obj.params.radius ?? 0) > 0;
+  const sized = (obj.primitive === 'box' && (obj.params.radius ?? 0) > 0) || obj.primitive === 'capsule';
   return JSON.stringify([obj.primitive, obj.params, sized ? obj.transform.scale.map(Math.abs) : 0]);
 }
 

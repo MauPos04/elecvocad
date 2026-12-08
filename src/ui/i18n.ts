@@ -87,8 +87,8 @@ const en: Dict = {
 };
 
 const SHAPES: Record<Lang, Record<string, string>> = {
-  es: { box: 'Caja', cylinder: 'Cilindro', sphere: 'Esfera', cone: 'Cono', torus: 'Toroide', wedge: 'Cuña', pyramid: 'Pirámide', tube: 'Tubo', roof: 'Techo', halfsphere: 'Media esfera', paraboloid: 'Paraboloide', polygon: 'Polígono', star: 'Estrella', heart: 'Corazón', gear: 'Engranaje', text: 'Texto' },
-  en: { box: 'Box', cylinder: 'Cylinder', sphere: 'Sphere', cone: 'Cone', torus: 'Torus', wedge: 'Wedge', pyramid: 'Pyramid', tube: 'Tube', roof: 'Roof', halfsphere: 'Half sphere', paraboloid: 'Paraboloid', polygon: 'Polygon', star: 'Star', heart: 'Heart', gear: 'Gear', text: 'Text' },
+  es: { box: 'Caja', cylinder: 'Cilindro', sphere: 'Esfera', cone: 'Cono', torus: 'Toroide', wedge: 'Cuña', pyramid: 'Pirámide', tube: 'Tubo', roof: 'Techo', halfsphere: 'Media esfera', paraboloid: 'Paraboloide', polygon: 'Polígono', star: 'Estrella', heart: 'Corazón', gear: 'Engranaje', text: 'Texto', capsule: 'Cápsula', nut: 'Tuerca', arrow: 'Flecha', cross: 'Cruz', sketch: 'Dibujo' },
+  en: { box: 'Box', cylinder: 'Cylinder', sphere: 'Sphere', cone: 'Cone', torus: 'Torus', wedge: 'Wedge', pyramid: 'Pyramid', tube: 'Tube', roof: 'Roof', halfsphere: 'Half sphere', paraboloid: 'Paraboloid', polygon: 'Polygon', star: 'Star', heart: 'Heart', gear: 'Gear', text: 'Text', capsule: 'Capsule', nut: 'Nut', arrow: 'Arrow', cross: 'Cross', sketch: 'Drawing' },
 };
 
 export function t(key: keyof Dict): string { return (getLang() === 'en' ? en : es)[key]; }

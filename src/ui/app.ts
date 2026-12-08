@@ -32,6 +32,7 @@ import { ViewCube } from './viewcube';
 const SHAPE_ICON: Record<PrimitiveType, string> = {
   box: 'box', cylinder: 'cylinder', sphere: 'sphere', cone: 'cone', pyramid: 'pyramid', wedge: 'wedge', roof: 'top',
   halfsphere: 'sphere', torus: 'torus', tube: 'tube', paraboloid: 'cone', polygon: 'solid', star: 'star', heart: 'heart', gear: 'gear', text: 'text',
+  capsule: 'capsule', nut: 'nut', arrow: 'arrow', cross: 'cross', sketch: 'pencil',
 };
 const SNAPS = [0, 0.1, 0.25, 0.5, 1, 2, 5, 10];
 const MAX_IMPORT_BYTES = 25 * 1024 * 1024;

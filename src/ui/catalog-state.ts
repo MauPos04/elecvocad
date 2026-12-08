@@ -22,7 +22,7 @@ export interface CatalogItem {
  * All sixteen shapes (1.4.0, ADR 0014). Box and cylinder stay first: they are what an enclosure for a circuit needs;
  * the cylinder doubles as a hole.
  */
-export const BASIC_SHAPES: PrimitiveType[] = ['box', 'cylinder', 'sphere', 'cone', 'pyramid', 'wedge', 'roof', 'halfsphere', 'torus', 'tube', 'paraboloid', 'polygon', 'star', 'heart', 'gear', 'text'];
+export const BASIC_SHAPES: PrimitiveType[] = ['box', 'cylinder', 'sphere', 'cone', 'pyramid', 'wedge', 'roof', 'halfsphere', 'torus', 'tube', 'paraboloid', 'polygon', 'star', 'heart', 'gear', 'text', 'capsule', 'nut', 'arrow', 'cross'];
 const BASIC = BASIC_SHAPES;
 
 export const CATALOG_ITEMS: CatalogItem[] = [

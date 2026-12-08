@@ -223,6 +223,9 @@ export const GIZMO_COLORS = {
   gizmoActive: '#ffff00',
 } as const;
 
+/** Laser-cutter convention (1.9.0): red hairline = cut, blue = engrave; identical in every theme. */
+export const LASER_COLORS = { cut: '#ff0000', engrave: '#0000ff' } as const;
+
 /** CSS custom-property name for each `theme.css` key. */
 export const CSS_VARS: Record<keyof ThemeCss, `--${string}`> = {
   bg: '--bg',

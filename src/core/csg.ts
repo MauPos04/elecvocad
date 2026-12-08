@@ -170,3 +170,23 @@ export function projectOutline(geo: BufferGeometry): [number, number][][] | null
     m?.delete();
   }
 }
+
+/**
+ * Cross-section of a solid at height `z` (1.9.0, laser cutting), as closed polygons ([x, y] points).
+ * Needs the manifold engine; returns null when it is not available or the mesh is not manifold.
+ */
+export function sliceOutline(geo: BufferGeometry, z: number): [number, number][][] | null {
+  if (!wasm || !geo.getAttribute('position')) return null;
+  let m: Manifold | null = null;
+  try {
+    m = toManifold(geo);
+    const cs = m.slice(z);
+    const polys = cs.toPolygons() as unknown as [number, number][][];
+    cs.delete();
+    return polys.map((p) => p.map(([x, y]) => [x, y] as [number, number]));
+  } catch {
+    return null;
+  } finally {
+    m?.delete();
+  }
+}

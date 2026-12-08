@@ -10,15 +10,15 @@ import { BASIC_SHAPES, CATALOG_ITEMS } from '../../src/ui/catalog-state';
 
 const flat = (objs: SceneObject[]): SceneObject[] => objs.flatMap((o) => (o.kind === 'group' ? [o, ...flat(o.children)] : [o]));
 
-describe('F1-US-01.3 (1.4.0) all sixteen shapes in the catalogue again; 3D examples', () => {
+describe('F1-US-01.3 (1.4.0) all sixteen shapes in the catalogue again (twenty since 1.9.0); 3D examples', () => {
   it('the catalogue offers every shape type, box and cylinder first', () => {
     const basics = CATALOG_ITEMS.filter((i) => i.tab === 'basicas').map((i) => i.type);
     expect(basics).toEqual(BASIC_SHAPES);
-    expect(new Set(basics).size).toBe(16);
+    expect(new Set(basics).size).toBe(20);
     expect(basics.slice(0, 2)).toEqual(['box', 'cylinder']);
   });
-  it('five examples; each builds, declares the types it really uses, sits on or above the plane', () => {
-    expect(EXAMPLES_3D.map((e) => e.id)).toEqual(['house', 'rocket', 'keychain', 'gears', 'snowman']);
+  it('six examples (five from 1.4.0, the workbench from 1.9.0); each builds, declares the types it really uses, sits on or above the plane', () => {
+    expect(EXAMPLES_3D.map((e) => e.id)).toEqual(['house', 'rocket', 'keychain', 'gears', 'snowman', 'workbench']);
     for (const ex of EXAMPLES_3D) {
       const r = ex.build(newDocument());
       expect(r.ids.length, ex.id).toBeGreaterThan(0);

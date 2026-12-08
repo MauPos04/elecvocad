@@ -52,7 +52,7 @@ export function serializeProject(doc: DocumentState, name = tr('Proyecto sin tí
 
 export class ProjectFormatError extends Error {}
 
-const PRIMS = new Set(['box', 'cylinder', 'sphere', 'cone', 'torus', 'wedge', 'pyramid', 'tube', 'roof', 'halfsphere', 'paraboloid', 'polygon', 'star', 'heart', 'gear', 'text']);
+const PRIMS = new Set(['box', 'cylinder', 'sphere', 'cone', 'torus', 'wedge', 'pyramid', 'tube', 'roof', 'halfsphere', 'paraboloid', 'polygon', 'star', 'heart', 'gear', 'text', 'capsule', 'nut', 'arrow', 'cross', 'sketch']);
 
 function isVec3(v: unknown): v is [number, number, number] {
   return Array.isArray(v) && v.length === 3 && v.every((n) => typeof n === 'number' && Number.isFinite(n));
@@ -71,6 +71,10 @@ function validateObject(o: unknown, path: string): SceneObject {
     case 'primitive':
       if (typeof x.primitive !== 'string' || !PRIMS.has(x.primitive)) throw new ProjectFormatError(tr(`${path}: forma desconocida`, `${path}: unknown shape`));
       if (!x.params || typeof x.params !== 'object') throw new ProjectFormatError(tr(`${path}: parámetros inválidos`, `${path}: invalid parameters`));
+      if (x.primitive === 'sketch') {
+        const pts = (x.params as Record<string, unknown>).points;
+        if (!Array.isArray(pts) || pts.length < 4 || pts.length > 2 * 600 || !pts.every((n) => typeof n === 'number' && Number.isFinite(n))) throw new ProjectFormatError(tr(`${path}: dibujo inválido`, `${path}: invalid drawing`));
+      }
       break;
     case 'mesh':
       if (typeof x.positions !== 'string') throw new ProjectFormatError(tr(`${path}: malla inválida`, `${path}: invalid mesh`));
