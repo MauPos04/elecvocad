@@ -26,6 +26,7 @@ Arduino is a trademark of Arduino SA. Elecvocad is not affiliated with, associat
 - [specs/007-3d-shapes/spec.md](specs/007-3d-shapes/spec.md): all sixteen 3D shapes back in the catalogue, five 3D examples (1.4.0)
 - [specs/008-pcb-editor/spec.md](specs/008-pcb-editor/spec.md): basic PCB editor, footprints, two-layer tracks, DRC, Gerber and Excellon export (1.5.0)
 - [specs/009-more-components/spec.md](specs/009-more-components/spec.md): 37 new parts (sensors with an infrared remote, zener, DIP switch, keypad, P-channel MOSFET, Darlington, comparator, H-bridge, regulators, 74HC logic, addressable LEDs, motors, bench supply, solar cell, fruit battery) and the own LedStrip class (1.6.0)
+- [specs/010-debug-instruments/spec.md](specs/010-debug-instruments/spec.md): interrupts, I2C (`Wire`), SPI and `LiquidCrystal_I2C` in the interpreter, line debugger with conditional breakpoints, logic analyser, pattern generator, frequency counter, I2C and SPI analysers, voltmeter, ammeter, I2C port expander, I2C character LCD and motor with encoder (1.7.0)
 
 ## Architecture and acceptance
 

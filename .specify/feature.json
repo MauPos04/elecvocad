@@ -1,5 +1,5 @@
 {
-  "feature": "009-more-components",
+  "feature": "010-debug-instruments",
   "updated": "2026-12-07",
-  "note": "Active feature folder under specs/. 1.6.0 adds the missing components: sensors, controls, semiconductors, 74HC logic, addressable LEDs, motors, bench supply, solar cell and fruit battery (ROADMAP P-406, ADR 0016). Changing a Git branch does not change this value; edit this file when you start a different feature."
+  "note": "Active feature folder under specs/. 1.7.0 adds debugging and instruments: interrupts, I2C and SPI in the interpreter, a line debugger, digital instruments and meters, and the parts moved from 1.6.0 (I2C port expander, I2C character LCD, motor with encoder) (ROADMAP P-407, ADR 0017). Changing a Git branch does not change this value; edit this file when you start a different feature."
 }
