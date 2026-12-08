@@ -120,7 +120,8 @@ export function importSpice(text: string): SpiceImport {
   const cards: { n: number; t: string }[] = [];
   raw.forEach((l, i) => {
     const t = l.trim();
-    if (i === 0 && t && !/^[.*]/.test(t) && !/^[a-z]\S*\s+\S+\s+\S+/i.test(t)) return; // title line
+    // The first line is the title (SPICE rule), unless it is clearly a component card (a pasted netlist without a title).
+    if (i === 0 && t && !/^[.*]/.test(t) && !/^[rclvdqm]\w*(\s+\S+){3,}$/i.test(t)) return;
     if (t.startsWith('+') && cards.length) cards[cards.length - 1].t += ' ' + t.slice(1);
     else cards.push({ n: i + 1, t });
   });
