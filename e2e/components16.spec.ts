@@ -28,11 +28,12 @@ const select = (page: Page, type: string, i = 0) => page.evaluate(([t, k]) => {
   const c = (window as any).__elecvocadCircuits; const p = c.store.doc.parts.filter((x: any) => x.type === t)[k as number]; c.store.select({ parts: [p.id], wires: [] });
 }, [type, i] as const);
 const serial = (page: Page) => page.evaluate(() => (window as any).__elecvocadCircuits.ws.serialText as string);
-async function press(page: Page, sel: string, ms = 150) {
+/** Press and hold `sel` until `held()` resolves (for example until the program has read the key), then release. */
+async function press(page: Page, sel: string, held: () => Promise<unknown>) {
   const b = (await page.locator(sel).first().boundingBox())!;
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
   await page.mouse.down();
-  await page.waitForTimeout(ms);
+  await held();
   await page.mouse.up();
   await page.waitForTimeout(120);
 }
@@ -79,7 +80,10 @@ test('F2-US-33.2/33.5: keypad lock opens with 1234; BCD decoder counts; PIR alar
   await example(page, 'keypad');
   await page.getByTestId('cx-start').click();
   await expect.poll(() => serial(page), { timeout: 20_000 }).toContain('Clave: 1234');
-  for (const k of ['r1c1', 'r1c2', 'r1c3', 'r2c1']) await press(page, `[data-type=keypad] [data-key=${k}]`);
+  // Hold each key until the program has read it: a fixed hold in wall-clock time can cover almost no simulated time on a busy CI runner.
+  for (const [i, k] of ['r1c1', 'r1c2', 'r1c3', 'r2c1'].entries()) {
+    await press(page, `[data-type=keypad] [data-key=${k}]`, () => expect.poll(() => serial(page), { timeout: 20_000 }).toContain(`Tecla ${i + 1}`));
+  }
   await expect.poll(() => serial(page), { timeout: 20_000 }).toContain('Abierto');
   expect(await serial(page)).toMatch(/Tecla 1\r?\nTecla 2\r?\nTecla 3\r?\nTecla 4/);
   await shot(page, 'k05-cerradura-teclado-claro');
