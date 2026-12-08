@@ -26,3 +26,4 @@ Do not delete an accepted ADR. If the choice changes, add a new record that supe
 | [0016](0016-component-models-1-6.md) | Component models for 1.6.0: generic devices on the existing solver, own LED-strip API, NEC infrared timing | accepted |
 | [0017](0017-debugger-buses-instruments.md) | Debugger, interrupts and buses for 1.7.0: interpreter-level debugging, bit-banged SPI and transaction-level I2C | accepted |
 | [0018](0018-analyses-spice-subcircuits.md) | Analyses, SPICE exchange and subcircuits for 1.8.0: small-signal AC on the own solver, flattening for hierarchy, a generic SPICE subset, no noise or THD | accepted |
+| [0019](0019-3d-editor-tools.md) | 3D editor tools for 1.9.0: an own sketch primitive, block programs interpreted from JSON, own ZIP and 3MF, own block and brick views, place on faces as an opt-in | accepted |
