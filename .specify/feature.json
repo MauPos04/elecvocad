@@ -1,5 +1,5 @@
 {
-  "feature": "008-pcb-editor",
+  "feature": "009-more-components",
   "updated": "2026-12-07",
-  "note": "Active feature folder under specs/. 1.5.0 adds a basic PCB editor: footprints, placement, two-layer tracks, simple DRC, Gerber and Excellon export (ROADMAP P-405, ADR 0015). Changing a Git branch does not change this value; edit this file when you start a different feature."
+  "note": "Active feature folder under specs/. 1.6.0 adds the missing components: sensors, controls, semiconductors, 74HC logic, addressable LEDs, motors, bench supply, solar cell and fruit battery (ROADMAP P-406, ADR 0016). Changing a Git branch does not change this value; edit this file when you start a different feature."
 }
