@@ -119,14 +119,14 @@ export const TUTORIALS: Tutorial[] = [
     steps: {
       es: [
         'Mira el circuito: una pila de 9 V, una resistencia de 470 Ω y un LED rojo. La corriente sale por el + de la pila y debe volver por el −.',
-        'Falta un cable. Toca la patita derecha del LED (el cátodo, −), arrastra hasta el borne − de la pila y suelta.',
+        'Falta un cable. Haz clic (o toca) en la patita derecha del LED, el cátodo (−), y después en el borne − de la pila: aparece el cable.',
         'Pulsa ▶ Iniciar. Si el LED se enciende, el circuito está cerrado.',
         'Detén la simulación, toca la resistencia y prueba 220 Ω: el LED brilla más. Con 47 Ω verás un aviso: demasiada corriente.',
         'Reto: gira el LED (selecciónalo y pulsa R dos veces). ¿Por qué ya no enciende? Un LED solo conduce en un sentido.',
       ],
       en: [
         'Look at the circuit: a 9 V battery, a 470 Ω resistor and a red LED. Current leaves the + of the battery and must come back to the −.',
-        'One wire is missing. Touch the right leg of the LED (the cathode, −), drag to the − terminal of the battery and release.',
+        'One wire is missing. Click (or tap) the right leg of the LED, the cathode (−), and then the − terminal of the battery: the wire appears.',
         'Press ▶ Start. If the LED lights, the circuit is closed.',
         'Stop the simulation, touch the resistor and try 220 Ω: the LED gets brighter. With 47 Ω you get a warning: too much current.',
         'Challenge: turn the LED around (select it and press R twice). Why does it stay dark? An LED only conducts one way.',

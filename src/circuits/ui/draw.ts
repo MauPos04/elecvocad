@@ -499,7 +499,7 @@ function lcdPart(part: CPart, g: SVGGElement): Drawn {
   g.append(s('path', { d: grid, fill: inkCol, opacity: 0.08, 'pointer-events': 'none' }));
   const dots = s('path', { class: 'cx-lcd-dots', d: '', fill: inkCol, 'pointer-events': 'none' });
   g.append(dots);
-  g.append(ink(x0 + 0.4, y1 - 0.9, `${cols}×${rows}`, 0.5, C.boardSilk));
+  g.append(ink(x0 + 1.4, y1 - 0.9, `${cols}×${rows}`, 0.5, C.boardSilk));
   ['VSS', 'VDD', 'V0', 'RS', 'RW', 'E', 'D0', 'D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'A', 'K'].forEach((n, i) => g.append(ink(i, -0.75, n, 0.28, C.boardSilk)));
   pinsOf(part, g);
   return {

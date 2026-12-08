@@ -59,6 +59,8 @@ export class SimEngine {
   private edgeMap = new Map<string, ((level: number, t: number) => void)[]>();
   /** Board pins driven by a peripheral output (read exactly from its schedule). */
   private held = new Map<string, SonarPeriph>();
+  /** Board pins whose net only reaches peripheral logic inputs: a level change there needs no new circuit solve. */
+  private quiet = new Set<string>();
   readonly lcds: LcdPeriph[] = [];
   readonly sonars: SonarPeriph[] = [];
   private result!: CircuitResult;
@@ -108,6 +110,7 @@ export class SimEngine {
     this.multi = this.boards.length > 1;
     this.linkSerial();
     this.buildPeripherals();
+    this.findQuietPins();
     if (needsAnalog(this.doc)) this.analog = new TransientCircuit(this.doc, this.inputs());
     this.markDirty();
     this.ensureSolved();
@@ -170,6 +173,29 @@ export class SimEngine {
         });
       }
     }
+  }
+  /** Mark board pins that only drive LCD bus inputs or a sensor trigger (no other part sees their voltage). */
+  private findQuietPins() {
+    if (!this.lcds.length && !this.sonars.length) return;
+    const net = this.boardNet();
+    const sig: Partial<Record<string, Set<string>>> = { lcd: new Set(['rs', 'rw', 'e', 'd0', 'd1', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7']), ultrasonic: new Set(['trig']) };
+    const members = new Map<number, { part: string; pin: string; ok: boolean }[]>();
+    for (const p of this.doc.parts) {
+      if (p.type === 'breadboard_full' || p.type === 'breadboard_half') continue;
+      for (const q of CATALOG[p.type].pins) {
+        const n = net.pinNet(p.id, q.id);
+        if (n < 0) continue;
+        members.set(n, [...(members.get(n) ?? []), { part: p.id, pin: q.id, ok: !!sig[p.type]?.has(q.id) }]);
+      }
+    }
+    this.boards.forEach((b) => {
+      for (let pin = 0; pin < 20; pin++) {
+        const n = net.pinNet(b.part.id, pinId(pin));
+        const m = n >= 0 ? members.get(n) ?? [] : [];
+        const others = m.filter((x) => !(x.part === b.part.id && x.pin === pinId(pin)));
+        if (others.length && others.every((x) => x.ok)) this.quiet.add(`${b.idx}:${pin}`);
+      }
+    });
   }
   private periphHost(): PeriphHost {
     return {
@@ -379,7 +405,7 @@ export class SimEngine {
       const o = b.drives[pin];
       if (o.mode === d.mode && o.level === d.level && o.duty === d.duty && o.freq === d.freq && o.pulseUs === d.pulseUs) return;
       b.drives[pin] = d;
-      eng.markDirty();
+      if (!eng.quiet.has(`${b.idx}:${pin}`)) eng.markDirty();
       if (eng.traceEnabled) eng.trace.push([now(), pin, d.mode === 'out' ? d.duty ?? d.level : -1]);
       const lv = outLevel(d);
       if (lv !== outLevel(o)) eng.pinEdge(b, pin, lv, now());

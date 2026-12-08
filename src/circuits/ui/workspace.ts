@@ -307,8 +307,11 @@ export class CircuitWorkspace {
     for (const p of parts) { const b = partBox(p); x0 = Math.min(x0, b[0]); y0 = Math.min(y0, b[1]); x1 = Math.max(x1, b[2]); y1 = Math.max(y1, b[3]); }
     for (const w of this.store.doc.wires) for (const q of [w.a, w.b, ...w.bends]) { x0 = Math.min(x0, q[0]); y0 = Math.min(y0, q[1]); x1 = Math.max(x1, q[0]); y1 = Math.max(y1, q[1]); }
     const m = 3;
-    const sc = Math.min(16 * 8, Math.max(1.6, Math.min(r.width / (x1 - x0 + 2 * m), r.height / (y1 - y0 + 2 * m))));
-    this.view = { s: sc, tx: r.width / 2 - ((x0 + x1) / 2) * sc, ty: r.height / 2 - ((y0 + y1) / 2) * sc };
+    // An open tutorial card covers the left of the canvas: fit into the space beside it.
+    const left = this.tut && !this.els.tut.hidden ? Math.min(this.els.tut.getBoundingClientRect().width + 24, r.width / 2) : 0;
+    const w = r.width - left;
+    const sc = Math.min(16 * 8, Math.max(1.6, Math.min(w / (x1 - x0 + 2 * m), r.height / (y1 - y0 + 2 * m))));
+    this.view = { s: sc, tx: left + w / 2 - ((x0 + x1) / 2) * sc, ty: r.height / 2 - ((y0 + y1) / 2) * sc };
     this.applyView();
   }
 
