@@ -4,7 +4,7 @@ Fuente: especificación de producto de la fase 1, basada en documentación públ
 Leyenda de evidencia: **U** = prueba unitaria (Vitest, `tests/unit/<archivo>.test.ts`), **E** = prueba e2e (Playwright/Chromium, `e2e/editor.spec.ts`, título entre comillas), **M** = verificación manual / inspección del código.
 Estados: **cumple**, **parcial**, **no**. Entorno de prueba: Chromium (SwiftShader) en Linux; Firefox y WebKit sin probar.
 
-**Resumen: 152 criterios — cumple 129, parcial 18, no 5.** (Revisado para la 1.0: F1-US-18.2 pasa a cumple con el cubo de vistas.)
+**Resumen: 155 criterios — cumple 132, parcial 18, no 5.** (Revisado para la 1.0: F1-US-18.2 pasa a cumple con el cubo de vistas. 1.4.0: las 16 formas vuelven al catálogo (ADR 0014) y se añaden F1-US-29.1 a 29.3, ejemplos 3D: `specs/007-3d-shapes/spec.md`.)
 
 Decisiones de producto aplicadas (D-propia de la spec): los objetos ocultos no se exportan; idioma español por defecto con inglés opcional; modo táctil en v1.1; volver al plano base solo con botón explícito.
 
@@ -162,6 +162,9 @@ Decisiones de producto aplicadas (D-propia de la spec): los objetos ocultos no s
 | F1-US-27.2 | cumple | U geometry ".2 teeth outside 6–60 are clamped"; E (aviso "Dientes: 6–60" y valor limitado). Rosca y panal no implementados (solo engranaje). |
 | F1-US-27.3 | cumple | U geometry ".3 changing parameters 20 times…" (caché por parámetros, sin geometría residual) |
 | F1-US-28.1 | no | Cruise (Could) no implementado. |
+| F1-US-29.1 | cumple | Cinco ejemplos 3D (casa, cohete, llavero, par de engranajes, muñeco de nieve) con nombres ES/EN; formas editables sobre Z = 0; entre todos usan las 16 formas; huecos agrupados con su sólido; aletas del cohete apoyadas en el cuerpo. U examples3d «five examples…», «together the examples use every catalogue shape», «holes are grouped…», «rocket fins…» |
+| F1-US-29.2 | cumple | Insertar un ejemplo: a la derecha de lo existente sin solaparse, queda seleccionado, un deshacer lo quita, se guarda (recarga) y exporta STL cerrado. E shapes3d «1.4.0 3D examples…» |
+| F1-US-29.3 | cumple | Con las formas de vuelta, la primera visita sigue abriendo en Circuito con Blink. E shapes3d «F1-US-01.3 (1.4.0)…», E refocus «first run…» |
 
 ## Principales huecos
 - CSG en Web Worker (25.3) y mediciones de rendimiento (16.9, 19.8, 21.8 a v1.1, 25.1, 25.2).

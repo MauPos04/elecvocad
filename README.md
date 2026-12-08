@@ -52,7 +52,7 @@ The EV-1 board is pin- and sketch-compatible with Arduino Uno (ATmega328P); see 
 
 ## 3D design (enclosures for your circuits)
 
-The catalogue offers what an enclosure needs: **box** (with bevel), **cylinder** (also as a hole, for LED, cable or screw holes) and **text** (a 5×7 font made for the project, following the usual 5×7 bitmap convention). Old projects that contain other shapes (sphere, cone, torus, etc.) still open unchanged; those shapes are just no longer offered in the catalogue.
+The catalogue starts with what an enclosure needs: **box** (with bevel) and **cylinder** (also as a hole, for LED, cable or screw holes). Since 1.4.0 it offers all sixteen shapes again: sphere, cone, pyramid, wedge, roof, half sphere, torus, tube, paraboloid, polygon, star, heart, a parametric **gear** and **text** (a 5×7 font made for the project, following the usual 5×7 bitmap convention). Five **3D examples** under the shapes (house, rocket, key ring, pair of gears, snowman) insert editable scenes that use them.
 
 - **Workplane** with a configurable grid (free, 0.1–10 mm), plane size 10–1000 mm, millimetres or inches; an **alternative workplane** on any face (W) and a button to go back to the base plane.
 - **Ruler** (R) with editable X/Y/Z offsets and a symmetric mode.
@@ -140,7 +140,7 @@ Ctrl = Cmd on Mac. Shortcuts do not fire while you type in a field. They are als
 - [docs/ACCEPTANCE-PHASE2.md](docs/ACCEPTANCE-PHASE2.md): the 104 circuit criteria and their tests.
 - [docs/FIRMWARE-COMPILE.md](docs/FIRMWARE-COMPILE.md): the EV-1 compiler and the supported subset.
 - [docs/THEMING.md](docs/THEMING.md): how to register and apply a color theme · [docs/BRANDING.md](docs/BRANDING.md): logo and brand files.
-- [ROADMAP.md](ROADMAP.md): the phased plan 1.1.0–1.11.0 (time domain and oscilloscope are in 1.1.0; schematic view, logic and ICs in 1.2.0; LCD, several boards, serial plotter and tutorials in 1.3.0; 3D shapes, PCB and more follow).
+- [ROADMAP.md](ROADMAP.md): the phased plan 1.1.0–1.11.0 (time domain and oscilloscope are in 1.1.0; schematic view, logic and ICs in 1.2.0; LCD, several boards, serial plotter and tutorials in 1.3.0; all 3D shapes back in 1.4.0; PCB and more follow).
 - [CHANGELOG.md](CHANGELOG.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) · [SECURITY.md](SECURITY.md) (how to report a vulnerability).
 
 ## License

@@ -51,7 +51,7 @@ La placa EV-1 es compatible a nivel de pines y de sketches con Arduino Uno (ATme
 
 ## Diseño 3D (cajas para tus circuitos)
 
-El catálogo ofrece lo útil para una caja: **caja** (con bisel), **cilindro** (también como hueco, para agujeros de LED, cables o tornillos) y **texto** (fuente 5×7 hecha para el proyecto, siguiendo la convención habitual de mapas de bits 5×7). Los proyectos antiguos que contienen otras formas (esfera, cono, toroide, etc.) se siguen abriendo sin cambios; solo dejaron de ofrecerse en el catálogo.
+El catálogo empieza por lo útil para una caja: **caja** (con bisel) y **cilindro** (también como hueco, para agujeros de LED, cables o tornillos). Desde 1.4.0 vuelve a ofrecer las dieciséis formas: esfera, cono, pirámide, cuña, techo, media esfera, toroide, tubo, paraboloide, polígono, estrella, corazón, **engranaje** paramétrico y **texto** (fuente 5×7 hecha para el proyecto, siguiendo la convención habitual de mapas de bits 5×7). Cinco **ejemplos 3D** bajo las formas (casa, cohete, llavero, par de engranajes, muñeco de nieve) insertan escenas editables que las usan.
 
 - **Plano de trabajo** con rejilla configurable (libre, 0,1–10 mm), tamaño de plano 10–1000 mm, unidades mm o pulgadas; **plano de trabajo alternativo** sobre cualquier cara (W) y botón para volver al plano base.
 - **Regla** (R) con desfases X/Y/Z editables y modo simétrico.
@@ -139,7 +139,7 @@ Ctrl = Cmd en Mac. Los atajos no se activan mientras escribes en un campo. Tambi
 - [docs/ACCEPTANCE-PHASE2.md](docs/ACCEPTANCE-PHASE2.md): los 104 criterios de circuitos y sus pruebas.
 - [docs/FIRMWARE-COMPILE.md](docs/FIRMWARE-COMPILE.md): compilador de la EV-1 y subconjunto soportado.
 - [docs/THEMING.md](docs/THEMING.md): cómo registrar y aplicar un tema de color · [docs/BRANDING.md](docs/BRANDING.md): logo y archivos de marca.
-- [ROADMAP.md](ROADMAP.md): el plan por fases 1.1.0–1.11.0 (la simulación en el tiempo y el osciloscopio están en 1.1.0; la vista de esquema, la lógica y los circuitos integrados en 1.2.0; LCD, varias placas, trazador serie y tutoriales en 1.3.0; siguen las formas 3D, PCB y más).
+- [ROADMAP.md](ROADMAP.md): el plan por fases 1.1.0–1.11.0 (la simulación en el tiempo y el osciloscopio están en 1.1.0; la vista de esquema, la lógica y los circuitos integrados en 1.2.0; LCD, varias placas, trazador serie y tutoriales en 1.3.0; todas las formas 3D de vuelta en 1.4.0; siguen PCB y más).
 - [CHANGELOG.md](CHANGELOG.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) · [SECURITY.md](SECURITY.md) (cómo reportar una vulnerabilidad).
 
 ## Licencia

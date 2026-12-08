@@ -2,6 +2,14 @@
 
 Format based on Keep a Changelog. SemVer. Changes before 1.0.1 are in the git history.
 
+## [1.4.0] - 2026-12-07
+### Added
+- The 3D catalogue offers all sixteen shapes again: box, cylinder, sphere, cone, pyramid, wedge, roof, half sphere, torus, tube, paraboloid, polygon, star, heart, gear and text (ADR 0014). Box and cylinder, the enclosure shapes, stay first. The app still opens in Circuit mode.
+- Five 3D examples under the shapes ("3D examples"): house, rocket, key ring, pair of gears and snowman. Each inserts editable shapes (holes already grouped with their solid) beside what is on the plane; one undo removes it. Together they use every shape.
+
+### Known simplifications
+- The examples are fixed scenes with typical sizes; they do not take part in search or favourites. Details in `specs/007-3d-shapes/spec.md`.
+
 ## [1.3.0] - 2026-12-07
 ### Added
 - Character LCD (new part in Actuators): 16-pin module in 16 × 2 and 20 × 4 sizes with blue or green backlight. Own model of the HD44780-type controller (4- and 8-bit bus, cursor, blink, display shift, eight custom glyphs) and own 5 × 7 font. Contrast follows the V0 voltage; the backlight is an LED. The text shows in 2D and on the 3D module.

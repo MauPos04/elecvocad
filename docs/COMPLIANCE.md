@@ -130,3 +130,15 @@ Sin dependencias nuevas (runtime ni dev). `npm run licenses`, `check:compliance`
 | Nombres: «Pantalla LCD de caracteres», «Sensor ultrasónico de distancia»; referencia HD44780 solo en el inspector | Nombres | Nombres genéricos; HD44780 es la referencia estándar de la industria para este tipo de controlador | — | — |
 
 Revisión de la fase 1.3.0: sin hallazgos. No se usaron fuentes, ROM de caracteres, bibliotecas ni modelos 3D de terceros; no se incluyó firmware ni cargador de arranque de terceros.
+
+### 1.4.0 — formas 3D de vuelta en el catálogo y ejemplos 3D (ADR 0014)
+
+Sin dependencias nuevas (runtime ni dev). `npm run licenses`, `check:compliance` y `check:brand` en verde sin cambios en los scripts.
+
+| Elemento | Tipo | Origen | Licencia / base | Referencia |
+|---|---|---|---|---|
+| Las 16 formas del catálogo (geometría existente desde 1.0) | Gráficos / algoritmo | Propias del proyecto (`src/core/geometry.ts`); solo cambia la lista del catálogo | Propio (Apache-2.0) | ADR 0014 |
+| Cinco ejemplos 3D (casa, cohete, llavero, par de engranajes, muñeco de nieve) | Contenido | Escenas compuestas para el proyecto con las formas propias; medidas elegidas por el proyecto | Propio (Apache-2.0) | — |
+| Textos de interfaz ES/EN («Ejemplos 3D», nombres de los ejemplos) | Texto | Propios | Propio (Apache-2.0) | — |
+
+Revisión de la fase 1.4.0: sin hallazgos. Los ejemplos no reproducen modelos, personajes ni productos de terceros; el catálogo no copia el aspecto, los iconos ni los textos del editor de referencia.
