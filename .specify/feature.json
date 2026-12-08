@@ -1,5 +1,5 @@
 {
-  "feature": "012-3d-editor-tools",
+  "feature": "013-pcb-advanced",
   "updated": "2026-12-07",
-  "note": "Active feature folder under specs/. 1.9.0 adds the 3D editor tools: drawing (freehand, lines, curves; extrude and revolve), four more shapes, place on faces and measure, quick group editing, local version history, SVG for laser cutting, 3MF export, block and brick views and 3D code blocks (ROADMAP P-409 and P-303, ADR 0019). Changing a Git branch does not change this value; edit this file when you start a different feature."
+  "note": "Active feature folder under specs/. 1.10.0 adds the advanced PCB: vias, copper pours, keep-out areas, teardrops, mounting holes, SMD packages, TO-126 and wide DIP, bottom-side parts, an own autorouter, the 3D board view, an enclosure from the outline, pick-and-place and IPC-D-356 (ROADMAP P-410, ADR 0020). Changing a Git branch does not change this value; edit this file when you start a different feature."
 }
