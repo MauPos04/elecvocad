@@ -41,7 +41,53 @@ const diodeBody = (led: boolean): Body => (g) => {
   if (led) g.append(pa('M2,-0.9 L2.6,-1.5 M2.35,-1.5 L2.6,-1.5 L2.6,-1.25'), pa('M2.6,-0.8 L3.2,-1.4 M2.95,-1.4 L3.2,-1.4 L3.2,-1.15'));
 };
 
+/**
+ * Box symbol of a catalogue part with fixed pins: the ids in `left` on the left edge, every other pin on the right,
+ * `tag` printed above the box (generic function name; chip numbers only as a small marking).
+ */
+function catalogBox(type: CPart['type'], tag: (p: CPart) => string, left: string[]): Sym {
+  const all = CATALOG[type].pins;
+  const l = left.map((id) => all.find((q) => q.id === id)!), r = all.filter((q) => !left.includes(q.id));
+  const rows = Math.max(l.length, r.length), w = 6, h = rows + 1;
+  const at: Record<string, Pt> = {};
+  l.forEach((q, i) => { at[q.id] = [0, i + 1]; });
+  r.forEach((q, i) => { at[q.id] = [w + 2, i + 1]; });
+  return {
+    pins: at,
+    body: (g, p) => {
+      g.append(s('rect', { x: 1, y: 0, width: w, height: h, rx: 0.15, fill: C.surface, stroke: C.text, 'stroke-width': W }));
+      l.forEach((q, i) => g.append(ln(0, i + 1, 1, i + 1), tx(1.2, i + 1.2, q.name, 0.45, 'start')));
+      r.forEach((q, i) => g.append(ln(w + 1, i + 1, w + 2, i + 1), tx(w + 0.8, i + 1.2, q.name, 0.45, 'end')));
+      g.append(tx(4, -0.4, tag(p), 0.55, 'middle', C.textMuted));
+    },
+  };
+}
+/** Meter: circle with the quantity letter, + terminal on the left. */
+const meterSym = (letter: string): Sym => two('pos', 'neg', (g) => { g.append(s('circle', { cx: 2, cy: 0, r: 1, fill: 'none', stroke: C.text, 'stroke-width': W }), tx(2, 0.28, letter, 0.9), tx(1.1, -1.2, '+', 0.6)); });
+/** Motor with a quadrature encoder: winding terminals on the left, encoder box (supply on top and bottom, channels A and B on the right) joined to the shaft by a dashed line. */
+const motorEncoderSym: Sym = {
+  pins: { m1: [0, -1], m2: [0, 1], vcc: [5.5, -3], gnd: [5.5, 3], a: [10, -0.75], b: [10, 0.75] },
+  body: (g) => {
+    g.append(s('circle', { cx: 2.4, cy: 0, r: 1, fill: 'none', stroke: C.text, 'stroke-width': W }), tx(2.4, 0.28, 'M', 0.8));
+    g.append(ln(0, -1, 2.4, -1), ln(0, 1, 2.4, 1));
+    g.append(s('line', { x1: 3.4, y1: 0, x2: 4.5, y2: 0, stroke: C.text, 'stroke-width': W, 'stroke-dasharray': '0.25 0.2' }));
+    g.append(s('rect', { x: 4.5, y: -1.5, width: 4.5, height: 3, rx: 0.15, fill: C.surface, stroke: C.text, 'stroke-width': W }));
+    g.append(ln(5.5, -3, 5.5, -1.5), ln(5.5, 1.5, 5.5, 3), ln(9, -0.75, 10, -0.75), ln(9, 0.75, 10, 0.75));
+    g.append(tx(5.5, -1.7, 'VCC', 0.4, 'middle'), tx(5.5, 2.2, 'GND', 0.4, 'middle'), tx(8.8, -0.55, 'A', 0.45, 'end'), tx(8.8, 1.0, 'B', 0.45, 'end'), tx(6.7, 0.2, 'ENC', 0.5, 'middle', C.textMuted));
+  },
+};
+
 const SYMBOLS: Partial<Record<CPart['type'], Sym>> = {
+  voltmeter: meterSym('V'),
+  ammeter: meterSym('A'),
+  motor_encoder: motorEncoderSym,
+  i2c_expander: catalogBox('i2c_expander', (p) => `${String(p.props.chip ?? '8574')} · I2C`, ['gnd', 'vcc', 'sda', 'scl', 'int']),
+  lcd_i2c: catalogBox('lcd_i2c', (p) => `LCD ${String(p.props.size ?? '16x2')} · I2C`, ['gnd', 'vcc', 'sda', 'scl']),
+  logic_analyzer: catalogBox('logic_analyzer', () => 'LA 8', ['d0', 'd1', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7']),
+  pattern_gen: catalogBox('pattern_gen', () => 'PG 8', ['gnd']),
+  freq_counter: catalogBox('freq_counter', () => 'f', ['in']),
+  i2c_analyzer: catalogBox('i2c_analyzer', () => 'I2C', ['sda', 'scl']),
+  spi_analyzer: catalogBox('spi_analyzer', () => 'SPI', ['sck', 'mosi', 'miso', 'cs']),
   resistor: two('p1', 'p2', (g, p) => { g.append(pa('M1,0 L1.25,-0.5 L1.58,0.5 L1.92,-0.5 L2.25,0.5 L2.58,-0.5 L2.85,0.3 L3,0')); g.append(tx(2, -0.9, value(p))); }),
   inductor: two('p1', 'p2', (g, p) => { g.append(pa('M1,0 a0.25,0.35 0 0 1 0.5,0 a0.25,0.35 0 0 1 0.5,0 a0.25,0.35 0 0 1 0.5,0 a0.25,0.35 0 0 1 0.5,0')); g.append(tx(2, -0.8, value(p))); }),
   capacitor: two('p1', 'p2', (g, p) => {

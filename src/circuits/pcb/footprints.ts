@@ -15,7 +15,8 @@ export interface FpPad { pin: string; name: string; num: number; x: number; y: n
 export interface Footprint { name: string; prefix: string; pads: FpPad[]; lines: [number, number, number, number][]; circles: [number, number, number][]; box: [number, number, number, number] }
 
 /** Parts that never go on the board: breadboards only connect, instruments and the bench supply stay on the bench, the EV-1 is reached through a header. */
-export const OFF_BOARD: ReadonlySet<PartType> = new Set<PartType>(['breadboard_full', 'breadboard_half', 'multimeter', 'funcgen', 'scope', 'ev1', 'psu']);
+export const OFF_BOARD: ReadonlySet<PartType> = new Set<PartType>(['breadboard_full', 'breadboard_half', 'multimeter', 'funcgen', 'scope', 'ev1', 'psu',
+  'logic_analyzer', 'pattern_gen', 'freq_counter', 'i2c_analyzer', 'spi_analyzer', 'voltmeter', 'ammeter']);
 
 const PREFIX: Partial<Record<PartType, string>> = {
   resistor: 'R', ldr: 'R', pot: 'RV', capacitor: 'C', inductor: 'L', diode: 'D', led: 'D', led_rgb: 'D', npn: 'Q', pnp: 'Q', nmos: 'Q',
@@ -26,6 +27,8 @@ const PREFIX: Partial<Record<PartType, string>> = {
   photodiode: 'D', zener: 'D', flex: 'R', fsr: 'R', tilt: 'SW', dip_switch: 'SW', keypad: 'J', header: 'J', light_sensor: 'J', pir: 'J', soil: 'J', gas: 'J',
   ir_receiver: 'U', pmos: 'Q', darlington: 'Q', regulator: 'U', relay_dpdt: 'K', ledstrip: 'J', bulb: 'DS', vibration: 'M', gearmotor: 'M', seg7x4: 'DS',
   solar: 'J', fruit: 'J',
+  // 1.7.0
+  i2c_expander: 'U', lcd_i2c: 'DS', motor_encoder: 'M',
 };
 const DIP: ReadonlySet<PartType> = new Set<PartType>([
   'gate_and', 'gate_or', 'gate_nand', 'gate_nor', 'gate_xor', 'gate_not', 'timer555', 'opamp', 'shift595',
@@ -34,7 +37,7 @@ const DIP: ReadonlySet<PartType> = new Set<PartType>([
 /** Two-wire parts brought to the board through a 2-way terminal block. */
 const TERMINAL: ReadonlySet<PartType> = new Set<PartType>(['battery9v', 'battery_aa', 'coin3v', 'motor', 'bulb', 'vibration', 'gearmotor', 'solar', 'fruit']);
 /** Modules and connectors on a single 2.54 mm pin header. */
-const HEADER: ReadonlySet<PartType> = new Set<PartType>(['lcd', 'ultrasonic', 'servo', 'light_sensor', 'pir', 'soil', 'gas', 'keypad', 'header', 'ledstrip']);
+const HEADER: ReadonlySet<PartType> = new Set<PartType>(['lcd', 'ultrasonic', 'servo', 'light_sensor', 'pir', 'soil', 'gas', 'keypad', 'header', 'ledstrip', 'i2c_expander', 'lcd_i2c', 'motor_encoder']);
 
 const rect = (x0: number, y0: number, x1: number, y1: number): [number, number, number, number][] => [[x0, y0, x1, y0], [x1, y0, x1, y1], [x1, y1, x0, y1], [x0, y1, x0, y0]];
 const r2 = (v: number) => Math.round(v * 1000) / 1000;

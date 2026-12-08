@@ -16,6 +16,9 @@ import {
   bulbModel, dipSwitchModel, flexModel, fruitModel, fsrModel, gasModel, gearmotorModel, headerModel, irReceiverModel, keypadModel, ledStripModel, lightSensorModel,
   photodiodeModel, pirModel, psuModel, seg7x4Model, soilModel, solarModel, tiltModel, vibrationModel,
 } from './parts16';
+import {
+  freqCounterModel, i2cAnalyzerModel, i2cExpanderModel, lcdI2cModel, logicAnalyzerModel, meterModel, motorEncoderModel, patternGenModel, spiAnalyzerModel,
+} from './parts17';
 import type { BuildCtx, ModelBuilder } from './types';
 
 const to220 = (_p: unknown, ctx: BuildCtx) => to220Model(ctx);
@@ -33,6 +36,9 @@ export const MODELS: Partial<Record<PartType, ModelBuilder>> = {
   comparator: dipModel, optocoupler: dipModel, hbridge: dipModel, timer556: dipModel, schmitt: dipModel, dff: dipModel, jkff: dipModel, latch573: dipModel,
   counter393: dipModel, johnson4017: dipModel, adder283: dipModel, bcd7seg: dipModel,
   ledstrip: ledStripModel, bulb: bulbModel, vibration: vibrationModel, gearmotor: gearmotorModel, seg7x4: seg7x4Model, psu: psuModel, solar: solarModel, fruit: fruitModel,
+  // 1.7.0
+  i2c_expander: i2cExpanderModel, lcd_i2c: lcdI2cModel, motor_encoder: motorEncoderModel, logic_analyzer: logicAnalyzerModel, pattern_gen: patternGenModel,
+  freq_counter: freqCounterModel, i2c_analyzer: i2cAnalyzerModel, spi_analyzer: spiAnalyzerModel, voltmeter: meterModel, ammeter: meterModel,
 };
 export const modelFor = (t: PartType): ModelBuilder => MODELS[t] ?? genericModel;
 export const hasDetailedModel = (t: PartType) => !!MODELS[t];

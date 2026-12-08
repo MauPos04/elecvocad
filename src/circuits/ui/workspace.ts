@@ -1,6 +1,8 @@
 /** Circuits workspace: palette, SVG canvas, inspector, code drawer, serial monitor and simulation loop. */
 import { CATALOG, LED_COLORS, PALETTE_GROUPS, parseOhms, parseQty, partBox, partPins, formatSi, formatValue } from '../catalog';
 import { TDIV_STEPS } from '../sim/transient';
+import { COUNTER_GATES, counterGate, ENC_PPR, encPpr, ENC_RATIOS, encRatio, EXPANDER_CHIPS, expanderAddr, LCD_I2C_ADDRS, LOGIC_TDIVS, logicTdiv, parsePattern, PATTERN_RATES, patternRate } from '../variants';
+import type { Breakpoint } from '../mcu/interp';
 import { BJT_PINOUTS, BULBS, LED_SIZES, ledSize, CAP_KINDS, CAP_VOLTS, capVolts, DIP_SWITCH_N, dipSwitchN, FRUITS, GEAR_RATIOS, gearRatio, HEADER_N, headerN, IC_REF, MOS_PINOUTS, pinoutOf, pkgOf, PKGS, RELAY_COILS, relayCoil, REGULATORS, regulatorOf, RES_WATTS, resWatts, SEG7_COMMON, seg7Common, SOLAR, STRIP_N, stripN, wattsLabel, ZENER_VOLTS, zenerVolts } from '../variants';
 import { IR_KEYS } from '../sim/peripherals';
 import { C, WIRE_COLORS } from '../colors';
@@ -64,6 +66,14 @@ export class CircuitWorkspace {
   private plotterOf(id: string): SerialPlotter { let pl = this.plotters.get(id); if (!pl) { pl = new SerialPlotter(); this.plotters.set(id, pl); } return pl; }
   private autoscroll = true;
   private codeOpen = false;
+  /** Breakpoints of each board (kept while the program is edited; not saved in the file). */
+  private bpsBy = new Map<string, Breakpoint[]>();
+  private debugging = false;
+  private dbgShown = '';
+  private dbgVarsAt = 0;
+  /** Live part of the inspector (instrument readouts), repainted with the simulation. */
+  private instrPaint: ((v: FrameView) => void) | null = null;
+  private instrAt = 0;
   private code!: CodeEditor;
   private codeTimer = 0;
   private errors: BoardError[] = [];
@@ -133,6 +143,7 @@ export class CircuitWorkspace {
         h('button', { 'data-testid': 'cx-export-csv', onclick: () => this.exportCsv() }, ct('exportCsv')),
         h('button', { 'data-testid': 'cx-bom', onclick: () => this.showBom() }, ct('bom'))));
     this.els.start = btn('start', `▶ ${ct('start')}`, ct('startHint'), () => this.toggleSim(), { class: 'cx-btn cx-primary' });
+    this.els.debug = btn('debug', `⏯ ${ct('debug')}`, ct('debugHint'), () => { if (this.running) this.stopSim(); else this.startSim(true); });
     this.els.time = h('span', { class: 'cx-time', 'data-testid': 'cx-time' }, fmtTime(0));
     this.els.saved = h('span', { class: 'cx-saved', 'data-testid': 'cx-saved' }, `● ${ct('saved')}`);
     const muteBtn = btn('mute', '🔊', ct('mute'), () => { this.muted = !this.muted; muteBtn.textContent = this.muted ? '🔇' : '🔊'; muteBtn.title = ct(this.muted ? 'unmute' : 'mute'); this.updateAudio(); });
@@ -148,7 +159,7 @@ export class CircuitWorkspace {
       btn('fit', '⤢', ct('fit'), () => this.fit()), btn('zoom-out', '−', ct('zoomOut'), () => this.zoomBy(1 / 1.25)), btn('zoom-in', '+', ct('zoomIn'), () => this.zoomBy(1.25)),
       muteBtn,
       btn('code-toggle', `</> ${ct('code')}`, ct('codeHint'), () => this.toggleCode()),
-      this.els.start, this.els.time);
+      this.els.debug, this.els.start, this.els.time);
 
     // Palette
     const search = h('input', { class: 'cx-search', type: 'search', placeholder: ct('searchParts'), 'aria-label': ct('searchParts'), 'data-testid': 'cx-search' }) as HTMLInputElement;
@@ -264,12 +275,75 @@ export class CircuitWorkspace {
       h('div', { class: 'cx-row' }, sIn, h('button', { class: 'cx-btn', 'data-testid': 'serial-send', onclick: send }, ct('send')),
         h('button', { class: 'cx-btn', 'data-testid': 'serial-clear', onclick: () => { this.serialBy.set(this.serialKey, ['']); this.renderSerial(); } }, ct('clear')),
         h('label', { class: 'cx-check' }, auto, ct('autoscroll'))));
+    this.els.dbg = h('section', { class: 'cx-dbg', 'data-testid': 'dbg-panel', 'aria-label': ct('debug') });
+    this.code.onBreakpoints = (list) => this.setBreakpoints(list.map((b) => ({ line: b.line, cond: b.cond || undefined })));
     const help = h('details', { class: 'cx-help' }, h('summary', {}, ct('supported')), h('p', {}, ct('supportedHelp')), h('p', { class: 'cx-mono' }, SUPPORTED_FUNCTIONS.join(', ')));
     this.els.code.append(
       h('div', { class: 'cx-row' }, sel, h('button', { class: 'cx-btn', 'data-testid': 'load-hex', onclick: () => hexInput.click() }, ct('loadHex')),
         h('button', { class: 'cx-btn', 'data-testid': 'clear-hex', onclick: () => this.setBoardProps({ program: 'code' }, ct('clearHex')) }, ct('clearHex')), hexInput),
-      modes, this.els.progInfo, this.els.blocks, editorHost, help,
+      modes, this.els.progInfo, this.els.blocks, editorHost, this.els.dbg, help,
       h('div', { class: 'cx-tabs' }, tabS, tabP, tabC), this.els.paneSerial, this.els.panePlot, this.els.paneConsole);
+  }
+
+  // ---------------------------------------------------------------- debugger
+  private setBreakpoints(list: Breakpoint[]) {
+    const b = this.board();
+    if (!b) return;
+    const clean = [...new Map(list.filter((x) => x.line >= 1).map((x) => [x.line, x])).values()].sort((a, c) => a.line - c.line);
+    this.bpsBy.set(b.id, clean);
+    this.code.setBreakpoints(clean.map((x) => ({ line: x.line, cond: x.cond ?? '' })));
+    this.pushBreakpoints();
+    this.renderDebug(true);
+  }
+  /** Send the breakpoints to the running debuggers; returns error keys by board and line. */
+  private bpErrors = new Map<string, string>();
+  private pushBreakpoints() {
+    this.bpErrors.clear();
+    for (const { partId, dbg } of this.engine?.debuggers ?? []) {
+      const list = this.bpsBy.get(partId) ?? [];
+      dbg.setBreakpoints(list).forEach((err, i) => { if (err) this.bpErrors.set(`${partId}:${list[i].line}`, err); });
+    }
+  }
+  private renderDebug(force = false) {
+    const box = this.els.dbg;
+    if (!box) return;
+    const b = this.board();
+    const dbg = this.engine?.debuggers.find((x) => x.partId === b?.id)?.dbg;
+    const key = `${this.debugging}|${b?.id}|${dbg?.paused}|${dbg?.line}|${dbg?.reason}|${JSON.stringify(b ? this.bpsBy.get(b.id) : [])}|${[...this.bpErrors]}`;
+    const now = performance.now();
+    if (!force && key === this.dbgShown && !(this.debugging && now - this.dbgVarsAt > 250)) return;
+    this.dbgShown = key; this.dbgVarsAt = now;
+    box.replaceChildren(h('h3', {}, ct('debug')));
+    if (b && b.props.program === 'hex') { box.append(h('p', { class: 'cx-muted cx-small' }, ct('dbgHex'))); return; }
+    if (this.debugging && dbg) {
+      const status = dbg.paused ? `${ct('dbgStopped', dbg.line)} · ${ct(`dbg_${dbg.reason || 'pause'}` as CKey)}` : ct('dbgRunning');
+      box.append(h('div', { class: 'cx-row cx-dbg-ctl', role: 'toolbar' },
+        h('button', { class: 'cx-btn', 'data-testid': 'dbg-continue', disabled: !dbg.paused, onclick: () => { dbg.resume(); this.code.markDebugLine(null); this.renderDebug(true); } }, `▶ ${ct('dbgContinue')}`),
+        h('button', { class: 'cx-btn', 'data-testid': 'dbg-pause', disabled: dbg.paused, onclick: () => { dbg.pause(); this.renderDebug(true); } }, `⏸ ${ct('dbgPause')}`),
+        h('button', { class: 'cx-btn', 'data-testid': 'dbg-step', onclick: () => { dbg.step(); this.renderDebug(true); } }, `↧ ${ct('dbgStep')}`)),
+      h('div', { class: `cx-dbg-status${dbg.paused ? ' paused' : ''}`, 'data-testid': 'dbg-status', 'data-line': dbg.paused ? dbg.line : 0, role: 'status' }, status));
+      const vars = dbg.vars();
+      box.append(h('h4', {}, ct('dbgVars')), h('table', { class: 'cx-dbg-vars', 'data-testid': 'dbg-vars' },
+        ...vars.map((v) => h('tr', { 'data-name': v.name }, h('td', { class: 'cx-mono' }, v.name), h('td', { class: 'cx-muted cx-small' }, `${v.type} · ${ct(v.local ? 'dbgLocal' : 'dbgGlobal')}`), h('td', { class: 'cx-mono', 'data-testid': `dbg-var-${v.name}` }, v.value)))));
+    }
+    const list = b ? this.bpsBy.get(b.id) ?? [] : [];
+    box.append(h('h4', {}, ct('dbgBps')));
+    if (!list.length) box.append(h('p', { class: 'cx-muted cx-small' }, ct('dbgNoBps')));
+    const ul = h('ul', { class: 'cx-dbg-bps', 'data-testid': 'dbg-bps' });
+    for (const bp of list) {
+      const cond = h('input', { class: 'cx-mono', value: bp.cond ?? '', placeholder: ct('dbgCond'), 'aria-label': `${ct('dbgCond')} · ${ct('dbgLine')} ${bp.line}`, 'data-testid': `dbg-cond-${bp.line}` }) as HTMLInputElement;
+      cond.addEventListener('change', () => this.setBreakpoints(list.map((x) => (x.line === bp.line ? { line: x.line, cond: cond.value.trim() || undefined } : x))));
+      const err = b ? this.bpErrors.get(`${b.id}:${bp.line}`) : '';
+      ul.append(h('li', { 'data-line': bp.line }, h('span', { class: 'cx-mono' }, `${ct('dbgLine')} ${bp.line}`), cond,
+        h('button', { class: 'cx-btn', 'data-testid': `dbg-remove-${bp.line}`, 'aria-label': `${ct('dbgRemove')} ${bp.line}`, onclick: () => this.setBreakpoints(list.filter((x) => x.line !== bp.line)) }, '✕'),
+        err ? h('div', { class: 'cx-error', 'data-testid': `dbg-err-${bp.line}` }, errText(err, [String(bp.line)])) : ''));
+    }
+    const add = h('input', { type: 'number', min: 1, class: 'cx-dbg-line-in', 'data-testid': 'dbg-add-line', 'aria-label': ct('dbgLine') }) as HTMLInputElement;
+    const doAdd = () => { const n = Math.round(Number(add.value)); if (n >= 1) this.setBreakpoints([...list, { line: n }]); };
+    add.addEventListener('keydown', (e) => { if (e.key === 'Enter') doAdd(); });
+    box.append(ul, h('div', { class: 'cx-row' }, h('label', { class: 'cx-small' }, ct('dbgLine')), add, h('button', { class: 'cx-btn', 'data-testid': 'dbg-add', onclick: doAdd }, ct('dbgAdd'))),
+      h('p', { class: 'cx-muted cx-small' }, ct('dbgHelp')));
+    if (this.debugging && dbg?.paused) this.code.markDebugLine(dbg.line); else this.code.markDebugLine(null);
   }
 
   private showTab(t: 'console' | 'serial' | 'plotter') {
@@ -845,6 +919,9 @@ export class CircuitWorkspace {
     });
   }
   private onCodeTyped(text: string) {
+    // Breakpoint marks move with the edited lines: keep the board's list in step.
+    const cb = this.board();
+    if (cb) { const prev = this.bpsBy.get(cb.id) ?? []; this.bpsBy.set(cb.id, this.code.breakpoints().map((x, i) => ({ line: x.line, cond: x.cond || prev[i]?.cond }))); }
     if (this.editMode() !== 'text') return;
     clearTimeout(this.codeTimer);
     this.codeTimer = window.setTimeout(() => {
@@ -863,7 +940,9 @@ export class CircuitWorkspace {
   private syncCode() {
     const b = this.board();
     this.code.setText(b ? String(b.props.code ?? '') : '');
+    this.code.setBreakpoints((b ? this.bpsBy.get(b.id) ?? [] : []).map((x) => ({ line: x.line, cond: x.cond ?? '' })));
     this.code.setReadOnly(!b || this.running || this.editMode(b) !== 'text');
+    this.renderDebug(true);
     this.syncBlocks();
     const hex = b?.props.program === 'hex';
     this.els.progInfo.textContent = !b ? ct('noBoard') : hex ? `${ct('program')}: ${ct('programHex')} (${String(b.props.hexName ?? '.hex')})` : `${ct('program')}: ${ct('programCode')}`;
@@ -878,7 +957,7 @@ export class CircuitWorkspace {
 
   // ---------------------------------------------------------------- simulation
   toggleSim() { if (this.running) this.stopSim(); else this.startSim(); }
-  startSim() {
+  startSim(debug = false) {
     this.flushCode();
     this.cancelModes();
     const eng = new SimEngine(this.store.doc);
@@ -886,7 +965,7 @@ export class CircuitWorkspace {
     this.plotters.clear();
     eng.onSerial = (id, t) => this.appendSerial(id, t);
     eng.onError = (e) => { this.errors = [e]; this.renderConsole(); this.stopSim(); };
-    const errs = eng.start();
+    const errs = eng.start({ debug });
     const fatal = errs.filter((x) => x.kind !== 'extraBoard');
     this.errors = errs;
     this.renderConsole();
@@ -900,7 +979,12 @@ export class CircuitWorkspace {
     }
     this.code.markError(null);
     this.engine = eng;
+    this.debugging = debug;
+    this.pushBreakpoints();
+    if (debug) this.toggleCode(true);
     this.el.classList.add('running');
+    this.el.classList.toggle('debugging', debug);
+    this.els.debug.textContent = debug ? `■ ${ct('stop')}` : `⏯ ${ct('debug')}`;
     this.els.start.textContent = `■ ${ct('stop')}`;
     this.els.start.classList.add('stop');
     this.code.setReadOnly(true);
@@ -914,17 +998,24 @@ export class CircuitWorkspace {
       this.lastT = t;
       this.lastView = this.engine.frame(dt);
       this.paintSim(this.lastView);
+      if (this.debugging) this.renderDebug();
       this.raf = requestAnimationFrame(tick);
     };
     this.raf = requestAnimationFrame(tick);
     this.renderInspector();
     this.renderStatus();
+    this.renderDebug(true);
   }
   stopSim() {
     cancelAnimationFrame(this.raf);
     this.engine = null;
     this.lastView = null;
-    this.el.classList.remove('running');
+    this.debugging = false;
+    this.bpErrors.clear();
+    this.el.classList.remove('running', 'debugging');
+    if (this.els.debug) this.els.debug.textContent = `⏯ ${ct('debug')}`;
+    this.code.markDebugLine(null);
+    this.renderDebug(true);
     this.els.start.textContent = `▶ ${ct('start')}`;
     this.els.start.classList.remove('stop');
     for (const [, d] of this.drawn) d.update(undefined, false);
@@ -996,6 +1087,7 @@ export class CircuitWorkspace {
       if (this.els.serialBoard.textContent !== t) { this.els.serialBoard.textContent = t; this.renderSerial(); }
     }
     this.renderStatusSim(v);
+    if (this.instrPaint && performance.now() - this.instrAt > 100) { this.instrAt = performance.now(); this.instrPaint(v); }
   }
 
   private alertKey = '';
@@ -1115,6 +1207,7 @@ export class CircuitWorkspace {
 
   // ---------------------------------------------------------------- inspector & status
   private renderInspector() {
+    this.instrPaint = null;
     const box = this.els.inspector;
     box.replaceChildren(h('h2', {}, ct('inspector')));
     const { parts, wires } = this.store.sel;
@@ -1294,6 +1387,89 @@ export class CircuitWorkspace {
         box.append(choice('n', ct('ledsN'), STRIP_N.map((n) => [String(n), String(n)]), String(stripN(p.props.n)), Number), h('p', { class: 'cx-small', 'data-testid': 'ic-ref' }, `${ct('icRef')}: ${IC_REF.ledstrip}`), h('p', { class: 'cx-muted cx-small' }, ct('stripHelp')));
         break;
       case 'bulb': box.append(choice('volts', ct('bulbV'), Object.values(BULBS).map((b) => [String(b.volts), `${b.volts} V · ${formatValue(b.amps, 'A', getLang())}`]), String(Number(p.props.volts ?? 6)), Number)); break;
+      // ------------------------------------------------------------ 1.7.0
+      case 'i2c_expander':
+        box.append(choice('chip', ct('expChip'), EXPANDER_CHIPS.map((c) => [c, c]), String(p.props.chip ?? '8574'), String),
+          choice('a', ct('expA'), [0, 1, 2, 3, 4, 5, 6, 7].map((n) => [String(n), n.toString(2).padStart(3, '0')]), String(Number(p.props.a ?? 0)), Number),
+          h('p', { class: 'cx-small', 'data-testid': 'i2c-addr' }, `${ct('i2cAddr')}: 0x${expanderAddr(p.props.chip, p.props.a).toString(16).toUpperCase().padStart(2, '0')}`),
+          h('p', { class: 'cx-muted cx-small' }, ct('expHelp')));
+        break;
+      case 'lcd_i2c':
+        box.append(choice('size', ct('lcdSize'), Object.keys(LCD_SIZES).map((k) => [k, k.replace('x', ' × ')]), String(p.props.size ?? '16x2'), String),
+          choice('addr', ct('i2cAddr'), LCD_I2C_ADDRS.map((a) => [a, a]), String(p.props.addr ?? '0x27'), String), h('p', { class: 'cx-muted cx-small' }, ct('lcdI2cHelp')));
+        break;
+      case 'motor_encoder':
+        box.append(choice('ratio', ct('ratio'), ENC_RATIOS.map((r) => [String(r), `1:${r}`]), String(encRatio(p.props.ratio)), Number),
+          choice('ppr', ct('encPpr'), ENC_PPR.map((n) => [String(n), String(n)]), String(encPpr(p.props.ppr)), Number), h('p', { class: 'cx-muted cx-small' }, ct('encHelp')));
+        break;
+      case 'voltmeter': case 'ammeter': box.append(h('p', { class: 'cx-muted cx-small' }, ct('meterHelp'))); break;
+      case 'logic_analyzer': {
+        box.append(choice('tdiv', ct('tdiv'), LOGIC_TDIVS.map((t) => [String(t), `${formatValue(t, 's', getLang())}/div`]), String(logicTdiv(p.props.tdiv)), Number));
+        const svg = s('svg', { class: 'cx-la', 'data-testid': 'la-view', viewBox: '0 0 300 168', role: 'img', 'aria-label': partName(p.type) }) as SVGSVGElement;
+        box.append(svg as unknown as Node, h('p', { class: 'cx-muted cx-small' }, ct('laHelp')));
+        this.instrPaint = (v) => {
+          const tr = v.parts.get(p.id)?.trace;
+          svg.replaceChildren();
+          if (!tr) return;
+          const x = (t: number) => (290 * (t - (tr.t1 - tr.span))) / tr.span + 8;
+          tr.ch.forEach((c, i) => {
+            const y0 = 20 * i + 18, hi = y0 - 12;
+            let d = `M8 ${c.l0 ? hi : y0}`, n = 0;
+            for (let k = 0; k < c.e.length && n < 1200; k += 2, n++) { const xx = x(c.e[k]).toFixed(1); d += `H${xx}V${c.e[k + 1] ? hi : y0}`; }
+            d += 'H298';
+            svg.append(s('text', { x: 0, y: y0 - 2, class: 'cx-la-lbl' }, String(i)), s('path', { d, class: `cx-la-tr${c.used ? '' : ' off'}`, 'data-ch': i, 'data-edges': c.e.length / 2 }));
+          });
+        };
+        break;
+      }
+      case 'pattern_gen': {
+        const cur = String(p.props.pattern ?? CATALOG.pattern_gen.defaults.pattern);
+        const inp = h('input', { class: 'cx-mono', 'data-testid': 'pg-pattern', value: cur, disabled: running, 'aria-label': ct('pattern') }) as HTMLInputElement;
+        const err = h('div', { class: 'cx-error', 'data-testid': 'pg-error' });
+        const apply = () => {
+          const toks = inp.value.trim().split(/[\s,;]+/).filter(Boolean);
+          if (!toks.length || toks.length > 64 || toks.some((t) => !/^(0x)?[0-9a-f]{1,2}$/i.test(t))) { err.textContent = ct('invalidPattern'); return; }
+          err.textContent = '';
+          this.setProp(p.id, 'pattern', parsePattern(inp.value).map((b) => b.toString(16).toUpperCase().padStart(2, '0')).join(' '), ct('pattern'));
+        };
+        inp.addEventListener('change', apply); inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') apply(); });
+        box.append(field(ct('pattern'), inp), err,
+          choice('rate', ct('rate'), PATTERN_RATES.map((r) => [String(r), `${r} Hz`]), String(patternRate(p.props.rate)), Number),
+          choice('vhigh', ct('vhigh'), [['5', '5 V'], ['3.3', getLang() === 'es' ? '3,3 V' : '3.3 V']], String(Number(p.props.vhigh) === 3.3 ? 3.3 : 5), Number),
+          h('p', { class: 'cx-muted cx-small' }, ct('patternHelp')));
+        break;
+      }
+      case 'freq_counter': {
+        box.append(choice('gate', ct('gate'), COUNTER_GATES.map((g) => [String(g), formatValue(g, 's', getLang())]), String(counterGate(p.props.gate)), Number));
+        const out = h('div', { class: 'cx-readout cx-mono', 'data-testid': 'fc-read', role: 'status' }, '—');
+        box.append(out, h('button', { class: 'cx-btn', 'data-testid': 'fc-reset', disabled: !running, onclick: () => this.engine?.resetCounter(p.id) }, ct('counterReset')), h('p', { class: 'cx-muted cx-small' }, ct('counterHelp')));
+        this.instrPaint = (v) => {
+          const c = v.parts.get(p.id)?.counter;
+          if (!c) return;
+          const lang = getLang();
+          out.dataset.freq = String(c.freq); out.dataset.count = String(c.count);
+          out.textContent = `${formatSi(c.freq, 'Hz', lang)} · T ${c.period ? formatSi(c.period, 's', lang) : '—'} · ${Math.round(c.duty * 100)} % · N ${c.count}`;
+        };
+        break;
+      }
+      case 'i2c_analyzer': case 'spi_analyzer': {
+        if (p.type === 'spi_analyzer') box.append(choice('mode', ct('spiMode'), [0, 1, 2, 3].map((m) => [String(m), String(m)]), String(Number(p.props.mode ?? 0)), Number));
+        const log = h('ol', { class: 'cx-buslog cx-mono', 'data-testid': p.type === 'i2c_analyzer' ? 'i2c-log' : 'spi-log', 'aria-live': 'off' }, h('li', { class: 'cx-muted' }, ct(p.type === 'i2c_analyzer' ? 'i2cEmpty' : 'spiEmpty')));
+        box.append(log, h('p', { class: 'cx-muted cx-small' }, ct(p.type === 'i2c_analyzer' ? 'i2cHelp' : 'spiHelp')));
+        const hx = (b: number) => b.toString(16).toUpperCase().padStart(2, '0');
+        let shown = '';
+        this.instrPaint = (v) => {
+          const st = v.parts.get(p.id);
+          const rows = p.type === 'i2c_analyzer'
+            ? (st?.i2c ?? []).slice(-12).map((r) => `${fmtTime(r.t)}  ${r.read ? 'R' : 'W'} 0x${hx(r.addr)}  ${r.bytes.map(hx).join(' ')}  ${r.ack ? (r.nackAt !== undefined ? `NACK@${r.nackAt}` : 'ACK') : 'NACK'}`)
+            : (st?.spi ?? []).slice(-12).map((f) => `${fmtTime(f.t)}  MOSI ${f.mosi.map(hx).join(' ')}  MISO ${f.miso.map(hx).join(' ')}`);
+          const k = rows.join('\n');
+          if (!rows.length || k === shown) return;
+          shown = k;
+          log.replaceChildren(...rows.map((r) => h('li', {}, r)));
+        };
+        break;
+      }
       case 'gearmotor': box.append(choice('ratio', ct('ratio'), GEAR_RATIOS.map((r) => [String(r), `1:${r}`]), String(gearRatio(p.props.ratio)), Number)); break;
       case 'seg7x4': {
         const sel = h('select', { 'data-testid': 'led-color', disabled: running }, ...LED_COLORS.map((c) => h('option', { value: c, selected: c === (p.props.color ?? 'red') }, ledName(c)))) as HTMLSelectElement;
