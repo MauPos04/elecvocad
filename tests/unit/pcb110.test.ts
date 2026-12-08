@@ -30,7 +30,7 @@ const kinds = (d: CircuitDoc) => drc(board(d)).map((i) => i.kind);
 /** The LED example board (1.5.0) with one more field. */
 const ledBoard = (patch: Partial<PcbDoc> = {}): CircuitDoc => { const d = withExamplePcb(ex('led')); return { ...d, pcb: { ...d.pcb!, ...patch } }; };
 
-describe('F2-US-43 vias join the two layers', () => {
+describe('F2-US-44 vias join the two layers', () => {
   it('a top track, a via and a bottom track connect two pads; the via is plated in the drill file and on both coppers', () => {
     const d = ledBoard();
     const b0 = board(d);
@@ -61,7 +61,7 @@ describe('F2-US-43 vias join the two layers', () => {
   });
 });
 
-describe('F2-US-44 copper pours', () => {
+describe('F2-US-45 copper pours', () => {
   it('the ground pour of the example joins the ground pads, keeps 0.4 mm from other nets and leaves no island', () => {
     const d = adv();
     const b = board(d);
@@ -112,7 +112,7 @@ describe('F2-US-44 copper pours', () => {
   });
 });
 
-describe('F2-US-45 keep-out areas', () => {
+describe('F2-US-46 keep-out areas', () => {
   it('a track or via inside a keep-out is reported; the autorouter goes around it', () => {
     const d = ledBoard({ keepouts: [{ id: 'k1', pts: [[14, 4], [16.5, 4], [16.5, 9], [14, 9]], layers: ['F', 'B'], tracks: true, vias: true, pours: true }] });
     expect(kinds(d)).toEqual(['keepout']); // tk2 (D1 to R1) runs through it
@@ -127,7 +127,7 @@ describe('F2-US-45 keep-out areas', () => {
   });
 });
 
-describe('F2-US-46 teardrops and mounting holes', () => {
+describe('F2-US-47 teardrops and mounting holes', () => {
   it('teardrops join tracks to round pads and vias, stay DRC clean and go to the copper Gerber as regions', () => {
     const d = ledBoard({ teardrops: true });
     const b = board(d);
@@ -157,7 +157,7 @@ describe('F2-US-46 teardrops and mounting holes', () => {
   });
 });
 
-describe('F2-US-47 autorouter', () => {
+describe('F2-US-48 autorouter', () => {
   const cases = ['led', 'transistor', 'timer555', 'chaser4017', 'seg7', 'bcd'];
   it.each(cases)('the %s example on an 80 × 60 mm board: every connection routed, DRC clean', (id) => {
     const d = ex(id);
@@ -188,7 +188,7 @@ describe('F2-US-47 autorouter', () => {
   });
 });
 
-describe('F2-US-48 SMD packages, TO-126, wide DIP and bottom-side parts', () => {
+describe('F2-US-49 SMD packages, TO-126, wide DIP and bottom-side parts', () => {
   it('mount choices per part type; electrolytic capacitors stay radial; unknown values fall back', () => {
     expect(mountsOf('resistor')).toEqual(['tht', '0805', '1206']);
     expect(mountsOf('diode')).toEqual(['tht', 'sod123']);
@@ -248,7 +248,7 @@ describe('F2-US-48 SMD packages, TO-126, wide DIP and bottom-side parts', () => 
   });
 });
 
-describe('F2-US-49 pick-and-place and IPC-D-356', () => {
+describe('F2-US-50 pick-and-place and IPC-D-356', () => {
   it('pick-and-place: one row per footprint, centre in mm from the bottom-left, side and mount', () => {
     const b = board(adv());
     const rows = pickPlaceRows(b);
@@ -298,7 +298,7 @@ describe('F2-US-49 pick-and-place and IPC-D-356', () => {
   });
 });
 
-describe('F2-US-50 3D board and enclosure from the outline', () => {
+describe('F2-US-51 3D board and enclosure from the outline', () => {
   it('the 3D board has the substrate with every hole, both faces and one body per footprint, bottom parts below', () => {
     const b = board(adv());
     const g = buildBoard3d(b);
@@ -336,7 +336,7 @@ describe('F2-US-50 3D board and enclosure from the outline', () => {
   });
 });
 
-describe('F2-US-48.5 boards saved before 1.10.0 open unchanged', () => {
+describe('F2-US-49.5 boards saved before 1.10.0 open unchanged', () => {
   it('a 1.9.0 board (no vias, pours, keep-outs or sides) validates, builds and round-trips', () => {
     const d = withExamplePcb(ex('led'));
     const raw = JSON.parse(JSON.stringify(d));

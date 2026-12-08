@@ -28,7 +28,7 @@ const download = async (page: Page, testid: string) => {
   return { name: dl.suggestedFilename(), bytes: readFileSync((await dl.path())!) };
 };
 
-test('F2-US-44/46/48: the advanced example opens routed and DRC clean, with pour, keep-out, teardrops, holes, SMD and a bottom part; light', async ({ page }) => {
+test('F2-US-45/47/49: the advanced example opens routed and DRC clean, with pour, keep-out, teardrops, holes, SMD and a bottom part; light', async ({ page }) => {
   await openCircuits(page);
   await page.getByTestId('example-pcbsmd').click();
   await expect(page.getByTestId('cx-pcb')).toBeVisible();
@@ -68,7 +68,7 @@ test('F2-US-44/46/48: the advanced example opens routed and DRC clean, with pour
   await shot(page, 'p10-04-pcb-capa-inferior');
 });
 
-test('F2-US-47: the autorouter routes what is left in one undo step', async ({ page }) => {
+test('F2-US-48: the autorouter routes what is left in one undo step', async ({ page }) => {
   await openCircuits(page);
   await page.getByTestId('example-pcb').click();
   await expect(svg(page)).toHaveAttribute('data-unrouted', '0');
@@ -83,7 +83,7 @@ test('F2-US-47: the autorouter routes what is left in one undo step', async ({ p
   await expect(svg(page)).toHaveAttribute('data-unrouted', '3');
 });
 
-test('F2-US-43/44/45: via tool, layer change with a via while routing, pour and keep-out tools; night', async ({ page }) => {
+test('F2-US-44/45/46: via tool, layer change with a via while routing, pour and keep-out tools; night', async ({ page }) => {
   await openCircuits(page, 'dark');
   await page.getByTestId('example-pcb').click();
   await expect(svg(page)).toHaveAttribute('data-drc', '0');
@@ -125,7 +125,7 @@ test('F2-US-43/44/45: via tool, layer change with a via while routing, pour and 
   await expect(svg(page)).toHaveAttribute('data-keepouts', '0');
 });
 
-test('F2-US-48: the mount choice turns a resistor and the 555 into SMD footprints; the BOM package follows', async ({ page }) => {
+test('F2-US-49: the mount choice turns a resistor and the 555 into SMD footprints; the BOM package follows', async ({ page }) => {
   await openCircuits(page);
   await page.getByTestId('example-timer555').click();
   await page.evaluate(() => { const c = (window as any).__elecvocadCircuits; const p = c.store.doc.parts.find((x: any) => x.type === 'timer555'); c.store.select({ parts: [p.id], wires: [] }); });
@@ -140,7 +140,7 @@ test('F2-US-48: the mount choice turns a resistor and the 555 into SMD footprint
   await expect(page.locator('[data-smd="1"]').first()).toBeAttached();
 });
 
-test('F2-US-50: 3D board view with one body per part; English', async ({ page }) => {
+test('F2-US-51: 3D board view with one body per part; English', async ({ page }) => {
   await openCircuits(page);
   await page.getByTestId('cx-lang').selectOption('en');
   await page.getByTestId('example-pcbsmd').click();
@@ -168,7 +168,7 @@ test('F2-US-50: 3D board view with one body per part; English', async ({ page })
   await expect(svg(page)).toBeVisible();
 });
 
-test('F2-US-49/50: pick-and-place, IPC-D-356 and the enclosure STL download; saved with the project', async ({ page }) => {
+test('F2-US-50/51: pick-and-place, IPC-D-356 and the enclosure STL download; saved with the project', async ({ page }) => {
   await openCircuits(page);
   await page.getByTestId('example-pcbsmd').click();
   await expect(svg(page)).toHaveAttribute('data-drc', '0');
