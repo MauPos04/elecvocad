@@ -1,4 +1,5 @@
 /** Circuit document model (immutable updates, undo/redo by snapshots). Units: one grid step = 0.1 in (2.54 mm). */
+import { validatePcb, type PcbDoc } from './pcb/doc';
 export type Pt = [number, number];
 export type Rot = 0 | 90 | 180 | 270;
 export type PropValue = number | string | boolean;
@@ -16,7 +17,8 @@ export type PartType =
 export interface CPart { id: string; type: PartType; x: number; y: number; rot: Rot; props: Record<string, PropValue> }
 export interface CWire { id: string; a: Pt; b: Pt; bends: Pt[]; color: number }
 export interface CNote { id: string; x: number; y: number; text: string }
-export interface CircuitDoc { v: 1; parts: CPart[]; wires: CWire[]; notes?: CNote[] }
+/** `pcb` (1.5.0) is optional: circuits saved before it, or never laid out, have none. */
+export interface CircuitDoc { v: 1; parts: CPart[]; wires: CWire[]; notes?: CNote[]; pcb?: PcbDoc }
 
 export const CIRCUIT_VERSION = 1;
 export function emptyCircuit(): CircuitDoc { return { v: 1, parts: [], wires: [] }; }
@@ -60,5 +62,6 @@ export function validateCircuit(raw: unknown): CircuitDoc {
     if (!q || typeof q.id !== 'string' || !isPt(q.a) || !isPt(q.b) || !Array.isArray(q.bends) || !q.bends.every(isPt) || typeof q.color !== 'number') fail('bad wire');
   }
   if (r.notes !== undefined && !Array.isArray(r.notes)) fail('bad notes');
+  if (r.pcb !== undefined) return { ...(raw as CircuitDoc), pcb: validatePcb(r.pcb) };
   return raw as CircuitDoc;
 }

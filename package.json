@@ -37,6 +37,7 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",
+    "@tracespace/parser": "^5.0.0-next.0",
     "@types/node": "^26.6.11",
     "@types/three": "^0.187.0",
     "typescript": "^7.0.2",
