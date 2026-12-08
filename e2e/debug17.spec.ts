@@ -96,7 +96,8 @@ test('F2-US-34/36: interrupt counts presses; debugger stops at a breakpoint, ste
   await expect(page.getByTestId('console-error')).toHaveCount(0);
 });
 
-test('F2-US-35/38: I2C LCD and expander, SPI shift register, encoder motor', async ({ page }) => {
+// One test per example: together they took longer than the 60 s test budget on the CI runner.
+test('F2-US-35/38: I2C LCD with the bus analyser, light and night', async ({ page }) => {
   await openCircuits(page);
   await example(page, 'lcdi2c');
   await page.getByTestId('cx-start').click();
@@ -111,7 +112,11 @@ test('F2-US-35/38: I2C LCD and expander, SPI shift register, encoder motor', asy
   await shot(page, 'm05-lcd-i2c-noche');
   await page.getByTestId('cx-scheme-light').click();
   await page.getByTestId('cx-start').click();
+  await expect(page.getByTestId('console-error')).toHaveCount(0);
+});
 
+test('F2-US-35/38: I2C port expander lights four LEDs and reads the push-button', async ({ page }) => {
+  await openCircuits(page);
   await example(page, 'expander');
   await page.getByTestId('cx-start').click();
   const leds = page.locator('[data-type=led]');
@@ -128,7 +133,11 @@ test('F2-US-35/38: I2C LCD and expander, SPI shift register, encoder motor', asy
   await expect.poll(() => serial(page), { timeout: 20_000 }).toContain('Pulsador: suelto');
   await shot(page, 'm06-expansor-i2c-claro');
   await page.getByTestId('cx-start').click();
+  await expect(page.getByTestId('console-error')).toHaveCount(0);
+});
 
+test('F2-US-35/38: SPI shift register matches the SPI analyser', async ({ page }) => {
+  await openCircuits(page);
   await example(page, 'spi595');
   await page.getByTestId('cx-start').click();
   await select(page, 'spi_analyzer');
@@ -139,7 +148,11 @@ test('F2-US-35/38: I2C LCD and expander, SPI shift register, encoder motor', asy
   expect(Math.abs(Number(await sr.getAttribute('data-bits')) - last)).toBeLessThanOrEqual(1);
   await shot(page, 'm07-spi-595-claro');
   await page.getByTestId('cx-start').click();
+  await expect(page.getByTestId('console-error')).toHaveCount(0);
+});
 
+test('F2-US-35/38: encoder motor reports its rpm by interrupt', async ({ page }) => {
+  await openCircuits(page);
   await example(page, 'encoder');
   await page.getByTestId('cx-start').click();
   await expect.poll(() => serial(page), { timeout: 20_000 }).toMatch(/rpm: [1-9]\d+/);
