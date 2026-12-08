@@ -1,10 +1,10 @@
 /** Original SVG drawings of every part (local grid units, 1 = 0.1 in). */
 import { BB_RAILS, BB_ROWS, BB_ROW_Y, bbColumns, bbRailXs, bodyOf, CATALOG, formatSi, formatValue, pinsOf as pinDefs, resistorBands, UNO_H, UNO_W } from '../catalog';
-import { BAND_HEX, C, LED_HEX } from '../colors';
+import { BAND_HEX, C, LED_HEX, WIRE_COLORS } from '../colors';
 import type { CPart, PartType } from '../model';
 import { KEYPAD_KEYS, SCOPE_POINTS, SEG4_DIGITS, SEG7_SEGS, type PartState } from '../sim/circuit';
 import { glyphRows, lcdSize } from '../sim/hd44780';
-import { bulbOf, capCan, capPolar, capVolts, dipSwitchN, fruitOf, gearRatio, headerN, pinoutOf, pkgOf, regPinout, regulatorOf, relayCoil, RES_WATTS_DEFAULT, resSize, resWatts, seg7Common, solarOf, stripN, wattsLabel, zenerVolts } from '../variants';
+import { bulbOf, capCan, capPolar, capVolts, counterGate, dipSwitchN, encPpr, encRatio, expanderAddr, fruitOf, gearRatio, headerN, logicTdiv, parsePattern, patternRate, pinoutOf, pkgOf, regPinout, regulatorOf, relayCoil, RES_WATTS_DEFAULT, resSize, resWatts, seg7Common, solarOf, stripN, wattsLabel, zenerVolts } from '../variants';
 import { getLang } from '../../ui/i18n';
 import { s } from './svg';
 
@@ -486,7 +486,10 @@ function relayPart(part: CPart, g: SVGGElement): Drawn {
 
 /** Dot geometry of the character cells (grid units): 5 × 8 dots per cell. */
 const LCD_DOT = 0.232, LCD_DOT_SIZE = 0.2, LCD_PITCH_X = 1.4, LCD_PITCH_Y = 2.3;
-function lcdPart(part: CPart, g: SVGGElement): Drawn {
+function lcdPart(part: CPart, g: SVGGElement): Drawn { return lcdDraw(part, g, false); }
+/** Character LCD with an I2C backpack: same glass and characters, four-pin header, backlight from the backpack (`on`). */
+function lcdI2cPart(part: CPart, g: SVGGElement): Drawn { return lcdDraw(part, g, true); }
+function lcdDraw(part: CPart, g: SVGGElement, i2c: boolean): Drawn {
   const [x0, y0, x1, y1] = bodyOf(part);
   const { cols, rows } = lcdSize(part.props.size);
   const green = String(part.props.backlight ?? 'blue') === 'green';
@@ -503,15 +506,28 @@ function lcdPart(part: CPart, g: SVGGElement): Drawn {
   g.append(s('path', { d: grid, fill: inkCol, opacity: 0.08, 'pointer-events': 'none' }));
   const dots = s('path', { class: 'cx-lcd-dots', d: '', fill: inkCol, 'pointer-events': 'none' });
   g.append(dots);
-  g.append(ink(x0 + 1.4, y1 - 0.9, `${cols}×${rows}`, 0.5, C.boardSilk));
-  ['VSS', 'VDD', 'V0', 'RS', 'RW', 'E', 'D0', 'D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'A', 'K'].forEach((n, i) => g.append(ink(i, -0.75, n, 0.28, C.boardSilk)));
+  if (i2c) {
+    // Backpack soldered on the header: expander chip, contrast trimmer and the address printed beside it.
+    g.append(s('rect', { x: -0.7, y: -2.5, width: 5.4, height: 2.05, rx: 0.15, fill: C.boardPcb, stroke: C.boardSilk, 'stroke-width': 0.04, 'pointer-events': 'none' }));
+    g.append(s('rect', { x: 0.2, y: -2.3, width: 1.7, height: 0.8, rx: 0.08, fill: C.boardChip, 'pointer-events': 'none' }), ink(1.05, -1.72, '8574', 0.3, C.plasticLight));
+    g.append(s('circle', { cx: 3.5, cy: -1.85, r: 0.38, fill: C.metal, stroke: C.metalDark, 'stroke-width': 0.04, 'pointer-events': 'none' }), s('line', { x1: 3.2, y1: -1.85, x2: 3.8, y2: -1.85, stroke: C.metalDark, 'stroke-width': 0.06, 'pointer-events': 'none' }));
+    const tag = ink(x1 - 0.8, y1 - 0.9, `I2C ${String(part.props.addr ?? '0x27')}  ${cols}×${rows}`, 0.5, C.boardSilk);
+    tag.setAttribute('text-anchor', 'end');
+    g.append(tag);
+    ['GND', 'VCC', 'SDA', 'SCL'].forEach((n, i) => g.append(ink(i, -0.75, n, 0.28, C.boardSilk)));
+  } else {
+    g.append(ink(x0 + 1.4, y1 - 0.9, `${cols}×${rows}`, 0.5, C.boardSilk));
+    ['VSS', 'VDD', 'V0', 'RS', 'RW', 'E', 'D0', 'D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'A', 'K'].forEach((n, i) => g.append(ink(i, -0.75, n, 0.28, C.boardSilk)));
+  }
   pinsOf(part, g);
   return {
     g, update(st, running) {
       const v = running ? st?.lcd?.view : undefined;
       const on = !!(v && st?.lcd?.powered && v.on);
-      glass.setAttribute('fill', running && (st?.brightness ?? 0) > 0.1 ? lit : dim);
-      dots.setAttribute('opacity', String(on ? Math.max(0.05, st?.lcd?.contrast ?? 1) : 0));
+      const bl = running && (i2c ? !!st?.on : (st?.brightness ?? 0) > 0.1);
+      glass.setAttribute('fill', bl ? lit : dim);
+      // Without backlight the characters stay readable, only fainter.
+      dots.setAttribute('opacity', String(on ? Math.max(0.05, (st?.lcd?.contrast ?? 1) * (i2c && !bl ? 0.55 : 1)) : 0));
       let d = '';
       const lines: string[] = [];
       if (v && on) {
@@ -528,7 +544,7 @@ function lcdPart(part: CPart, g: SVGGElement): Drawn {
       dots.setAttribute('d', d);
       g.dataset.lines = lines.join('|');
       g.dataset.on = on ? '1' : '';
-      g.dataset.backlight = running && (st?.brightness ?? 0) > 0.1 ? '1' : '';
+      g.dataset.backlight = bl ? '1' : '';
     },
   };
 }
@@ -881,6 +897,226 @@ function fruit(part: CPart, g: SVGGElement): Drawn {
   return { g, update(st, running) { g.dataset.volts = running && st?.volts !== undefined ? st.volts.toFixed(3) : ''; } };
 }
 
+// ---------------------------------------------------------------- 1.7.0 bus parts and instruments
+
+const hex2 = (v: number) => `0x${(v & 0xff).toString(16).toUpperCase().padStart(2, '0')}`;
+const MONO = { 'font-family': '"IBM Plex Mono", ui-monospace, monospace', 'pointer-events': 'none' } as const;
+/** Colour of logic channel i (theme wire colours, none of them black). */
+const chanColor = (i: number) => WIRE_COLORS[1 + (i % 8)]?.hex ?? C.scopeTrace1;
+/** Instrument face: case, dark display and a row of pin names above the pins. */
+function instrumentFace(part: CPart, g: SVGGElement, disp: [number, number, number, number], labelSize = 0.42) {
+  const [x0, y0, x1, y1] = CATALOG[part.type].body;
+  g.append(s('rect', { class: 'cx-body', x: x0, y: y0, width: x1 - x0, height: y1 - y0, rx: 0.5, fill: C.instrumentBody }));
+  g.append(s('rect', { x: disp[0], y: disp[1], width: disp[2] - disp[0], height: disp[3] - disp[1], rx: 0.2, fill: C.instrumentDisplay, 'pointer-events': 'none' }));
+  for (const q of pinDefs(part)) g.append(lead(q.at[0], 0, q.at[0], -0.4), ink(q.at[0], -0.95, q.name, labelSize, C.plasticLight));
+}
+/** Printed label anchored at its left end. */
+const inkStart = (x: number, y: number, text: string, size: number, fill: string) => { const e = ink(x, y, text, size, fill); e.setAttribute('text-anchor', 'start'); return e; };
+const monoText = (x: number, y: number, size: number, fill: string = C.instrumentInk, anchor = 'middle', text = '') => s('text', { x, y, 'font-size': size, 'text-anchor': anchor, fill, ...MONO }, text);
+
+function i2cExpander(part: CPart, g: SVGGElement): Drawn {
+  const [x0, y0, x1, y1] = CATALOG[part.type].body;
+  moduleBoard(part, g, x0, y0, x1, y1);
+  const chip = String(part.props.chip ?? '8574') === '8574A' ? '8574A' : '8574';
+  g.append(s('rect', { x: 3.6, y: -5.4, width: 4.8, height: 2.3, rx: 0.12, fill: C.boardChip, stroke: C.metalDark, 'stroke-width': 0.04, 'pointer-events': 'none' }));
+  g.append(s('circle', { cx: 4.1, cy: -3.6, r: 0.14, fill: C.plasticLight, 'pointer-events': 'none' }));
+  g.append(ink(6.1, -4.1, chip, 0.65, C.plasticLight));
+  g.append(ink(6.1, -3.4, 'I2C 8-bit', 0.3, C.plasticLight));
+  g.append(inkStart(x0 + 1.2, y0 + 0.75, hex2(expanderAddr(part.props.chip, part.props.a)), 0.45, C.boardSilk));
+  const intLed = statusLed(4, -1.75);
+  const pwr = statusLed(1, -1.75);
+  g.append(intLed, pwr);
+  const bits = Array.from({ length: 8 }, (_, i) => s('circle', { class: 'cx-bit', cx: 5 + i, cy: -1.75, r: 0.26, fill: C.ledOff, stroke: C.metalDark, 'stroke-width': 0.03, 'pointer-events': 'none' }));
+  g.append(...bits);
+  pinsOf(part, g);
+  return {
+    g, update(st, running) {
+      const v = running ? st?.bits : undefined;
+      bits.forEach((b, i) => lightLed(b, v !== undefined && ((v >> i) & 1) === 1, LED_HEX.green.on));
+      lightLed(intLed, running && !!st?.on, LED_HEX.yellow.on);
+      lightLed(pwr, running && (st?.volts ?? 0) > 2, LED_HEX.red.on);
+      g.dataset.bits = v !== undefined ? String(v) : '';
+      g.dataset.int = running && st?.on ? '1' : '';
+      g.dataset.volts = running && st?.volts !== undefined ? st.volts.toFixed(3) : '';
+    },
+  };
+}
+
+function motorEncoder(part: CPart, g: SVGGElement): Drawn {
+  const ratio = encRatio(part.props.ratio), ppr = encPpr(part.props.ppr);
+  for (const q of pinDefs(part)) g.append(lead(q.at[0], 0, q.at[0], -0.5));
+  // Encoder board with two Hall sensors and the magnet disc on the motor shaft, motor can, gearbox and output shaft.
+  g.append(s('rect', { class: 'cx-body', x: -1.4, y: -3.4, width: 7.8, height: 2.9, rx: 0.2, fill: C.boardPcb, stroke: C.metalDark, 'stroke-width': 0.05 }));
+  g.append(s('rect', { class: 'cx-body', x: -1.4, y: -7, width: 7.8, height: 3.6, rx: 0.3, fill: C.metal, stroke: C.metalDark, 'stroke-width': 0.06 }));
+  g.append(s('rect', { class: 'cx-body', x: -1.4, y: -9.7, width: 7.8, height: 2.7, rx: 0.3, fill: C.motorBody, stroke: C.metalDark, 'stroke-width': 0.06 }));
+  g.append(s('rect', { x: 0.3, y: -2.7, width: 0.7, height: 0.5, fill: C.boardChip, 'pointer-events': 'none' }), s('rect', { x: 4.0, y: -2.7, width: 0.7, height: 0.5, fill: C.boardChip, 'pointer-events': 'none' }));
+  let ang = 0, ang2 = 0;
+  const disc = s('g', { transform: 'translate(2.5,-1.9)', 'pointer-events': 'none' }, s('circle', { r: 0.8, fill: C.plasticLight, stroke: C.metalDark, 'stroke-width': 0.04 }), s('path', { d: 'M0,-0.8 A0.8,0.8 0 0 1 0,0.8 Z', fill: C.metalDark }));
+  const shaft = s('g', { transform: 'translate(2.5,-8.35)', 'pointer-events': 'none' }, s('circle', { r: 0.95, fill: C.plasticLight, stroke: C.metalDark, 'stroke-width': 0.04 }), s('rect', { x: -0.15, y: -0.85, width: 0.3, height: 1.1, fill: C.metalDark }));
+  const txt = ink(2.5, -4.9, `${ratio}:1`, 0.55, C.plastic);
+  const sub = ink(2.5, -4.1, `${ppr} ppr`, 0.4, C.plastic);
+  g.append(disc, shaft, txt, sub);
+  for (const q of pinDefs(part)) g.append(label(q.at[0], -0.85, q.name, 0.3, C.boardMuted));
+  pinsOf(part, g);
+  return {
+    g, update(st, running) {
+      const r = running ? st?.rpm ?? 0 : 0;
+      ang = (ang + r * 0.1) % 360; ang2 = (ang2 + r * ratio * 0.1) % 360;
+      shaft.setAttribute('transform', `translate(2.5,-8.35) rotate(${ang})`);
+      disc.setAttribute('transform', `translate(2.5,-1.9) rotate(${ang2})`);
+      txt.textContent = running ? `${Math.round(r)} rpm` : `${ratio}:1`;
+      g.dataset.rpm = r.toFixed(1); g.dataset.speed = (running ? st?.speed ?? 0 : 0).toFixed(3);
+    },
+  };
+}
+
+const LA_X0 = -0.4, LA_W = 8.8, LA_Y0 = -7.5, LA_BAND = 0.46, LA_COLS = 300;
+/** Step line of one logic channel inside the window; edges closer than one pixel column collapse to a bar so the path stays small. */
+function stepPath(l0: number, e: number[], t0: number, span: number, yHi: number, yLo: number): string {
+  const y = (lv: number) => (lv > 0 ? yHi : yLo);
+  let d = `M${LA_X0},${y(l0)}`, cur = l0;
+  const colLast: number[] = [], colCount: number[] = [];
+  for (let i = 0; i < e.length; i += 2) {
+    const c = Math.max(0, Math.min(LA_COLS, Math.round(((e[i] - t0) / span) * LA_COLS)));
+    colLast[c] = e[i + 1]; colCount[c] = (colCount[c] ?? 0) + 1;
+  }
+  for (let c = 0; c <= LA_COLS; c++) {
+    if (colCount[c] === undefined) continue;
+    const x = (LA_X0 + (c / LA_COLS) * LA_W).toFixed(3);
+    d += colCount[c] > 1 ? `H${x}V${yHi}V${yLo}V${y(colLast[c])}` : `H${x}V${y(cur)}V${y(colLast[c])}`;
+    cur = colLast[c];
+  }
+  return `${d}H${LA_X0 + LA_W}`;
+}
+function logicAnalyzer(part: CPart, g: SVGGElement): Drawn {
+  instrumentFace(part, g, [LA_X0, LA_Y0, LA_X0 + LA_W, LA_Y0 + 8 * LA_BAND + 0.1]);
+  const grid = s('g', { stroke: C.scopeGrid, 'stroke-width': 0.03, 'pointer-events': 'none' });
+  for (let i = 1; i < 10; i++) grid.append(s('line', { x1: LA_X0 + (i * LA_W) / 10, y1: LA_Y0, x2: LA_X0 + (i * LA_W) / 10, y2: LA_Y0 + 8 * LA_BAND + 0.1 }));
+  g.append(s('rect', { x: LA_X0, y: LA_Y0, width: LA_W, height: 8 * LA_BAND + 0.1, rx: 0.2, fill: C.scopeScreen, 'pointer-events': 'none' }), grid);
+  const traces = Array.from({ length: 8 }, (_, i) => {
+    const el = s('path', { class: `cx-la-ch cx-la-ch${i}`, d: '', fill: 'none', stroke: chanColor(i), 'stroke-width': 0.07, 'stroke-linejoin': 'round', 'pointer-events': 'none' });
+    g.append(el);
+    return el;
+  });
+  const tdivText = ink(4, -2.72, '', 0.5, C.plasticLight);
+  g.append(tdivText);
+  pinsOf(part, g);
+  const bandY = (i: number) => [LA_Y0 + 0.1 + i * LA_BAND + 0.07, LA_Y0 + 0.1 + (i + 1) * LA_BAND - 0.1] as const;
+  const idle = () => {
+    traces.forEach((el, i) => { const [, lo] = bandY(i); el.setAttribute('d', `M${LA_X0},${lo}H${LA_X0 + LA_W}`); el.setAttribute('opacity', '0.25'); });
+    tdivText.textContent = `${formatValue(logicTdiv(part.props.tdiv), 's', getLang())}/div`;
+    g.dataset.used = '0';
+  };
+  idle();
+  return {
+    g, update(st, running) {
+      const v = st?.trace;
+      if (!running || !v) { idle(); return; }
+      const t0 = v.t1 - v.span;
+      let used = 0;
+      traces.forEach((el, i) => {
+        const ch = v.ch[i];
+        const [hi, lo] = bandY(i);
+        if (!ch || !ch.used) { el.setAttribute('d', `M${LA_X0},${lo}H${LA_X0 + LA_W}`); el.setAttribute('opacity', '0.25'); return; }
+        used++;
+        el.setAttribute('d', stepPath(ch.l0, ch.e, t0, v.span, hi, lo));
+        el.setAttribute('opacity', '1');
+      });
+      tdivText.textContent = `${formatValue(v.span / 10 / 1e6, 's', getLang())}/div`;
+      g.dataset.used = String(used);
+    },
+  };
+}
+
+function patternGen(part: CPart, g: SVGGElement): Drawn {
+  instrumentFace(part, g, [-0.4, -7.5, 8.4, -3.5]);
+  const steps = parsePattern(part.props.pattern), vhigh = Number(part.props.vhigh) === 3.3 ? 3.3 : 5;
+  const hexText = monoText(0.1, -5.4, 1.5, C.instrumentInk, 'start', '');
+  const rateText = monoText(8.1, -6.6, 0.7, C.instrumentInk, 'end', '');
+  const info = monoText(8.1, -4.1, 0.5, C.instrumentInk, 'end', `${steps.length} × 8 bit · ${formatValue(vhigh, 'V', getLang())}`);
+  g.append(hexText, rateText, info, inkStart(0.1, -6.6, 'PATTERN', 0.45, C.plasticLight));
+  const dots = Array.from({ length: 8 }, (_, i) => s('circle', { class: 'cx-bit', cx: 1 + i, cy: -2.5, r: 0.3, fill: C.ledOff, stroke: C.metalDark, 'stroke-width': 0.03, 'pointer-events': 'none' }));
+  g.append(...dots);
+  pinsOf(part, g);
+  const show = (b: number | undefined, f: number) => {
+    hexText.textContent = b === undefined ? '0x--' : hex2(b);
+    rateText.textContent = formatValue(f, 'Hz', getLang());
+    dots.forEach((d, i) => lightLed(d, b !== undefined && ((b >> i) & 1) === 1, LED_HEX.green.on));
+    g.dataset.bits = b === undefined ? '' : String(b);
+  };
+  show(undefined, patternRate(part.props.rate));
+  return { g, update(st, running) { show(running ? st?.bits : undefined, running && st?.freq !== undefined ? st.freq : patternRate(part.props.rate)); } };
+}
+
+function freqCounter(part: CPart, g: SVGGElement): Drawn {
+  instrumentFace(part, g, [-0.5, -5.4, 4.5, -2.1]);
+  const fText = monoText(4.2, -3.9, 0.95, C.instrumentInk, 'end', '—');
+  fText.setAttribute('class', 'cx-reading');
+  const sub = monoText(4.2, -2.75, 0.45, C.instrumentInk, 'end', '');
+  const gate = counterGate(part.props.gate);
+  g.append(fText, sub, inkStart(-0.2, -4.9, 'FREQ', 0.4, C.plasticLight), ink(2, -1.5, `⏱ ${formatValue(gate, 's', getLang())}`, 0.5, C.plasticLight));
+  pinsOf(part, g);
+  return {
+    g, update(st, running) {
+      const c = running ? st?.counter : undefined;
+      fText.textContent = c ? fmt(c.freq, 'Hz') : '—';
+      sub.textContent = c && c.freq > 0 ? `T ${fmt(c.period, 's')} · ${Math.round(c.duty * 100)} %` : '';
+      g.dataset.freq = c ? String(c.freq) : '';
+    },
+  };
+}
+
+function i2cAnalyzer(part: CPart, g: SVGGElement): Drawn {
+  instrumentFace(part, g, [-0.5, -5.4, 4.5, -2.1]);
+  const head = inkStart(-0.2, -4.7, 'I2C', 0.5, C.plasticLight);
+  const count = monoText(4.2, -4.6, 0.7, C.instrumentInk, 'end', '');
+  const last = monoText(4.2, -3.1, 0.75, C.instrumentInk, 'end', '');
+  g.append(head, count, last);
+  pinsOf(part, g);
+  const show = (list: NonNullable<PartState['i2c']> | undefined) => {
+    const n = list?.length ?? 0, r = n ? list![n - 1] : undefined;
+    count.textContent = `n=${n}`;
+    last.textContent = r ? `${hex2(r.addr)} ${r.read ? 'R' : 'W'}${r.ack ? '' : '!'}` : '—';
+    g.dataset.transfers = String(n); g.dataset.last = r ? String(r.addr) : '';
+  };
+  show(undefined);
+  return { g, update(st, running) { show(running ? st?.i2c : undefined); } };
+}
+
+function spiAnalyzer(part: CPart, g: SVGGElement): Drawn {
+  instrumentFace(part, g, [-0.5, -5.4, 5.5, -2.1]);
+  const mode = Math.max(0, Math.min(3, Math.round(Number(part.props.mode ?? 0))));
+  const head = inkStart(-0.2, -4.7, `SPI m${mode}`, 0.5, C.plasticLight);
+  const count = monoText(5.2, -4.6, 0.7, C.instrumentInk, 'end', '');
+  const last = monoText(5.2, -3.1, 0.75, C.instrumentInk, 'end', '');
+  g.append(head, count, last);
+  pinsOf(part, g);
+  const show = (list: NonNullable<PartState['spi']> | undefined) => {
+    const n = list?.length ?? 0, f = n ? list![n - 1] : undefined, b = f && f.mosi.length ? f.mosi[f.mosi.length - 1] : undefined;
+    count.textContent = `n=${n}`;
+    last.textContent = b !== undefined ? hex2(b) : '—';
+    g.dataset.frames = String(n); g.dataset.last = b !== undefined ? String(b) : '';
+  };
+  show(undefined);
+  return { g, update(st, running) { show(running ? st?.spi : undefined); } };
+}
+
+function meter(part: CPart, g: SVGGElement): Drawn {
+  const unit = part.type === 'ammeter' ? 'A' : 'V';
+  instrumentFace(part, g, [-0.5, -4.5, 3.5, -2.1], 0.6);
+  const disp = monoText(3.3, -2.9, 0.8, C.instrumentInk, 'end', '—');
+  disp.setAttribute('class', 'cx-reading');
+  g.append(disp, ink(1.5, -1.25, unit, 1.1, C.plasticLight), inkStart(-0.2, -4.0, `DC ${unit}`, 0.4, C.plasticLight));
+  pinsOf(part, g);
+  return {
+    g, update(st, running) {
+      const r = st?.reading;
+      disp.textContent = running && r ? (r.ol ? 'OL' : Number.isFinite(r.value) ? fmt(r.value, r.unit) : '—') : '—';
+      g.dataset.reading = running && r && Number.isFinite(r.value) ? String(r.value) : '';
+    },
+  };
+}
+
 const DRAW: Record<PartType, (p: CPart, g: SVGGElement) => Drawn> = {
   breadboard_full: breadboard, breadboard_half: breadboard, resistor, led, led_rgb: ledRgb, diode, battery9v: battery, battery_aa: battery, coin3v: battery,
   button, switch_slide: slide, pot, ldr, tmp36, piezo, servo, motor, multimeter, ev1: uno,
@@ -892,6 +1128,8 @@ const DRAW: Record<PartType, (p: CPart, g: SVGGElement) => Drawn> = {
   pmos: transistor, darlington: transistor, regulator: transistor, comparator: chip, optocoupler: chip, hbridge: chip, relay_dpdt: chip, timer556: chip,
   schmitt: chip, dff: chip, jkff: chip, latch573: chip, counter393: chip, johnson4017: chip, adder283: chip, bcd7seg: chip,
   ledstrip: ledStrip, bulb, vibration, gearmotor, seg7x4, psu, solar, fruit,
+  i2c_expander: i2cExpander, lcd_i2c: lcdI2cPart, motor_encoder: motorEncoder, logic_analyzer: logicAnalyzer, pattern_gen: patternGen, freq_counter: freqCounter,
+  i2c_analyzer: i2cAnalyzer, spi_analyzer: spiAnalyzer, voltmeter: meter, ammeter: meter,
 };
 
 export function drawPart(part: CPart): Drawn & { setPos?: (p: number) => void } {

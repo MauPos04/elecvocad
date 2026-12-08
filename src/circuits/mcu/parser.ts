@@ -2,7 +2,7 @@
 import { tr } from '../../core/lang';
 import { CompileError, lex, type Tok } from './lexer';
 
-export type Ty = 'void' | 'bool' | 'char' | 'i8' | 'u8' | 'i16' | 'u16' | 'i32' | 'u32' | 'f' | 'servo' | 'lcd' | 'strip' | 'str';
+export type Ty = 'void' | 'bool' | 'char' | 'i8' | 'u8' | 'i16' | 'u16' | 'i32' | 'u32' | 'f' | 'servo' | 'lcd' | 'lcdi2c' | 'strip' | 'str';
 
 export type Expr =
   | { t: 'num'; v: number; ty: Ty; line: number }
@@ -34,13 +34,20 @@ export type Stmt =
   | { t: 'empty'; line: number };
 
 export interface FuncDecl { name: string; ret: Ty; params: { name: string; ty: Ty; arr: boolean }[]; body?: Stmt; line: number }
-export interface Program { funcs: FuncDecl[]; globals: VarDecl[]; includes: Set<string> }
+export interface Program { funcs: FuncDecl[]; globals: VarDecl[]; includes: Set<string>; expr?: Expr }
 
 const TYPE_WORDS = new Set(['const', 'static', 'volatile', 'unsigned', 'signed', 'short', 'long', 'int', 'char', 'byte', 'bool', 'boolean', 'float', 'double', 'void', 'word',
-  'uint8_t', 'int8_t', 'uint16_t', 'int16_t', 'uint32_t', 'int32_t', 'size_t', 'Servo', 'LiquidCrystal', 'LedStrip', 'String', 'struct', 'class', 'unsigned', 'inline']);
+  'uint8_t', 'int8_t', 'uint16_t', 'int16_t', 'uint32_t', 'int32_t', 'size_t', 'Servo', 'LiquidCrystal', 'LiquidCrystal_I2C', 'LedStrip', 'String', 'struct', 'class', 'unsigned', 'inline']);
 const UNSUPPORTED_TYPES = new Set(['String', 'struct', 'class', 'int64_t', 'uint64_t', 'template', 'enum', 'typedef', 'union']);
 
-export function parseSketch(src: string): Program {
+/** One expression on its own (a breakpoint condition), in the same subset as the sketch. */
+export function parseExpression(src: string): Expr {
+  const e = parseSketch(src, true).expr;
+  if (!e) throw new CompileError('unexpected', 1, ['EOF']);
+  return e;
+}
+
+export function parseSketch(src: string, exprOnly = false): Program {
   const { toks, includes } = lex(src);
   let p = 0;
   const peek = (o = 0) => toks[Math.min(p + o, toks.length - 1)];
@@ -61,6 +68,7 @@ export function parseSketch(src: string): Program {
     if (UNSUPPORTED_TYPES.has(t.v)) return true;
     if (t.v === 'Servo') return includes.has('Servo.h');
     if (t.v === 'LiquidCrystal') return includes.has('LiquidCrystal.h');
+    if (t.v === 'LiquidCrystal_I2C') return includes.has('LiquidCrystal_I2C.h');
     if (t.v === 'LedStrip') return includes.has('LedStrip.h');
     return TYPE_WORDS.has(t.v);
   };
@@ -92,6 +100,7 @@ export function parseSketch(src: string): Program {
     else if (has('short')) ty = uns ? 'u16' : 'i16';
     else if (has('Servo')) ty = 'servo';
     else if (has('LiquidCrystal')) ty = 'lcd';
+    else if (has('LiquidCrystal_I2C')) ty = 'lcdi2c';
     else if (has('LedStrip')) ty = 'strip';
     else if (has('int') || uns || has('signed')) ty = uns ? 'u16' : 'i16';
     else throw new CompileError('expectedType', line);
@@ -219,7 +228,7 @@ export function parseSketch(src: string): Program {
       if (accept('[')) { d.arr = {}; if (!is(']')) d.arr.len = expr(); expect(']'); if (is('[')) throw new CompileError('unsupported', nameTok.line, ['arrays 2D']); }
       if (accept('=')) d.init = assign();
       else if (ty === 'servo' && is('(')) throw new CompileError('unsupported', nameTok.line, ['Servo(…)']);
-      else if (ty === 'lcd' || ty === 'strip') {
+      else if (ty === 'lcd' || ty === 'lcdi2c' || ty === 'strip') {
         // LiquidCrystal lcd(rs, en, d4, d5, d6, d7) and the R/W and 8-bit forms; LedStrip strip(count, pin): constructor arguments.
         if (!accept('(')) throw new CompileError('expected', nameTok.line, ['(', peek().v || 'EOF']);
         d.ctor = [];
@@ -278,6 +287,11 @@ export function parseSketch(src: string): Program {
   // ---------- top level ----------
   const funcs: FuncDecl[] = [];
   const globals: VarDecl[] = [];
+  if (exprOnly) {
+    const e = expr();
+    if (peek().k !== 'eof') throw new CompileError('unexpected', peek().line, [peek().v]);
+    return { funcs, globals, includes, expr: e };
+  }
   while (peek().k !== 'eof') {
     if (accept(';')) continue;
     const t = peek();
@@ -285,10 +299,11 @@ export function parseSketch(src: string): Program {
     if (t.k === 'id' && t.v === 'Servo' && !includes.has('Servo.h')) throw new CompileError('needInclude', t.line, ['Servo.h']);
     if (t.k === 'id' && t.v === 'LiquidCrystal' && !includes.has('LiquidCrystal.h')) throw new CompileError('needInclude', t.line, ['LiquidCrystal.h']);
     if (t.k === 'id' && t.v === 'LedStrip' && !includes.has('LedStrip.h')) throw new CompileError('needInclude', t.line, ['LedStrip.h']);
+    if (t.k === 'id' && t.v === 'LiquidCrystal_I2C' && !includes.has('LiquidCrystal_I2C.h')) throw new CompileError('needInclude', t.line, ['LiquidCrystal_I2C.h']);
     if (!isTypeStart()) throw new CompileError(t.k === 'id' ? 'unknownType' : 'unexpected', t.line, [t.v || 'EOF']);
     const { ty, isConst } = parseType();
     const name = ident();
-    if (is('(') && ty !== 'lcd' && ty !== 'strip') {
+    if (is('(') && ty !== 'lcd' && ty !== 'lcdi2c' && ty !== 'strip') {
       next();
       const params: FuncDecl['params'] = [];
       if (is('void') && is(')', 1)) next();

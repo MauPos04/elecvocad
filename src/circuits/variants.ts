@@ -112,3 +112,34 @@ export const fruitOf = (v: unknown) => FRUITS[String(v)] ?? FRUITS.lemon;
 /** Capacitor dielectric: automatic (electrolytic from 1 µF, the 1.0–1.5 behaviour), ceramic or electrolytic. */
 export const CAP_KINDS = ['auto', 'ceramic', 'electrolytic'] as const;
 export const capPolar = (kind: unknown, farads: number): boolean => (kind === 'ceramic' ? false : kind === 'electrolytic' ? true : farads >= 1e-6);
+
+// ---------------------------------------------------------------- 1.7.0
+/** I2C port expander (PCF8574 type): base address of the plain and the "A" variant, plus the three address pins. */
+export const EXPANDER_CHIPS = ['8574', '8574A'] as const;
+export const expanderAddr = (chip: unknown, a: unknown): number => (chip === '8574A' ? 0x38 : 0x20) + (Math.max(0, Math.min(7, Math.round(Number(a) || 0))));
+/** I2C character LCD backpack addresses (expander with A2–A0 open on the plain and the "A" chip). */
+export const LCD_I2C_ADDRS = ['0x27', '0x3F'] as const;
+export const lcdI2cAddr = (v: unknown): number => (String(v).toUpperCase() === '0X3F' ? 0x3f : 0x27);
+/** Gear motor with encoder: gearbox ratios and encoder pulses per motor revolution (per channel). */
+export const ENC_RATIOS = [20, 30, 48, 100] as const;
+export const encRatio = (v: unknown): number => { const x = Number(v); return (ENC_RATIOS as readonly number[]).includes(x) ? x : 30; };
+export const ENC_PPR = [7, 11, 20] as const;
+export const encPpr = (v: unknown): number => { const x = Number(v); return (ENC_PPR as readonly number[]).includes(x) ? x : 11; };
+/** Encoder motor: 6 V type, about 8 000 rpm at the motor shaft before the gearbox, 30 Ω winding. */
+export const ENC_VOLTS = 6, ENC_MOTOR_RPM = 8000, ENC_OHMS = 30;
+/** Pattern generator: bytes (hex) and steps per second. */
+export const PATTERN_RATES = [1, 2, 5, 10, 50, 100, 500, 1000, 5000] as const;
+export const patternRate = (v: unknown): number => { const x = Number(v); return Number.isFinite(x) ? Math.max(0.1, Math.min(10_000, x)) : 10; };
+export function parsePattern(v: unknown): number[] {
+  const out = String(v ?? '').split(/[\s,;]+/).filter(Boolean).slice(0, 64).map((t) => parseInt(t.replace(/^0x/i, ''), 16)).filter((x) => Number.isFinite(x)).map((x) => x & 0xff);
+  return out.length ? out : [0];
+}
+/** Logic analyser window (s per division, ten divisions) and frequency counter gate times (s). */
+export const LOGIC_TDIVS = [1e-5, 1e-4, 1e-3, 1e-2, 1e-1] as const;
+export const logicTdiv = (v: unknown): number => { const x = Number(v); return (LOGIC_TDIVS as readonly number[]).includes(x) ? x : 1e-3; };
+export const COUNTER_GATES = [0.1, 1, 10] as const;
+export const counterGate = (v: unknown): number => { const x = Number(v); return (COUNTER_GATES as readonly number[]).includes(x) ? x : 1; };
+/** Threshold of the digital instruments (logic analyser, counter, SPI analyser), in volts. */
+export const LOGIC_THRESHOLD = 2;
+/** Voltmeter input resistance (like a handheld meter) and ammeter shunt. */
+export const VOLTMETER_OHMS = 10e6, AMMETER_OHMS = 0.05;

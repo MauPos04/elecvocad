@@ -454,6 +454,145 @@ void loop() {
   }
 }
 `,
+  interrupt: `// Interrupción: el pulsador del pin 2 cuenta cada pulsación sin que loop() lo vigile.
+// attachInterrupt ejecuta contar() en cuanto el pin baja (flanco de bajada).
+const int BOTON = 2;
+volatile int pulsaciones = 0;
+
+void contar() {
+  pulsaciones++;
+  digitalWrite(LED_BUILTIN, !digitalRead(LED_BUILTIN));
+}
+
+void setup() {
+  Serial.begin(9600);
+  pinMode(LED_BUILTIN, OUTPUT);
+  pinMode(BOTON, INPUT_PULLUP);
+  attachInterrupt(digitalPinToInterrupt(BOTON), contar, FALLING);
+}
+
+void loop() {
+  // loop() está ocupado en otra cosa (un retardo largo) y aun así no se pierde ninguna pulsación.
+  Serial.print("Pulsaciones: ");
+  Serial.println(pulsaciones);
+  delay(1000);
+}
+`,
+  encoder: `// Motor con encoder: el potenciómetro (A0) fija la velocidad por PWM en el pin 9 (transistor MOSFET).
+// La salida A del encoder entra por el pin 2 (interrupción) y la B por el pin 4 da el sentido.
+const int PWM = 9;
+const int ENC_A = 2;
+const int ENC_B = 4;
+const long PULSOS = 11;     // pulsos por vuelta del motor
+const long REDUCTORA = 30;  // vueltas del motor por vuelta de la rueda
+volatile long cuenta = 0;
+unsigned long antes = 0;
+
+void pulso() {
+  if (digitalRead(ENC_B)) cuenta--; else cuenta++;
+}
+
+void setup() {
+  Serial.begin(9600);
+  pinMode(PWM, OUTPUT);
+  pinMode(ENC_B, INPUT);
+  attachInterrupt(digitalPinToInterrupt(ENC_A), pulso, RISING);
+}
+
+void loop() {
+  analogWrite(PWM, analogRead(A0) / 4);
+  if (millis() - antes >= 500) {
+    antes = antes + 500;
+    noInterrupts();
+    long n = cuenta;
+    cuenta = 0;
+    interrupts();
+    // n pulsos en 0,5 s → vueltas por minuto de la rueda.
+    long rpm = n * 120 / (PULSOS * REDUCTORA);
+    Serial.print("rpm: ");
+    Serial.println(rpm);
+  }
+}
+`,
+  lcdi2c: `// LCD de caracteres con adaptador I2C: solo dos cables de datos, SDA (A4) y SCL (A5).
+#include <Wire.h>
+#include <LiquidCrystal_I2C.h>
+
+LiquidCrystal_I2C lcd(0x27, 16, 2);
+
+void setup() {
+  lcd.init();
+  lcd.backlight();
+  lcd.setCursor(0, 0);
+  lcd.print("Hola por I2C");
+}
+
+void loop() {
+  lcd.setCursor(0, 1);
+  lcd.print("Segundos: ");
+  lcd.print(millis() / 1000);
+  delay(250);
+}
+`,
+  expander: `// Expansor I2C de 8 bits (dirección 0x20): 4 LED en P0–P3 y un pulsador en P7.
+// Los LED se encienden con un 0 (el pin absorbe corriente desde 5 V). INT avisa por el pin 2.
+#include <Wire.h>
+
+const byte EXPANSOR = 0x20;
+volatile bool cambio = false;
+byte paso = 0;
+
+void aviso() { cambio = true; }
+
+void escribir(byte v) {
+  Wire.beginTransmission(EXPANSOR);
+  Wire.write(v);
+  Wire.endTransmission();
+}
+
+void setup() {
+  Serial.begin(9600);
+  Wire.begin();
+  pinMode(2, INPUT_PULLUP);
+  attachInterrupt(digitalPinToInterrupt(2), aviso, FALLING);
+}
+
+void loop() {
+  // P7 a 1 para poder leerlo como entrada; un 0 en el bit del LED que toca.
+  escribir(0x80 | (0x0F & ~(1 << paso)) | 0x70);
+  paso = (paso + 1) % 4;
+  if (cambio) {
+    cambio = false;
+    Wire.requestFrom(EXPANSOR, 1);
+    byte v = Wire.read();
+    Serial.print("Pulsador: ");
+    Serial.println((v & 0x80) ? "suelto" : "pulsado");
+  }
+  delay(200);
+}
+`,
+  spi595: `// SPI: el registro de desplazamiento recibe cada byte por el bus SPI (SCK pin 13, MOSI pin 11);
+// el pin 10 es el latch (RCLK). Cuenta en binario en los 8 LED.
+#include <SPI.h>
+
+const int LATCH = 10;
+byte n = 0;
+
+void setup() {
+  pinMode(LATCH, OUTPUT);
+  SPI.begin();
+}
+
+void loop() {
+  SPI.beginTransaction(SPISettings(1000000, MSBFIRST, SPI_MODE0));
+  digitalWrite(LATCH, LOW);
+  SPI.transfer(n);
+  digitalWrite(LATCH, HIGH);
+  SPI.endTransaction();
+  n++;
+  delay(250);
+}
+`,
 };
 
 type SketchKey = keyof typeof SKETCHES_ES;
@@ -906,6 +1045,145 @@ void loop() {
   }
 }
 `,
+  interrupt: `// Interrupt: the push-button on pin 2 counts every press without loop() watching it.
+// attachInterrupt runs count() as soon as the pin goes low (falling edge).
+const int BUTTON = 2;
+volatile int presses = 0;
+
+void count() {
+  presses++;
+  digitalWrite(LED_BUILTIN, !digitalRead(LED_BUILTIN));
+}
+
+void setup() {
+  Serial.begin(9600);
+  pinMode(LED_BUILTIN, OUTPUT);
+  pinMode(BUTTON, INPUT_PULLUP);
+  attachInterrupt(digitalPinToInterrupt(BUTTON), count, FALLING);
+}
+
+void loop() {
+  // loop() is busy with something else (a long delay) and still no press is lost.
+  Serial.print("Presses: ");
+  Serial.println(presses);
+  delay(1000);
+}
+`,
+  encoder: `// Encoder motor: the potentiometer (A0) sets the speed by PWM on pin 9 (MOSFET transistor).
+// Encoder output A goes to pin 2 (interrupt) and B on pin 4 gives the direction.
+const int PWM = 9;
+const int ENC_A = 2;
+const int ENC_B = 4;
+const long PULSES = 11;     // pulses per motor turn
+const long GEARBOX = 30;    // motor turns per wheel turn
+volatile long count = 0;
+unsigned long before = 0;
+
+void pulse() {
+  if (digitalRead(ENC_B)) count--; else count++;
+}
+
+void setup() {
+  Serial.begin(9600);
+  pinMode(PWM, OUTPUT);
+  pinMode(ENC_B, INPUT);
+  attachInterrupt(digitalPinToInterrupt(ENC_A), pulse, RISING);
+}
+
+void loop() {
+  analogWrite(PWM, analogRead(A0) / 4);
+  if (millis() - before >= 500) {
+    before = before + 500;
+    noInterrupts();
+    long n = count;
+    count = 0;
+    interrupts();
+    // n pulses in 0.5 s → wheel turns per minute.
+    long rpm = n * 120 / (PULSES * GEARBOX);
+    Serial.print("rpm: ");
+    Serial.println(rpm);
+  }
+}
+`,
+  lcdi2c: `// Character LCD with an I2C adapter: only two data wires, SDA (A4) and SCL (A5).
+#include <Wire.h>
+#include <LiquidCrystal_I2C.h>
+
+LiquidCrystal_I2C lcd(0x27, 16, 2);
+
+void setup() {
+  lcd.init();
+  lcd.backlight();
+  lcd.setCursor(0, 0);
+  lcd.print("Hello over I2C");
+}
+
+void loop() {
+  lcd.setCursor(0, 1);
+  lcd.print("Seconds: ");
+  lcd.print(millis() / 1000);
+  delay(250);
+}
+`,
+  expander: `// 8-bit I2C expander (address 0x20): 4 LEDs on P0–P3 and a push-button on P7.
+// The LEDs light with a 0 (the pin sinks current from 5 V). INT signals on pin 2.
+#include <Wire.h>
+
+const byte EXPANDER = 0x20;
+volatile bool changed = false;
+byte step = 0;
+
+void notice() { changed = true; }
+
+void writeByte(byte v) {
+  Wire.beginTransmission(EXPANDER);
+  Wire.write(v);
+  Wire.endTransmission();
+}
+
+void setup() {
+  Serial.begin(9600);
+  Wire.begin();
+  pinMode(2, INPUT_PULLUP);
+  attachInterrupt(digitalPinToInterrupt(2), notice, FALLING);
+}
+
+void loop() {
+  // P7 at 1 so it can be read as an input; a 0 on the bit of the LED in turn.
+  writeByte(0x80 | (0x0F & ~(1 << step)) | 0x70);
+  step = (step + 1) % 4;
+  if (changed) {
+    changed = false;
+    Wire.requestFrom(EXPANDER, 1);
+    byte v = Wire.read();
+    Serial.print("Button: ");
+    Serial.println((v & 0x80) ? "released" : "pressed");
+  }
+  delay(200);
+}
+`,
+  spi595: `// SPI: the shift register receives each byte over the SPI bus (SCK pin 13, MOSI pin 11);
+// pin 10 is the latch (RCLK). Counts in binary on the 8 LEDs.
+#include <SPI.h>
+
+const int LATCH = 10;
+byte n = 0;
+
+void setup() {
+  pinMode(LATCH, OUTPUT);
+  SPI.begin();
+}
+
+void loop() {
+  SPI.beginTransaction(SPISettings(1000000, MSBFIRST, SPI_MODE0));
+  digitalWrite(LATCH, LOW);
+  SPI.transfer(n);
+  digitalWrite(LATCH, HIGH);
+  SPI.endTransaction();
+  n++;
+  delay(250);
+}
+`,
 };
 
 /** Example sketches in the current UI language. */
@@ -1352,6 +1630,143 @@ export const EXAMPLES: { id: string; name: CKey; build: () => CircuitDoc }[] = [
       const q = U(`D${9 + i}`), dp = b.pin(d, id), y = dp[1] < 5 ? -0.8 - 0.4 * i : 17.5 + 0.3 * i;
       b.wire(q, dp, 0, [[q[0], 20.5 - 0.3 * i], [54 + 0.4 * i, 20.5 - 0.3 * i], [54 + 0.4 * i, y], [dp[0], y]]);
     });
+    return b.doc();
+  } },
+  // 1.7.0: interrupts, I2C and SPI buses, encoder motor and the digital instruments.
+  { id: 'interrupt', name: 'ex_interrupt', build: () => {
+    const b = new B();
+    const u = b.add('ev1', UNO_X, UNO_Y, { code: sketches().interrupt, program: 'code' });
+    const k = b.add('button', 20, 14);
+    b.wire(b.pin(u, 'D2'), b.pin(k, '2a'), 4, [[24, 14]]);
+    b.wire(b.pin(k, '1a'), b.pin(u, 'GND'), 0, [[20, 12], [11, 12]]);
+    return b.doc();
+  } },
+  { id: 'encoder', name: 'ex_encoder', build: () => {
+    // Low-side MOSFET from D9 (220 Ω gate resistor), flyback diode across the motor, encoder A → D2 and B → D4, pot on A0.
+    const b = new B();
+    const u = b.add('ev1', UNO_X, UNO_Y, { code: sketches().encoder, program: 'code' });
+    const m = b.add('motor_encoder', 34, 14);
+    const q = b.add('nmos', 46, 20);
+    const rg = b.add('resistor', 40, 25, { ohms: 220 });
+    const dd = b.add('diode', 46, 9, {}, 180);
+    const pot = b.add('pot', 22, 47, { ohms: 10000 }, 180);
+    const U = (id: string) => b.pin(u, id), M = (id: string) => b.pin(m, id), Q = (id: string) => b.pin(q, id);
+    b.wire(M('m1'), U('5V'), 1, [[34, 16.4], [31, 16.4], [31, 44], [13, 44]]);
+    b.wire(M('vcc'), M('m1'), 1, [[38, 15.6], [34, 15.6]]);
+    b.wire(M('gnd'), U('GND'), 0, [[35, 17.2], [11, 17.2]]);
+    b.wire(M('a'), U('D2'), 4, [[36, 19.4], [24, 19.4]]);
+    b.wire(M('b'), U('D4'), 5, [[37, 18.6], [22, 18.6]]);
+    b.wire(M('m2'), Q('d'), 6, [[39, 21.6], [47, 21.6]]);
+    b.wire(U('D9'), b.pin(rg, 'p1'), 3, [[16, 20.4], [33, 20.4], [33, 25]]);
+    b.wire(b.pin(rg, 'p2'), Q('g'), 3, [[46, 25]]);
+    b.wire(Q('s'), U('GND2'), 0, [[48, 26.5], [48, 45.2], [14, 45.2]]);
+    b.wire(b.pin(dd, 'a'), Q('d'), 6, [[46, 13], [49.5, 13], [49.5, 22.4], [47, 22.4]]);
+    b.wire(b.pin(dd, 'k'), M('m1'), 1, [[43, 3], [32.6, 3], [32.6, 14.8], [34, 14.8]]);
+    b.wire(b.pin(pot, 'w'), U('A0'), 2, [[21, 44.6], [19, 44.6]]);
+    b.wire(b.pin(pot, 'l'), U('GND3'), 0, [[22, 45.8], [15, 45.8]]);
+    b.wire(b.pin(pot, 'r'), U('5V'), 1, [[20, 49.6], [13, 49.6]]);
+    return b.doc();
+  } },
+  { id: 'lcdi2c', name: 'ex_lcdi2c', build: () => {
+    // Four wires to the display; an I2C analyser on the same two lines shows each transfer.
+    const b = new B();
+    const u = b.add('ev1', UNO_X, UNO_Y, { code: sketches().lcdi2c, program: 'code' });
+    const l = b.add('lcd_i2c', 6, 18);
+    const a = b.add('i2c_analyzer', 40, 30);
+    const U = (id: string) => b.pin(u, id), L = (id: string) => b.pin(l, id), A = (id: string) => b.pin(a, id);
+    b.wire(L('gnd'), U('GND'), 0, [[6, 20], [11, 20]]);
+    b.wire(L('vcc'), U('5V'), 1, [[7, 19], [0.5, 19], [0.5, 44], [13, 44]]);
+    b.wire(L('sda'), U('A4'), 2, [[8, 19.4], [37, 19.4], [37, 45], [23, 45]]);
+    b.wire(L('scl'), U('A5'), 3, [[9, 19.8], [36.4, 19.8], [36.4, 44.4], [24, 44.4]]);
+    b.wire(U('A4'), A('sda'), 2, [[23, 46.4], [40, 46.4]]);
+    b.wire(U('A5'), A('scl'), 3, [[24, 47.2], [41, 47.2]]);
+    b.wire(U('GND2'), A('gnd'), 0, [[14, 48], [42, 48]]);
+    return b.doc();
+  } },
+  { id: 'expander', name: 'ex_expander', build: () => {
+    // LEDs from 5 V through 330 Ω into P0…P3 (the expander sinks); push-button from P7 to GND; INT → D2.
+    const b = new B();
+    const u = b.add('ev1', UNO_X, UNO_Y, { code: sketches().expander, program: 'code' });
+    const x = b.add('i2c_expander', 26, 12, {}, 180);
+    const k = b.add('button', 6, 10);
+    const U = (id: string) => b.pin(u, id), X = (id: string) => b.pin(x, id);
+    b.wire(X('gnd'), U('GND'), 0, [[26, 11.6], [28, 11.6], [28, 20.5], [11, 20.5]]);
+    b.wire(X('vcc'), U('5V'), 1, [[25, 11.2], [29, 11.2], [29, 45.6], [13, 45.6]]);
+    b.wire(X('sda'), U('A4'), 2, [[24, 10.8], [30, 10.8], [30, 45], [23, 45]]);
+    b.wire(X('scl'), U('A5'), 3, [[23, 10.4], [31, 10.4], [31, 44.4], [24, 44.4]]);
+    b.wire(X('int'), U('D2'), 4, [[22, 10], [32, 10], [32, 21.2], [24, 21.2]]);
+    const rail: Pt[] = [];
+    ['p0', 'p1', 'p2', 'p3'].forEach((p, i) => {
+      const a = 21 - 3 * i, led = b.add('led', a, 8, { color: ['red', 'yellow', 'green', 'blue'][i] });
+      const r = b.add('resistor', a, 5.5, { ohms: 330 }, 270);
+      b.wire(b.pin(r, 'p1'), b.pin(led, 'a'), 9);
+      const xp = X(p), y = 9 + 0.6 * i;
+      b.wire(b.pin(led, 'k'), xp, 6, [[a + 1, y], [xp[0], y]]);
+      rail.push(b.pin(r, 'p2'));
+    });
+    for (let i = 1; i < rail.length; i++) b.wire(rail[i - 1], rail[i], 1);
+    b.wire(rail[rail.length - 1], U('5V'), 1, [[0.6, 1.5], [0.6, 46.2], [13, 46.2]]);
+    b.wire(X('p7'), b.pin(k, '2b'), 5);
+    b.wire(b.pin(k, '1b'), U('GND'), 0, [[6, 21], [11, 21]]);
+    return b.doc();
+  } },
+  { id: 'spi595', name: 'ex_spi595', build: () => {
+    // The 74HC595 on the SPI pins: SCK (D13) → SRCLK, MOSI (D11) → SER, D10 → RCLK; an SPI analyser decodes the bytes.
+    const b = new B();
+    const u = b.add('ev1', UNO_X, UNO_Y, { code: sketches().spi595, program: 'code' });
+    const sr = b.add('shift595', 30, 12);
+    const sa = b.add('spi_analyzer', 18, 8);
+    const vcc = b.pin(u, '5V'), gnd = b.pin(u, 'GND');
+    b.wire(vcc, b.pin(sr, 'vcc'), 1, [[13, 46], [44, 46], [44, 7], [30, 7]]);
+    b.wire(b.pin(sr, 'vcc'), b.pin(sr, 'srclr'), 1, [[30, 7], [36, 7]]);
+    b.wire(gnd, b.pin(sr, 'gnd'), 0, [[11, 17], [37, 17]]);
+    b.wire(b.pin(sr, 'gnd'), b.pin(sr, 'oe'), 0, [[38.5, 12], [38.5, 9], [33, 9]]);
+    b.wire(b.pin(u, 'D11'), b.pin(sr, 'ser'), 2, [[14, 16], [32, 16], [32, 10]]);
+    b.wire(b.pin(u, 'D13'), b.pin(sr, 'srclk'), 3, [[12, 15], [35, 15], [35, 10]]);
+    b.wire(b.pin(u, 'D10'), b.pin(sr, 'rclk'), 6, [[15, 14], [34, 14], [34, 10]]);
+    b.wire(b.pin(u, 'D13'), b.pin(sa, 'sck'), 3, [[12, 10.5], [18, 10.5]]);
+    b.wire(b.pin(u, 'D11'), b.pin(sa, 'mosi'), 2, [[14, 11.5], [19, 11.5]]);
+    b.wire(b.pin(u, 'D12'), b.pin(sa, 'miso'), 5, [[13, 11], [20, 11]]);
+    b.wire(b.pin(u, 'D10'), b.pin(sa, 'cs'), 6, [[15, 12.5], [21, 12.5]]);
+    b.wire(b.pin(sa, 'gnd'), gnd, 0, [[22, 13.5], [10.4, 13.5], [10.4, 21], [11, 21]]);
+    const q = ['qa', 'qb', 'qc', 'qd', 'qe', 'qf', 'qg', 'qh'];
+    const ends: Pt[] = [];
+    q.forEach((id, i) => {
+      const x = 46 + 3 * i;
+      const led = b.add('led', x, 4, { color: i < 4 ? 'green' : 'red' });
+      const r = b.add('resistor', x + 1, 0, { ohms: 330 }, 270);
+      const qp = b.pin(sr, id), y = qp[1] > 11 ? 13.5 + 0.4 * i : 8.5;
+      b.wire(qp, b.pin(led, 'a'), 4, [[qp[0], y], [x, y]]);
+      b.wire(b.pin(led, 'k'), b.pin(r, 'p1'), 9);
+      const e = b.pin(r, 'p2');
+      if (ends.length) b.wire(ends[ends.length - 1], e, 0);
+      ends.push(e);
+    });
+    b.wire(ends[0], b.pin(sr, 'gnd'), 0, [[42, ends[0][1]], [42, 13], [37, 13]]);
+    return b.doc();
+  } },
+  { id: 'logic', name: 'ex_logic', build: () => {
+    // No board: a 4-bit binary count at 1 kHz into the logic analyser; the counter on D0 reads 500 Hz.
+    // D3 also lights an LED through 330 Ω, with an ammeter in series and a voltmeter across the LED.
+    const b = new B();
+    const g = b.add('pattern_gen', 4, 20, { pattern: '00 01 02 03 04 05 06 07 08 09 0A 0B 0C 0D 0E 0F', rate: 1000 });
+    const la = b.add('logic_analyzer', 24, 10, { tdiv: 1e-3 });
+    const fc = b.add('freq_counter', 24, 24, { gate: 0.1 });
+    const am = b.add('ammeter', 4, 32);
+    const r = b.add('resistor', 10, 32, { ohms: 330 });
+    const led = b.add('led', 16, 32, { color: 'green' });
+    const vm = b.add('voltmeter', 15, 42);
+    const G = (id: string) => b.pin(g, id), A = (id: string) => b.pin(la, id);
+    b.wire(G('gnd'), A('gnd'), 0, [[4, 22.6], [22.6, 22.6], [22.6, 12], [24, 12]]);
+    (['d0', 'd1', 'd2', 'd3'] as const).forEach((d, i) => b.wire(G(d), A(d), 2 + i, [[5 + i, 21.6 - 0.6 * i], [20 + 0.6 * i, 21.6 - 0.6 * i], [20 + 0.6 * i, 11 + 0.3 * i + 0.4 * i], [25 + i, 11 + 0.7 * i]]));
+    b.wire(G('d0'), b.pin(fc, 'in'), 2, [[5, 26], [24, 26]]);
+    b.wire(b.pin(fc, 'gnd'), G('gnd'), 0, [[28, 27], [3, 27], [3, 20], [4, 20]]);
+    b.wire(G('d3'), b.pin(am, 'pos'), 5, [[8, 23.4], [2, 23.4], [2, 32]]);
+    b.wire(b.pin(am, 'neg'), b.pin(r, 'p1'), 5, [[9, 32]]);
+    b.wire(b.pin(r, 'p2'), b.pin(led, 'a'), 5);
+    b.wire(b.pin(led, 'k'), G('gnd'), 0, [[17, 34], [1, 34], [1, 21], [4, 21]]);
+    b.wire(b.pin(vm, 'pos'), b.pin(led, 'a'), 5, [[15, 43], [13, 43], [13, 36], [16, 36]]);
+    b.wire(b.pin(vm, 'neg'), b.pin(led, 'k'), 0, [[18, 43], [20, 43], [20, 35.2], [17, 35.2]]);
     return b.doc();
   } },
   // 1.5.0: the first example laid out on a printed circuit board (PCB view).

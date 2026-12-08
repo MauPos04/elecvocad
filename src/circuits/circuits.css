@@ -270,3 +270,27 @@ body.mode-circuit #app { visibility: hidden; }
 .cx-pcb-drcstate.ok { color: var(--cx-success); }
 .cx-pcb-drcstate.bad { color: var(--cx-danger); }
 .cx-pcb-note { right: 270px; }
+/* 1.7.0 debugger and instruments */
+.cx-dbg { border-top: 1px solid var(--cx-border); padding: 6px 0; flex: 0 1 auto; min-height: 2.4em; overflow: auto; }
+/* Fixed rows of the code drawer never shrink; the editor, blocks, debugger and output panes share what is left. */
+.cx-code > .cx-row, .cx-code > .cx-seg, .cx-code > .cx-tabs, .cx-code > .cx-help, .cx-code > p { flex-shrink: 0; }
+.cx-dbg h3 { margin: 0 0 4px; font-size: 0.95rem; }
+.cx-dbg h4 { margin: 8px 0 2px; font-size: 0.85rem; }
+.cx-dbg-status { padding: 3px 6px; border-radius: 4px; background: var(--cx-surface2); color: var(--cx-text); margin-top: 4px; }
+.cx-dbg-status.paused { background: color-mix(in srgb, var(--cx-warn) 22%, transparent); border-left: 3px solid var(--cx-warn); }
+.cx-dbg-vars { border-collapse: collapse; width: 100%; font-size: 0.82rem; }
+.cx-dbg-vars td { border-bottom: 1px solid var(--cx-border); padding: 2px 4px; }
+.cx-dbg-bps { list-style: none; margin: 0; padding: 0; }
+.cx-dbg-bps li { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin: 2px 0; }
+.cx-dbg-bps input { flex: 1; min-width: 6em; }
+.cx-dbg-line-in { width: 5em; }
+.cx-bp-gutter .cm-gutterElement { cursor: pointer; min-width: 14px; text-align: center; }
+.cx-bp { color: var(--cx-danger); font-size: 0.8em; }
+.cx-bp.cond { color: var(--cx-warn); }
+.cx-editor .cx-dbg-line { background: color-mix(in srgb, var(--cx-warn) 22%, transparent); box-shadow: inset 3px 0 0 var(--cx-warn); }
+.cx-la { width: 100%; height: auto; background: var(--cx-code-bg); border: 1px solid var(--cx-border); border-radius: 4px; }
+.cx-la-lbl { font-size: 9px; fill: var(--cx-text-muted); }
+.cx-la-tr { fill: none; stroke: var(--cx-success); stroke-width: 1.2; }
+.cx-la-tr.off { stroke: var(--cx-border-strong); }
+.cx-readout { padding: 4px 6px; background: var(--cx-code-bg); border: 1px solid var(--cx-border); border-radius: 4px; margin: 4px 0; }
+.cx-buslog { max-height: 14em; overflow: auto; margin: 4px 0; padding-left: 1.6em; font-size: 0.78rem; background: var(--cx-code-bg); border: 1px solid var(--cx-border); border-radius: 4px; }

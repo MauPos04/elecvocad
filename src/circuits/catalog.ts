@@ -215,6 +215,17 @@ const defs: PartDef[] = [
   { type: 'psu', category: 'power', body: [-2, -9.4, 6, -0.4], pins: [p('neg', 0, 0, '−'), p('pos', 4, 0, '+')], defaults: { volts: 5, ilim: 1 }, tags: 'fuente alimentacion laboratorio bench power supply regulable' },
   { type: 'solar', category: 'power', body: [-2, -8, 4, -0.4], pins: [p('pos', 0, 0, '+'), p('neg', 2, 0, '−')], defaults: { light: 80, kind: 'cell' }, tags: 'celda solar panel fotovoltaico solar cell' },
   { type: 'fruit', category: 'power', body: [-1.5, -6, 3.5, -0.4], pins: [p('pos', 0, 0, '+ Cu'), p('neg', 2, 0, '− Zn')], defaults: { fruit: 'lemon', cells: 1 }, tags: 'bateria limon papa patata fruta lemon potato battery' },
+  // ---------------------------------------------------------------- 1.7.0 bus parts and instruments
+  { type: 'i2c_expander', category: 'ic', body: [-0.7, -6.4, 12.7, -0.4], pins: row([['gnd', 'GND'], ['vcc', 'VCC'], ['sda', 'SDA'], ['scl', 'SCL'], ['int', 'INT'], ...Array.from({ length: 8 }, (_, i) => [`p${i}`, `P${i}`] as [string, string])]), defaults: { chip: '8574', a: 0 }, tags: 'expansor puertos i2c port expander pcf8574 8 bits entradas salidas' },
+  { type: 'lcd_i2c', category: 'output', body: LCD_BODY['16x2'], pins: row([['gnd', 'GND'], ['vcc', 'VCC'], ['sda', 'SDA'], ['scl', 'SCL']]), defaults: { size: '16x2', addr: '0x27' }, tags: 'lcd i2c pantalla display caracteres 16x2 20x4 backpack' },
+  { type: 'motor_encoder', category: 'output', body: [-1.5, -10, 6.5, -0.4], pins: row([['m1', 'M1'], ['gnd', 'GND'], ['a', 'A'], ['b', 'B'], ['vcc', 'VCC'], ['m2', 'M2']]), defaults: { ratio: 30, ppr: 11 }, tags: 'motor encoder codificador cuadratura rpm robot reductor hall' },
+  { type: 'logic_analyzer', category: 'instrument', body: [-0.8, -8, 8.8, -0.4], pins: row([['gnd', 'GND'], ...Array.from({ length: 8 }, (_, i) => [`d${i}`, `D${i}`] as [string, string])]), defaults: { tdiv: 1e-3 }, tags: 'analizador logico logic analyzer canales digital señales' },
+  { type: 'pattern_gen', category: 'instrument', body: [-0.8, -8, 8.8, -0.4], pins: row([['gnd', 'GND'], ...Array.from({ length: 8 }, (_, i) => [`d${i}`, `D${i}`] as [string, string])]), defaults: { pattern: '01 02 04 08 10 20 40 80', rate: 10, vhigh: 5 }, tags: 'generador patrones pattern generator digital secuencia bits' },
+  { type: 'freq_counter', category: 'instrument', body: [-1, -6, 5, -0.4], pins: [p('in', 0, 0, 'IN'), p('gnd', 4, 0, 'GND')], defaults: { gate: 1 }, tags: 'frecuencimetro contador temporizador frequency counter periodo' },
+  { type: 'i2c_analyzer', category: 'instrument', body: [-1, -6, 5, -0.4], pins: row([['sda', 'SDA'], ['scl', 'SCL'], ['gnd', 'GND']]), defaults: {}, tags: 'analizador i2c bus protocolo decodificador' },
+  { type: 'spi_analyzer', category: 'instrument', body: [-1, -6, 6, -0.4], pins: row([['sck', 'SCK'], ['mosi', 'MOSI'], ['miso', 'MISO'], ['cs', 'CS'], ['gnd', 'GND']]), defaults: { mode: 0 }, tags: 'analizador spi bus protocolo decodificador' },
+  { type: 'voltmeter', category: 'instrument', body: [-1, -5, 4, -0.4], pins: [p('pos', 0, 0, '+'), p('neg', 3, 0, '−')], defaults: {}, tags: 'voltimetro voltmeter tension medidor' },
+  { type: 'ammeter', category: 'instrument', body: [-1, -5, 4, -0.4], pins: [p('pos', 0, 0, '+'), p('neg', 3, 0, '−')], defaults: {}, tags: 'amperimetro ammeter corriente medidor' },
   {
     type: 'ev1', category: 'board', body: [0, 0, UNO_W, UNO_H],
     pins: [...UNO_TOP.map(([id, x]) => p(id, x, 0, id)), ...UNO_BOTTOM.map(([id, x]) => p(id, x, UNO_H, id.startsWith('GND') ? 'GND' : id))],
@@ -229,7 +240,8 @@ export const PALETTE_ORDER: PartType[] = ['breadboard_full', 'breadboard_half', 
   'photodiode', 'light_sensor', 'flex', 'fsr', 'pir', 'soil', 'tilt', 'gas', 'ir_receiver', 'zener', 'dip_switch', 'keypad', 'header',
   'pmos', 'darlington', 'comparator', 'optocoupler', 'hbridge', 'regulator', 'relay_dpdt', 'timer556',
   'schmitt', 'dff', 'jkff', 'latch573', 'counter393', 'johnson4017', 'adder283', 'bcd7seg',
-  'ledstrip', 'bulb', 'vibration', 'gearmotor', 'seg7x4', 'psu', 'solar', 'fruit'];
+  'ledstrip', 'bulb', 'vibration', 'gearmotor', 'seg7x4', 'psu', 'solar', 'fruit',
+  'i2c_expander', 'lcd_i2c', 'motor_encoder', 'logic_analyzer', 'pattern_gen', 'freq_counter', 'i2c_analyzer', 'spi_analyzer', 'voltmeter', 'ammeter'];
 
 /** Palette groups, circuits first (C3D-US-07.1). Order inside a group is the display order; every part appears once. */
 export const PALETTE_GROUPS: { id: 'boards' | 'basic' | 'sensors' | 'semis' | 'ics' | 'logic' | 'actuators' | 'power' | 'instruments'; types: PartType[] }[] = [
@@ -237,11 +249,11 @@ export const PALETTE_GROUPS: { id: 'boards' | 'basic' | 'sensors' | 'semis' | 'i
   { id: 'basic', types: ['led', 'resistor', 'button', 'pot', 'diode', 'led_rgb', 'switch_slide', 'capacitor', 'inductor', 'zener', 'dip_switch', 'keypad', 'header'] },
   { id: 'sensors', types: ['ldr', 'tmp36', 'ultrasonic', 'photodiode', 'light_sensor', 'flex', 'fsr', 'pir', 'soil', 'tilt', 'gas', 'ir_receiver'] },
   { id: 'semis', types: ['npn', 'pnp', 'nmos', 'pmos', 'darlington', 'optocoupler', 'regulator'] },
-  { id: 'ics', types: ['timer555', 'timer556', 'opamp', 'comparator', 'hbridge', 'shift595'] },
+  { id: 'ics', types: ['timer555', 'timer556', 'opamp', 'comparator', 'hbridge', 'shift595', 'i2c_expander'] },
   { id: 'logic', types: ['gate_and', 'gate_or', 'gate_nand', 'gate_nor', 'gate_xor', 'gate_not', 'schmitt', 'dff', 'jkff', 'latch573', 'counter393', 'johnson4017', 'adder283', 'bcd7seg'] },
-  { id: 'actuators', types: ['servo', 'motor', 'gearmotor', 'vibration', 'piezo', 'bulb', 'seg7', 'seg7x4', 'lcd', 'ledstrip', 'relay', 'relay_dpdt'] },
+  { id: 'actuators', types: ['servo', 'motor', 'gearmotor', 'motor_encoder', 'vibration', 'piezo', 'bulb', 'seg7', 'seg7x4', 'lcd', 'lcd_i2c', 'ledstrip', 'relay', 'relay_dpdt'] },
   { id: 'power', types: ['battery9v', 'battery_aa', 'coin3v', 'psu', 'solar', 'fruit'] },
-  { id: 'instruments', types: ['multimeter', 'scope', 'funcgen'] },
+  { id: 'instruments', types: ['multimeter', 'voltmeter', 'ammeter', 'scope', 'funcgen', 'logic_analyzer', 'pattern_gen', 'freq_counter', 'i2c_analyzer', 'spi_analyzer'] },
 ];
 
 export function pinWorld(part: CPart, pin: PinDef): [number, number] {
@@ -286,7 +298,7 @@ export function bodyOf(part: CPart): [number, number, number, number] {
     const can = capCan(f, capVolts(part.props.vmax)), w = 2.9 * (can.dia / 6.3), hgt = 2.3 * (can.h / 11);
     return [Math.min(-0.6, 1 - w / 2 - 0.15), -0.6 - hgt, Math.max(2.6, 1 + w / 2 + 0.15), -0.2];
   }
-  if (part.type === 'lcd') return LCD_BODY[String(part.props.size)] ?? LCD_BODY['16x2'];
+  if (part.type === 'lcd' || part.type === 'lcd_i2c') return LCD_BODY[String(part.props.size)] ?? LCD_BODY['16x2'];
   if (part.type === 'npn' || part.type === 'pnp' || part.type === 'nmos' || part.type === 'pmos') return pkgOf(part.type, part.props.pkg) === 'to220' ? [-0.9, -4.6, 2.9, -0.2] : [-0.6, -1.9, 2.6, -0.2];
   if (part.type === 'dip_switch') return dipBody(2 * dipSwitchN(part.props.n));
   if (part.type === 'header') return [-0.5, -0.5, headerN(part.props.n) - 0.5, 0.5];
