@@ -29,10 +29,10 @@ Stable IDs. Do not renumber after other documents cite them. Status is one of: `
 | ID | Item | Status | Notes |
 |---|---|---|---|
 | P-201 | Oscilloscope: waveform over time, Y autoscale and manual time base | done (1.1.0) | F2-US-13.1, F2-US-13.2; delivered with P-401 |
-| P-202 | Serial plotter (graph numeric values from the serial monitor) | planned | F2-US-16.6 |
+| P-202 | Serial plotter (graph numeric values from the serial monitor) | done (1.3.0) | F2-US-16.6 |
 | P-203 | Schematic view generated from the netlist | done (1.2.0) | F2-US-20.3 |
-| P-204 | LCD 16×2 / LiquidCrystal | planned | Not supported by the 1.0 interpreter; needs interpreter support or the later WASM toolchain |
-| P-205 | Simulate two EV-1 boards at once, each with its own code | planned | F2-US-14.5 (priority S). Today only the first board runs; others show the `extraBoard` notice |
+| P-204 | LCD 16×2 / LiquidCrystal | done (1.3.0) | `LiquidCrystal` in the interpreter; 16×2 and 20×4 variants; own controller model and font |
+| P-205 | Simulate two EV-1 boards at once, each with its own code | done (1.3.0) | F2-US-14.5. Up to four boards, TX → RX serial links (ADR 0012) |
 | P-206 | Notes on the circuit canvas (N / Shift+N) | planned | F2-US-22.1 (priority S). The model already has `notes`; the UI is missing |
 | P-207 | Dedicated touch mode | planned | F1-US-18.6 |
 | P-208 | CSG on a worker thread | planned | F1-US-25.3 |
@@ -47,7 +47,7 @@ Each phase goes work branch → `development` with `npm run check`, build and th
 |---|---|---|---|---|
 | P-401 | 1.1.0 | Time-domain simulation (transient), capacitor, inductor, NPN/PNP, N-MOSFET, signal generator, 2-channel oscilloscope (P-201); part variants (power rating, voltage rating, package, pin order) | done | ADR 0010, `specs/004-transient-analysis`. Branch `feature/v1.1.0-transient`. |
 | P-402 | 1.2.0 | Schematic view from the netlist (P-203); logic gates, 555, op-amp, 74HC595-type shift register, 7-segment display, relay | done | `specs/005-schematic-and-ics`, ADR 0011. Branch `feature/v1.2.0-schematic-ics`. |
-| P-403 | 1.3.0 | LCD 16×2 (P-204), several boards at once (P-205), serial plotter (P-202), ultrasonic sensor; evaluate another AVR on avr8js (e.g. ATtiny85) | planned | Document if not viable. |
+| P-403 | 1.3.0 | LCD 16×2 (P-204), several boards at once (P-205), serial plotter (P-202), ultrasonic sensor; evaluate another AVR on avr8js (e.g. ATtiny85) | done | `specs/006-lcd-boards-plotter`, ADR 0012. Branch `feature/v1.3.0-lcd-boards-plotter`. Also five starter tutorials (user request). ATtiny85: core feasible (spike test), part deferred to P-302 (ADR 0013). |
 | P-404 | 1.4.0 | Bring back the 3D shapes the circuits refocus hid (sphere, cone, pyramid, wedge, roof, half sphere, torus, tube, paraboloid, polygon, star, heart, gear) | planned | App still opens in Circuit mode. |
 | P-405 | 1.5.0 | Basic PCB editor: footprints, placement, two-layer tracks, outline, simple DRC, Gerber and Excellon export | planned | Spec and ADR first; validate exports with an independent, licence-compatible reader used only as a test tool; no claim of manufacturability unless verified. |
 | P-406 | 1.6.0 | Missing components. Sensors: photodiode, ambient light, flex, force, IR receiver with remote, PIR motion, soil moisture, tilt, gas. Passives and controls: polarised capacitor, zener, DIP switches, 4×4 keypad, pin header. Semiconductors: P-channel MOSFET, Darlington, comparators, optocoupler, H-bridge, 5 V and 3.3 V regulators, DPDT relay, dual timer. 74HC logic: NAND, NOR, AND, OR, XOR, inverters, Schmitt, D and JK flip-flops, latch, binary counter, Johnson counter, adder, 7-segment decoder, I2C expander. Outputs and power: addressable LEDs, light bulb, vibration motor, gear motor, motor with encoder, I2C LCD, 7-segment clock, adjustable supply, solar cell, lemon/potato battery | planned | May be split into minor versions. Generic names in the UI; standard part numbers (555, 74HC595) only as identifiers. |
@@ -66,7 +66,7 @@ Out of scope for all phases: accounts, cloud, classrooms, galleries and live col
 | ID | Item | Status | Notes |
 |---|---|---|---|
 | P-301 | Optional avr-gcc WASM toolchain as a **separate** package | planned | Phase 2.2, only on user request, license review required (`docs/FIRMWARE-COMPILE.md`, ADR 0005) |
-| P-302 | micro:bit, ATtiny and other boards | planned | After 1.0 |
+| P-302 | micro:bit, ATtiny and other boards | planned | ATtiny85 evaluated in 1.3.0 (ADR 0013): the avr8js core runs it with the chip's register map, but there is no in-browser compiler for it, avr8js lacks USI, Timer1/PLL and its ADC mux, and the board pin model assumes the EV-1 supply. Needs P-301 or own peripherals. |
 | P-303 | 3D-shape codeblocks | planned | Later product phase; distinct from the circuits Blockly editor that ships in 1.0 |
 | P-304 | Cruise-to-face (F1-US-28) | deferred | Could; not scheduled |
 | P-305 | Accounts, cloud, classrooms, galleries, physics simulation | dropped | Out of scope until a later explicit decision |
@@ -75,4 +75,4 @@ Out of scope for all phases: accounts, cloud, classrooms, galleries and live col
 ## Next (for agents)
 
 1. Acceptance criteria and the Argus smoke for phase B (P-111 notes, P-113), then the rest.
-2. Suggested 1.1 order, unless `STATUS.md` says otherwise: P-206 → P-205 → P-202 → P-201 → P-203 → P-209, with P-106 leftovers as small fill-in tasks.
+2. Suggested order for the 1.1 leftovers, unless `STATUS.md` says otherwise: P-206 → P-209, with P-106 leftovers as small fill-in tasks; the phased plan P-404 … P-411 comes first.

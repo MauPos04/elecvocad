@@ -2,6 +2,20 @@
 
 Format based on Keep a Changelog. SemVer. Changes before 1.0.1 are in the git history.
 
+## [1.3.0] - 2026-12-07
+### Added
+- Character LCD (new part in Actuators): 16-pin module in 16 × 2 and 20 × 4 sizes with blue or green backlight. Own model of the HD44780-type controller (4- and 8-bit bus, cursor, blink, display shift, eight custom glyphs) and own 5 × 7 font. Contrast follows the V0 voltage; the backlight is an LED. The text shows in 2D and on the 3D module.
+- `LiquidCrystal` in the sketch interpreter (`#include <LiquidCrystal.h>`, 6/7/10/11-argument constructors, `begin`, `print`, `setCursor`, `createChar`, scrolling, cursor and blink). It toggles the real pins with the controller's timing, so wrong wiring shows garbage or nothing; `.hex` programs drive the same LCD.
+- Ultrasonic distance sensor (in Basics; VCC, TRIG, ECHO, GND): the echo lasts the round trip of sound at the set distance (2–400 cm) and air temperature; a distance slider in the inspector works during the run. `pulseIn()` measures the echo exactly.
+- Several boards at once (up to four EV-1), each with its own program and clock. A wire from TX (D1) of one board to RX (D0) of another carries the bytes at the sender's baud rate. Each board has its own serial monitor.
+- Serial plotter: a "Plotter" tab next to the serial monitor draws the numbers of each printed line (plain or `label:value`), up to six series over the last 300 lines.
+- Five starter tutorials in a new "Starter tutorials" section: first LED, push button, measuring with the multimeter, first program and reading a button. Each opens a prepared circuit with five steps and a goal that the simulation checks.
+- Four examples: LCD greeting and seconds counter, ultrasonic distance, two boards over serial, sine and cosine on the plotter.
+- ATtiny85 evaluation (ADR 0013): the avr8js core runs 8-pin AVR code with the chip's register map (test included); the part is deferred to P-302 because there is no compiler for it in the browser and avr8js lacks its USI, Timer1 and ADC.
+
+### Known simplifications
+- LCD and sensor signal pins are connected to the board pin on the same net when the simulation starts; a level driven by something other than a board does not reach them, and rewiring needs a restart. The LCD has no busy flag and no reads. Edges and bytes between boards are seen up to 50 µs late (1 ms with a `.hex` board). Details in `specs/006-lcd-boards-plotter/spec.md`.
+
 ## [1.2.0] - 2026-12-07
 ### Added
 - Schematic view: a third view ("Schematic") next to 2D and 3D, generated from the circuit's connections. One symbol per part (breadboards are left out), ground and supply symbols, the other nets joined with orthogonal lines; it follows every change and can be exported as SVG. Read only; editing stays in 2D.

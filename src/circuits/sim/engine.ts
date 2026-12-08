@@ -3,22 +3,41 @@
  * re-solves the circuit when a pin or an input changes and averages what is shown over each frame.
  */
 import { CATALOG, unoPinNumber } from '../catalog';
+import { buildNetlist } from './netlist';
 import type { CircuitDoc, CPart } from '../model';
 import { AvrBoard } from '../mcu/avr-board';
 import { compileSketch, CompileError, PWM_PINS, RuntimeError, type McuHost, type SketchRunner } from '../mcu/interp';
 import { evaluateCircuit, needsAnalog, type Alert, type CircuitInputs, type CircuitResult, type PartState, type PinDrive } from './circuit';
 import { TransientCircuit } from './transient';
+import { LcdPeriph, mapPins, SonarPeriph, type BoardPin, type PeriphHost } from './peripherals';
+
+/** Boards simulated at once; more show the `extraBoard` notice. */
+export const MAX_BOARDS = 4;
+/** Time slice (µs) in which several boards run one after the other (1 ms when a `.hex` board is present). */
+export const SLICE_US = 50;
+const outLevel = (d: PinDrive | undefined) => (d && (d.mode === 'out' ? d.level : d.mode === 'pullup' ? 1 : 0)) || 0;
 
 export interface BoardError { partId: string; kind: 'compile' | 'runtime' | 'hex' | 'extraBoard'; key: string; line: number; args: string[] }
 export interface FrameView { timeUs: number; parts: Map<string, PartState>; alerts: Alert[]; result: CircuitResult; realtime: number }
 
 interface Board {
+  idx: number;
   part: CPart;
   drives: PinDrive[];
   runner?: SketchRunner;
   avr?: AvrBoard;
   serialOpen: boolean;
-  rx: number[];
+  baud: number;
+  /** Received bytes with their arrival time (µs); the serial monitor sends with time 0. */
+  rx: { at: number; b: number }[];
+  /** Boards whose RX (D0) is wired to this board's TX (D1). */
+  peers: Board[];
+  /** Time the transmitter is free again (µs). */
+  txFree: number;
+  /** Time Serial.begin ran (µs): bytes that arrived earlier are lost, as on a real UART. */
+  openAt: number;
+  /** Own clock when several boards run (µs). */
+  t: number;
   toneEnd: Map<number, number>;
 }
 
@@ -34,6 +53,16 @@ export class SimEngine {
   onSerial: ((partId: string, text: string) => void) | null = null;
   onError: ((e: BoardError) => void) | null = null;
   private boards: Board[] = [];
+  /** More than one board: each runs on its own clock in slices of SLICE_US. */
+  private multi = false;
+  private events: { at: number; fn: () => void }[] = [];
+  private edgeMap = new Map<string, ((level: number, t: number) => void)[]>();
+  /** Board pins driven by a peripheral output (read exactly from its schedule). */
+  private held = new Map<string, SonarPeriph>();
+  /** Board pins whose net only reaches peripheral logic inputs: a level change there needs no new circuit solve. */
+  private quiet = new Set<string>();
+  readonly lcds: LcdPeriph[] = [];
+  readonly sonars: SonarPeriph[] = [];
   private result!: CircuitResult;
   private dirty = true;
   private lastInt = 0;
@@ -51,20 +80,23 @@ export class SimEngine {
     const errors: BoardError[] = [];
     const unos = this.doc.parts.filter((p) => p.type === 'ev1');
     unos.forEach((part, i) => {
-      const b: Board = { part, drives: Array.from({ length: 20 }, () => ({ mode: 'in' as const, level: 0 })), serialOpen: false, rx: [], toneEnd: new Map() };
-      if (i > 0) { errors.push({ partId: part.id, kind: 'extraBoard', key: 'extraBoard', line: 0, args: [] }); return; }
+      if (i >= MAX_BOARDS) { errors.push({ partId: part.id, kind: 'extraBoard', key: 'extraBoard', line: 0, args: [String(MAX_BOARDS)] }); return; }
+      const b: Board = { idx: this.boards.length, part, drives: Array.from({ length: 20 }, () => ({ mode: 'in' as const, level: 0 })), serialOpen: false, baud: 9600, rx: [], peers: [], txFree: 0, openAt: Infinity, t: 0, toneEnd: new Map() };
       try {
         if (part.props.program === 'hex' && typeof part.props.hex === 'string' && part.props.hex) {
           const avr = new AvrBoard(part.props.hex);
-          avr.onSerial = (t) => this.onSerial?.(part.id, t);
+          avr.onSerial = (t) => { this.onSerial?.(part.id, t); this.sendToPeers(b, t, avr.nowUs); };
+          avr.onEdge = (pin, level) => this.pinEdge(b, pin, level, avr.nowUs);
           avr.onChunk = (changed) => {
-            this.setTime(avr.nowUs);
+            if (!this.multi) this.setTime(avr.nowUs);
             if (changed) { b.drives = avr.drives.map((d) => ({ ...d })); this.markDirty(); this.traceDrives(b); }
             this.ensureSolved();
             avr.setInputs((pin) => this.pinVolts(b, pin));
+            this.deliverAvr(b);
           };
           b.avr = avr;
           b.serialOpen = true;
+          b.openAt = 0;
         } else {
           const prog = compileSketch(String(part.props.code ?? ''));
           b.runner = prog.start(this.host(b));
@@ -75,10 +107,112 @@ export class SimEngine {
       }
       this.boards.push(b);
     });
+    this.multi = this.boards.length > 1;
+    this.linkSerial();
+    this.buildPeripherals();
+    this.findQuietPins();
     if (needsAnalog(this.doc)) this.analog = new TransientCircuit(this.doc, this.inputs());
     this.markDirty();
     this.ensureSolved();
-    return errors.filter((e) => e.kind !== 'extraBoard').length ? errors : errors;
+    return errors;
+  }
+
+  /** TX (D1) of one board wired to RX (D0) of another: bytes travel at the sender's baud rate. */
+  private linkSerial() {
+    if (this.boards.length < 2) return;
+    const net = this.boardNet();
+    for (const a of this.boards) for (const b of this.boards) {
+      if (a === b) continue;
+      const tx = net.pinNet(a.part.id, 'D1');
+      if (tx >= 0 && tx === net.pinNet(b.part.id, 'D0')) a.peers.push(b);
+    }
+  }
+  private boardNet() { return buildNetlist(this.doc, { pressed: this.pressed }); }
+  private sendToPeers(b: Board, text: string, now: number) {
+    if (!b.peers.length) return;
+    b.txFree = Math.max(b.txFree, now);
+    for (const ch of text) {
+      b.txFree += 10e6 / Math.max(300, b.baud);
+      for (const p of b.peers) {
+        const item = { at: b.txFree, b: ch.charCodeAt(0) & 0xff };
+        let i = p.rx.length;
+        while (i > 0 && p.rx[i - 1].at > item.at) i--;
+        p.rx.splice(i, 0, item);
+      }
+    }
+  }
+  private deliverAvr(b: Board) {
+    if (!b.avr) return;
+    while (b.rx.length && b.rx[0].at <= b.avr.nowUs) { if (b.avr.usart.writeByte(b.rx[0].b) === false) break; b.rx.shift(); }
+  }
+
+  /** Peripherals with exact pin timing (LCD, ultrasonic sensor): which board pins they listen to and drive. */
+  private buildPeripherals() {
+    const boardParts = this.boards.map((b) => b.part);
+    const host = this.periphHost();
+    const listen = (ref: BoardPin | undefined, fn: (level: number, t: number) => void) => {
+      if (!ref) return;
+      const k = `${ref.board}:${ref.pin}`;
+      this.edgeMap.set(k, [...(this.edgeMap.get(k) ?? []), fn]);
+    };
+    for (const p of this.doc.parts) {
+      if (p.type === 'lcd') {
+        const lcd = new LcdPeriph(p, mapPins(this.doc, p, ['rs', 'rw', 'e', 'd0', 'd1', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7'], boardParts, pinId, this.pressed));
+        this.lcds.push(lcd);
+        listen(lcd.enable, (level) => lcd.onEdge(host, level));
+      } else if (p.type === 'ultrasonic') {
+        const so = new SonarPeriph(p, mapPins(this.doc, p, ['trig', 'echo'], boardParts, pinId, this.pressed), () => this.live.get(p.id));
+        this.sonars.push(so);
+        const echo = so.echoPin;
+        if (echo) { this.held.set(`${echo.board}:${echo.pin}`, so); this.boards[echo.board]?.avr?.held.add(echo.pin); }
+        listen(so.trigger, (level, t) => {
+          const before = so.pulse;
+          so.onEdge(host, level, t);
+          const avr = echo && this.boards[echo.board]?.avr;
+          if (avr && so.pulse && so.pulse !== before) { avr.scheduleInput(so.pulse[0], echo.pin, 1); avr.scheduleInput(so.pulse[1], echo.pin, 0); }
+        });
+      }
+    }
+  }
+  /** Mark board pins that only drive LCD bus inputs or a sensor trigger (no other part sees their voltage). */
+  private findQuietPins() {
+    if (!this.lcds.length && !this.sonars.length) return;
+    const net = this.boardNet();
+    const sig: Partial<Record<string, Set<string>>> = { lcd: new Set(['rs', 'rw', 'e', 'd0', 'd1', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7']), ultrasonic: new Set(['trig']) };
+    const members = new Map<number, { part: string; pin: string; ok: boolean }[]>();
+    for (const p of this.doc.parts) {
+      if (p.type === 'breadboard_full' || p.type === 'breadboard_half') continue;
+      for (const q of CATALOG[p.type].pins) {
+        const n = net.pinNet(p.id, q.id);
+        if (n < 0) continue;
+        members.set(n, [...(members.get(n) ?? []), { part: p.id, pin: q.id, ok: !!sig[p.type]?.has(q.id) }]);
+      }
+    }
+    this.boards.forEach((b) => {
+      for (let pin = 0; pin < 20; pin++) {
+        const n = net.pinNet(b.part.id, pinId(pin));
+        const m = n >= 0 ? members.get(n) ?? [] : [];
+        const others = m.filter((x) => !(x.part === b.part.id && x.pin === pinId(pin)));
+        if (others.length && others.every((x) => x.ok)) this.quiet.add(`${b.idx}:${pin}`);
+      }
+    });
+  }
+  private periphHost(): PeriphHost {
+    return {
+      level: (ref) => { const b = this.boards[ref.board]; if (!b) return 0; return b.avr ? b.avr.levelOf(ref.pin) : outLevel(b.drives[ref.pin]); },
+      volts: (partId, pin) => (this.result ? this.result.pinVoltage(partId, pin) : 0),
+      schedule: (at, fn) => this.schedule(at, fn),
+      setOut: (partId, key, v) => { this.live.set(partId, { ...(this.live.get(partId) ?? {}), [key]: v }); this.topoDirty = true; this.markDirty(); },
+    };
+  }
+  private schedule(at: number, fn: () => void) {
+    let i = this.events.length;
+    while (i > 0 && this.events[i - 1].at > at) i--;
+    this.events.splice(i, 0, { at, fn });
+  }
+  private pinEdge(b: Board, pin: number, level: number, t: number) {
+    const hs = this.edgeMap.get(`${b.idx}:${pin}`);
+    if (hs) for (const h of hs) h(level, t);
   }
 
   // ---------- interaction ----------
@@ -87,8 +221,10 @@ export class SimEngine {
   serialSend(partId: string, text: string) {
     const b = this.boards.find((x) => x.part.id === partId) ?? this.boards[0];
     if (!b) return;
-    if (b.avr) b.avr.serialSend(text); else for (const ch of text) b.rx.push(ch.charCodeAt(0) & 0xff);
+    if (b.avr) b.avr.serialSend(text); else for (const ch of text) b.rx.push({ at: 0, b: ch.charCodeAt(0) & 0xff });
   }
+  /** Ids of the boards that run (at most MAX_BOARDS). */
+  get boardIds(): string[] { return this.boards.map((b) => b.part.id); }
 
   /** Advance the simulation by `realMs` of wall time (capped) and return the averaged view. */
   frame(realMs: number, budgetMs = 12): FrameView {
@@ -101,10 +237,11 @@ export class SimEngine {
     // Time domain: never ask for more steps than the budget allows (the simulation runs slower than real time instead).
     if (an) target = Math.min(target, this.timeUs + Math.max(1, Math.floor((budgetMs * 0.8) / Math.max(an.stepMs, 1e-4))) * an.h * 1e6);
     const active = this.boards.find((b) => b.runner || b.avr);
-    try {
+    if (this.multi) this.runMulti(target, deadline);
+    else try {
       if (active?.runner) active.runner.run(target, deadline);
       else if (active?.avr) active.avr.run(target, deadline);
-      else if (an) { this.ensureSolved(); this.timeUs = Math.max(this.timeUs, an.advanceTo(target / 1e6, deadline) * 1e6); }
+      else if (an && !this.events.length) { this.ensureSolved(); this.timeUs = Math.max(this.timeUs, an.advanceTo(target / 1e6, deadline) * 1e6); }
       else this.setTime(target);
     } catch (e) {
       if (e instanceof RuntimeError && active) this.onError?.({ partId: active.part.id, kind: 'runtime', key: e.key, line: e.line, args: e.args });
@@ -128,7 +265,44 @@ export class SimEngine {
       view = this.view();
     }
     const simMs = (this.timeUs - start) / 1000;
-    return { ...view, realtime: realMs > 0 ? simMs / realMs : 1 };
+    return { ...this.withPeripherals(view), realtime: realMs > 0 ? simMs / realMs : 1 };
+  }
+
+  /** Several boards: each runs up to the end of a slice on its own clock, then shared time moves on. */
+  private runMulti(target: number, deadline: number) {
+    const anyAvr = this.boards.some((b) => b.avr);
+    const q = anyAvr ? 1000 : SLICE_US;
+    while (this.timeUs < target) {
+      let end = Math.min(target, this.timeUs + q);
+      if (!anyAvr) {
+        // Every board asleep in delay() past the slice: jump to the first wake-up or event.
+        let wake = this.events.length ? this.events[0].at : Infinity;
+        for (const b of this.boards) if (b.runner) wake = Math.min(wake, Math.max(b.t, b.runner.wakeAt));
+        for (const b of this.boards) for (const t of b.toneEnd.values()) wake = Math.min(wake, t);
+        if (wake > end) end = Math.min(target, Math.max(end, Math.ceil(wake)));
+      }
+      for (const b of this.boards) {
+        try {
+          if (b.runner) b.runner.run(end, Infinity);
+          else if (b.avr) b.avr.run(end, Infinity);
+        } catch (e) {
+          if (e instanceof RuntimeError) { this.onError?.({ partId: b.part.id, kind: 'runtime', key: e.key, line: e.line, args: e.args }); b.runner = undefined; } else throw e;
+        }
+        if (!b.runner && !b.avr) b.t = end;
+      }
+      this.setTime(end);
+      if (performance.now() > deadline) break;
+    }
+  }
+
+  /** Add what the LCD controllers show and the sensors' state to the frame. */
+  private withPeripherals<T extends { parts: Map<string, PartState> }>(view: T): T {
+    if (!this.lcds.length && !this.sonars.length) return view;
+    const parts = new Map(view.parts);
+    const host = this.periphHost();
+    for (const l of this.lcds) { const s = parts.get(l.part.id) ?? {}; parts.set(l.part.id, { ...s, lcd: { contrast: s.lcd?.contrast ?? 1, powered: s.lcd?.powered ?? false, view: l.view(host) } }); }
+    for (const so of this.sonars) { const s = parts.get(so.part.id) ?? {}; parts.set(so.part.id, { ...s, dist: so.distance(), echo: so.levelAt(this.timeUs) === 1 }); }
+    return { ...view, parts };
   }
 
   get current(): CircuitResult { return this.result; }
@@ -138,6 +312,17 @@ export class SimEngine {
   private setTime(us: number) {
     if (us <= this.timeUs) return;
     if (this.dirty && this.result) this.ensureSolved(); // pin changes take effect at the instant they happen
+    // Scheduled peripheral events (echo edges) happen at their own instant.
+    while (this.events.length && this.events[0].at <= us) {
+      const ev = this.events.shift()!;
+      if (ev.at > this.timeUs) this.moveTo(ev.at);
+      ev.fn();
+      this.ensureSolved();
+    }
+    this.moveTo(us);
+  }
+  private moveTo(us: number) {
+    if (us <= this.timeUs) return;
     this.timeUs = us;
     if (this.analog) this.analog.advanceTo(us / 1e6);
     for (const b of this.boards) for (const [pin, end] of b.toneEnd) if (end <= us) { b.toneEnd.delete(pin); b.drives[pin] = { mode: 'out', level: 0 }; this.markDirty(); }
@@ -213,21 +398,34 @@ export class SimEngine {
 
   private host(b: Board): McuHost {
     const eng = this;
+    const now = () => (eng.multi ? b.t : eng.timeUs);
+    const advance = (us: number) => { if (!(us > 0)) return; if (eng.multi) b.t += us; else eng.setTime(eng.timeUs + us); };
     const set = (pin: number, d: PinDrive) => {
       if (pin < 0 || pin > 19) return;
       const o = b.drives[pin];
       if (o.mode === d.mode && o.level === d.level && o.duty === d.duty && o.freq === d.freq && o.pulseUs === d.pulseUs) return;
       b.drives[pin] = d;
-      eng.markDirty();
-      if (eng.traceEnabled) eng.trace.push([eng.timeUs, pin, d.mode === 'out' ? d.duty ?? d.level : -1]);
+      if (!eng.quiet.has(`${b.idx}:${pin}`)) eng.markDirty();
+      if (eng.traceEnabled) eng.trace.push([now(), pin, d.mode === 'out' ? d.duty ?? d.level : -1]);
+      const lv = outLevel(d);
+      if (lv !== outLevel(o)) eng.pinEdge(b, pin, lv, now());
     };
     const floating = (pin: number) => {
       const net = eng.result.netlist.pinNet(b.part.id, pinId(pin));
       return net < 0 || eng.result.netlist.componentPins[net] < 2;
     };
+    const heldBy = (pin: number) => eng.held.get(`${b.idx}:${pin}`);
+    const level = (pin: number) => { const h = heldBy(pin); if (h) return h.levelAt(now()); eng.ensureSolved(); return eng.pinVolts(b, pin) > 2.5 ? 1 : 0; };
+    const due = () => {
+      const t = now();
+      while (b.rx.length && b.rx[0].at > 0 && b.rx[0].at < b.openAt) b.rx.shift();
+      let n = 0;
+      for (const x of b.rx) { if (x.at > t) break; n++; }
+      return n;
+    };
     return {
-      now: () => eng.timeUs,
-      advance: (us) => { if (us > 0) eng.setTime(eng.timeUs + us); },
+      now,
+      advance,
       pinMode(pin, mode) {
         const o = b.drives[pin];
         if (!o) return;
@@ -245,6 +443,7 @@ export class SimEngine {
         const o = b.drives[pin];
         if (!o) return 0;
         if (o.mode === 'out') return o.level;
+        if (heldBy(pin)) return level(pin);
         eng.ensureSolved();
         if (o.mode === 'in' && floating(pin)) { eng.runtimeAlerts.set(`float:${b.part.id}:${pin}`, { kind: 'floating', partId: b.part.id, pins: [pinId(pin)] }); return 0; }
         return eng.pinVolts(b, pin) > 2.5 ? 1 : 0;
@@ -260,19 +459,43 @@ export class SimEngine {
       },
       tone(pin, freq, dur) {
         set(pin, { mode: 'out', level: 1, duty: 0.5, freq });
-        if (dur) b.toneEnd.set(pin, eng.timeUs + dur * 1000); else b.toneEnd.delete(pin);
+        if (dur) b.toneEnd.set(pin, now() + dur * 1000); else b.toneEnd.delete(pin);
       },
       noTone(pin) { b.toneEnd.delete(pin); set(pin, { mode: 'out', level: 0 }); },
       servo(pin, angle) {
         if (angle === null) set(pin, { mode: 'out', level: 0 });
         else { const us = 544 + (angle / 180) * (2400 - 544); set(pin, { mode: 'out', level: 0, duty: us / 20000, freq: 50, pulseUs: us }); }
       },
-      pulseIn(_pin, _level, timeoutUs) { eng.setTime(eng.timeUs + timeoutUs); return 0; },
-      serialBegin() { b.serialOpen = true; },
-      serialWrite(text) { if (b.serialOpen) eng.onSerial?.(b.part.id, text); },
-      serialAvailable: () => (b.serialOpen ? b.rx.length : 0),
-      serialRead: () => (b.serialOpen && b.rx.length ? b.rx.shift()! : -1),
-      serialPeek: () => (b.serialOpen && b.rx.length ? b.rx[0] : -1),
+      pulseIn(pin, lvl, timeoutUs) {
+        const t0 = now(), end = t0 + timeoutUs, want = lvl ? 1 : 0;
+        const h = heldBy(pin);
+        if (h) {
+          // Sensor echo: the pulse is known exactly. Like the library, a pulse already under way is skipped.
+          const p = h.pulse;
+          if (want === 1 && p && p[0] >= t0 && p[1] <= end) { advance(p[1] - t0); return Math.round(p[1] - p[0]); }
+          advance(end - t0);
+          return 0;
+        }
+        // Other sources: follow the circuit in small steps (to the next event when nothing else changes in between).
+        const step = () => {
+          const t = now();
+          if (eng.multi || eng.analog) { advance(Math.max(2, (eng.analog?.h ?? 0) * 1e6)); return; }
+          let nx = end;
+          if (eng.events.length) nx = Math.min(nx, eng.events[0].at);
+          for (const te of b.toneEnd.values()) nx = Math.min(nx, te);
+          advance(Math.max(1, nx - t));
+        };
+        while (level(pin) === want) { if (now() >= end) return 0; step(); }
+        while (level(pin) !== want) { if (now() >= end) return 0; step(); }
+        const s0 = now();
+        while (level(pin) === want) { if (now() >= end) return 0; step(); }
+        return Math.round(now() - s0);
+      },
+      serialBegin(baud) { if (!b.serialOpen) b.openAt = now(); b.serialOpen = true; b.baud = baud || 9600; },
+      serialWrite(text) { if (b.serialOpen) { eng.onSerial?.(b.part.id, text); eng.sendToPeers(b, text, now()); } },
+      serialAvailable: () => (b.serialOpen ? due() : 0),
+      serialRead: () => (b.serialOpen && due() ? b.rx.shift()!.b : -1),
+      serialPeek: () => (b.serialOpen && due() ? b.rx[0].b : -1),
     };
   }
 }

@@ -1,11 +1,11 @@
 # Fase 2 (Circuitos): criterios de aceptación → pruebas
 
-> Mapa de los **104 criterios** de la spec de circuitos cerrada (25 historias; resumen vivo en `specs/002-circuits/spec.md`) a su estado en la **1.0**, más los criterios añadidos en la 1.1 (F2-US-26 y F2-US-27, simulación en el tiempo y variantes: `specs/004-transient-analysis/spec.md`) y en la 1.2 (F2-US-20.3 y F2-US-28, esquema y circuitos integrados: `specs/005-schematic-and-ics/spec.md`). Fecha: 2026-12-07 (hora de Bogotá). Los ⏭ y los 2 ❌ de prioridad S están detallados en `ROADMAP.md` (1.1).
+> Mapa de los **104 criterios** de la spec de circuitos cerrada (25 historias; resumen vivo en `specs/002-circuits/spec.md`) a su estado en la **1.0**, más los criterios añadidos en la 1.1 (F2-US-26 y F2-US-27, simulación en el tiempo y variantes: `specs/004-transient-analysis/spec.md`) en la 1.2 (F2-US-20.3 y F2-US-28, esquema y circuitos integrados: `specs/005-schematic-and-ics/spec.md`) y en la 1.3 (F2-US-29 a F2-US-31, LCD, sensor ultrasónico y tutoriales; F2-US-14.5 y F2-US-16.6 pasan a ✅: `specs/006-lcd-boards-plotter/spec.md`). Fecha: 2026-12-07 (hora de Bogotá). El ❌ de prioridad S que queda está detallado en `ROADMAP.md` (1.1).
 
-**Resumen (122 criterios en 1.2.0):** ✅ cubierto por prueba automática: **83** · 🟡 implementado, verificación manual o parcial: **36** · ⏭ pendiente (no bloquea): **1** · ❌ pendiente (ambos de prioridad S): **2**.
+**Resumen (129 criterios en 1.3.0):** ✅ cubierto por prueba automática: **91** · 🟡 implementado, verificación manual o parcial: **37** · ⏭ pendiente (no bloquea): **0** · ❌ pendiente (prioridad S): **1**.
 
 ## Leyenda de pruebas
-- **U-trans** `tests/unit/transient.test.ts` · **U-teng** `tests/unit/transient-engine.test.ts` · **U-3d** `tests/unit/circuit3d.test.ts` · **U-var** `tests/unit/variants.test.ts` · **E-analog** `e2e/analog.spec.ts` (1.1.0) · **U-ics** `tests/unit/ics.test.ts` · **U-opamp** `tests/unit/opamp.test.ts` · **E-ics** `e2e/ics.spec.ts` (1.2.0).
+- **U-trans** `tests/unit/transient.test.ts` · **U-teng** `tests/unit/transient-engine.test.ts` · **U-3d** `tests/unit/circuit3d.test.ts` · **U-var** `tests/unit/variants.test.ts` · **E-analog** `e2e/analog.spec.ts` (1.1.0) · **U-ics** `tests/unit/ics.test.ts` · **U-opamp** `tests/unit/opamp.test.ts` · **E-ics** `e2e/ics.spec.ts` (1.2.0) · **U-p3** `tests/unit/phase3.test.ts` · **U-tiny** `tests/unit/attiny85-spike.test.ts` · **E-p3** `e2e/phase3.spec.ts` (1.3.0).
 - **U-solver** `tests/unit/circuit-solver.test.ts` · **U-interp** `tests/unit/arduino-interp.test.ts` · **U-engine** `tests/unit/circuit-engine.test.ts` · **U-examples** `tests/unit/circuit-examples.test.ts`.
 - **E-…** `e2e/circuits.spec.ts`: E-led «LED + resistencia + pila 9 V construido a mano…», E-danado «sin resistencia el LED se daña…», E-blink «Blink… 0,5 Hz», E-pulsador, E-pot «potenciómetro… monitor serie», E-error «error de compilación…», E-guardar «guardar y reabrir…», E-instr «servo, LDR/TMP36 y multímetro», E-bloques «programa de bloques por defecto…», E-marca «F2-US-25…», E-rend «F2-US-23.2 / 15.4…».
 - **check:brand** `scripts/check-brand-ui.mjs` (parte de `npm run check`).
@@ -72,7 +72,7 @@
 | F2-US-14.2 | ✅ | Blink `delay(500)` = 1,00 Hz y `delay(1000)` = 0,50 Hz (±2 %, 10 ciclos); LED L de la placa | U-interp «F2-US-14.2», U-engine, E-blink |
 | F2-US-14.3 | ✅ | `millis()` a 10 s = 10 000 ± 50; digitalRead HIGH/LOW | U-interp «F2-US-14.3», U-engine 17.2 |
 | F2-US-14.4 | ✅ | analogRead A0 en el centro 510–514; extremos 0 y 1023 | U-engine «F2-US-14.4 + 16.2», E-pot |
-| F2-US-14.5 | ❌ | (S) Solo se simula la primera EV-1; las demás dan aviso «extraBoard» | — |
+| F2-US-14.5 | ✅ | (S) Hasta 4 EV-1 a la vez (1.3.0), cada una con su programa y su reloj; TX de una → RX de otra a la velocidad configurada; con más de 4, aviso con el límite; monitor serie por placa | U-p3 «F2-US-14.5», E-p3 «F2-US-14.5 + F2-US-16.6» |
 | F2-US-14.6 | ✅ | Lista de funciones soportadas en la ayuda del panel; lo no soportado da error con línea | U-interp «F2-US-14.6» |
 | F2-US-15.1 | ✅ | Falta `;` en la línea 5 → error en la línea 5, la simulación no arranca, consola abierta y línea resaltada | U-interp «F2-US-15.1», E-error |
 | F2-US-15.2 | ✅ | `digitalWrit` en la línea 7 | U-interp «F2-US-15.2» |
@@ -83,7 +83,7 @@
 | F2-US-16.3 | ✅ | Enviar «a» y eco con `Serial.read()` | U-interp «F2-US-16.3» |
 | F2-US-16.4 | 🟡 | (S) Monitor con 1000 líneas y Limpiar ✅; el tiempo por carácter a 9600 baudios solo se respeta en la vía `.hex` (USART de avr8js) | manual |
 | F2-US-16.5 | ✅ | Sin `Serial.begin` no se imprime y el monitor dice «Sin puerto abierto (falta Serial.begin)» | U-interp «F2-US-16.1/16.5» |
-| F2-US-16.6 | ⏭ | Trazador serie: 1.1 | — |
+| F2-US-16.6 | ✅ | Trazador serie (1.3.0): valores simples o con etiqueta, hasta 6 series, últimas 300 líneas, hueco si falta una serie | U-p3 «F2-US-16.6», E-p3 «F2-US-30», «F2-US-14.5 + F2-US-16.6» |
 | F2-US-17.1 | ✅ | `INPUT` flotante lee LOW con aviso | U-engine «F2-US-17.1/17.2» |
 | F2-US-17.2 | ✅ | `INPUT_PULLUP` lee HIGH; con pulsador a GND, LOW | U-engine, E-pulsador |
 | F2-US-17.3 | 🟡 | Escribir en entrada activa el pull-up (como el AVR); leer salida devuelve su nivel | manual |
@@ -135,10 +135,17 @@
 | F2-US-28.5 | ✅ | Display de 7 segmentos: cátodo común enciende los segmentos con el ánodo en alto; ánodo común los que están en bajo; contador 0 → 1 en 2D y 3D | U-ics «F2-US-28.5», E-ics «F2-US-28.5» |
 | F2-US-28.6 | ✅ | Relé: el contacto cierra tras subir la corriente de la bobina (L/R) y vuelve a reposo al cortarla; bobina directa a un pin → aviso de sobrecorriente del pin | U-ics «F2-US-28.6», E-ics «relay» |
 | F2-US-28.7 | 🟡 | Tiempo real de los ejemplos 1.2.0: ×0,95–1,00; peor fotograma 19 ms en el registro 595 con `shiftOut` (ráfaga de 24 flancos) | medición manual (`npm test` con script de medición; valores en STATUS) |
+| F2-US-29.1 | ✅ | LCD de caracteres (controlador tipo HD44780, modelo propio): inicialización a 4 bits, texto en dos líneas, cursor, borrar, desplazamiento, entrada derecha a izquierda, 8 caracteres propios; R/W en alto se ignora; 20×4 continúa las líneas 1 y 2; fuente propia 5×7 | U-p3 «F2-US-29.1» |
+| F2-US-29.2 | ✅ | `LiquidCrystal` mueve las patas reales: el ejemplo muestra «Hola, Elecvocad» y cuenta segundos; sin E o sin alimentación queda en blanco; número de argumentos erróneo → error de compilación; programa `.hex` escribe «AVR» por el bus de 4 bits | U-p3 «F2-US-29.2», «avr8js path», E-p3 «F2-US-29» |
+| F2-US-29.3 | ✅ | Tamaño 16×2 / 20×4 y retroiluminación azul / verde desde el inspector: dibujo 2D, modelo 3D con el texto y guardado tras recargar | U-3d «F2-US-29/30 3D», E-p3 «F2-US-29» |
+| F2-US-29.4 | 🟡 | Tiempo real de los ejemplos 1.3.0: ×1,00–1,03; peor fotograma 2,3 ms (dos placas), 0,3 ms (LCD), 1,2 ms (ultrasónico) | medición manual (script de medición con `SimEngine`; valores en STATUS) |
+| F2-US-30.1 | ✅ | Sensor ultrasónico: eco de 2·d/c (≈ 58 µs/cm a 20 °C, c = 331,3 + 0,606·T); `pulseIn` del ejemplo lee la distancia ±1 cm y sigue el deslizador durante la simulación | U-p3 «F2-US-30», E-p3 «F2-US-30» |
+| F2-US-30.2 | ✅ | Sin disparo `pulseIn` agota el tiempo y da 0; fuera de rango, pulso de 38 ms | U-p3 «F2-US-30» |
+| F2-US-31 | ✅ | Cinco tutoriales de iniciación (primer LED, pulsador, multímetro, primer programa, leer un botón) en español e inglés, 5 pasos cada uno; el objetivo solo se cumple cuando el circuito hace lo pedido (p. ej. tras dibujar el cable que falta) | U-p3 «F2-US-31», E-p3 «F2-US-31» |
 | F2-US-26.7 | 🟡 | Tiempo real: un fotograma nunca excede mucho su presupuesto (automático); circuito típico (Blink + NPN + PWM + capacitor + osciloscopio) medido a ×1,0 con 4,3 ms de media por fotograma (manual) | U-teng «F2-US-23.2», medición manual |
 
 ## Cómo ejecutar
 ```bash
 npm run check                                  # tipos, unitarias, licencias, cumplimiento y marca
-E2E_PORT=5189 SCREENSHOT_DIR_CIRCUITS=../screenshots-qa-circuits npx playwright test e2e/circuits.spec.ts e2e/analog.spec.ts e2e/ics.spec.ts
+E2E_PORT=5189 SCREENSHOT_DIR_CIRCUITS=../screenshots-qa-circuits npx playwright test e2e/circuits.spec.ts e2e/analog.spec.ts e2e/ics.spec.ts e2e/phase3.spec.ts
 ```

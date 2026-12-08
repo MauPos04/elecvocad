@@ -369,4 +369,22 @@ describe('circuit3d B3: button, potentiometer, servo, batteries, diode, RGB LED 
     expect(m.group.userData.segs).toBe('');
     expect(modelFor('relay')(part('relay', 0, 0), ctx()).group.getObjectByName('relay-body')).toBeTruthy();
   });
+  it('F2-US-29/30 3D: LCD module sized by variant, glass follows the backlight; ultrasonic sensor has two transducers', () => {
+    const size = (props: object) => { const b = new Box3().setFromObject(modelFor('lcd')(part('lcd', 0, 0, 0, props), ctx()).group.getObjectByName('lcd-pcb')!); return [b.max.x - b.min.x, b.max.z - b.min.z]; };
+    const [w16, h16] = size({ size: '16x2' }), [w20, h20] = size({ size: '20x4' });
+    expect(w16).toBeCloseTo(80, 0); expect(h16).toBeCloseTo(36, 0);
+    expect(w20).toBeCloseTo(98, 0); expect(h20).toBeCloseTo(59, 0);
+    const m = modelFor('lcd')(part('lcd', 0, 0), ctx());
+    const glass = (m.group.getObjectByName('lcd-glass') as Mesh).material as MeshStandardMaterial;
+    m.update!({ brightness: 0.8, lcd: { powered: true, contrast: 1, view: { on: true, codes: Array(32).fill(0x41), cgram: Array(64).fill(0), cursor: -1, underline: false, blink: false, cols: 16, rows: 2 } } }, true);
+    expect(glass.emissiveIntensity).toBeGreaterThan(0);
+    expect(m.group.userData.lcdOn).toBe(true);
+    m.update!(undefined, false);
+    expect(glass.emissiveIntensity).toBe(0);
+    m.dispose?.();
+    const so = modelFor('ultrasonic')(part('ultrasonic', 0, 0), ctx()).group;
+    const cans: unknown[] = [];
+    so.traverse((o) => { if (o.name === 'sonar-can') cans.push(o); });
+    expect(cans.length).toBe(2);
+  });
 });

@@ -19,6 +19,11 @@ export class AvrBoard {
   onSerial: ((text: string) => void) | null = null;
   /** Called after each 1 ms chunk with "did the pin drives change?". */
   onChunk: ((changed: boolean) => void) | null = null;
+  /** Called at the exact cycle a pin's output level changes (peripherals with pin timing). */
+  onEdge: ((pin: number, level: number) => void) | null = null;
+  /** Pins whose input level comes only from scheduled inputs (a peripheral output), not from the per-chunk solve. */
+  readonly held = new Set<number>();
+  private inputs: { cycle: number; pin: number; level: number }[] = [];
 
   constructor(hex: string) {
     const flash = parseIntelHex(hex);
@@ -53,6 +58,7 @@ export class AvrBoard {
         else { tr.rises[tr.rises.length - 1]++; tr.lastRise = t; }
         tr.toggles[tr.toggles.length - 1]++;
         tr.level = level; tr.since = t;
+        this.onEdge?.(pin, level);
       }
     }
   }
@@ -84,9 +90,23 @@ export class AvrBoard {
     return changed;
   }
 
+  /** Output level of a pin right now (1 = driven high). */
+  levelOf(pin: number): number {
+    const m = this.pinMap[pin];
+    return m && m[0].pinState(m[1]) === PinState.High ? 1 : 0;
+  }
+  /** Set an input pin to a level at an exact time (µs), applied between instructions. */
+  scheduleInput(atUs: number, pin: number, level: number) {
+    const cycle = atUs * (F_CPU / 1e6);
+    let i = this.inputs.length;
+    while (i > 0 && this.inputs[i - 1].cycle > cycle) i--;
+    this.inputs.splice(i, 0, { cycle, pin, level });
+  }
+
   /** Feed analog and digital input levels from the circuit solution. */
   setInputs(voltOf: (pin: number) => number) {
     for (const [p, bit, pin] of this.pinMap) {
+      if (this.held.has(pin)) continue;
       const v = voltOf(pin);
       p.setPin(bit, v > 2.5);
       if (pin >= 14) this.adc.channelValues[pin - 14] = Math.max(0, Math.min(5, v));
@@ -100,7 +120,11 @@ export class AvrBoard {
     const target = targetUs * (F_CPU / 1e6);
     while (cpu.cycles < target) {
       const end = Math.min(target, cpu.cycles + CHUNK);
-      while (cpu.cycles < end) { avrInstruction(cpu); cpu.tick(); }
+      while (cpu.cycles < end) {
+        const stop = this.inputs.length ? Math.min(end, this.inputs[0].cycle) : end;
+        while (cpu.cycles < stop) { avrInstruction(cpu); cpu.tick(); }
+        while (this.inputs.length && this.inputs[0].cycle <= cpu.cycles) { const x = this.inputs.shift()!; const m = this.pinMap[x.pin]; m[0].setPin(m[1], !!x.level); }
+      }
       this.onChunk?.(this.refreshDrives());
       if (performance.now() > deadline) return;
     }

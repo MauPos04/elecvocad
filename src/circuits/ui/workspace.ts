@@ -4,6 +4,7 @@ import { TDIV_STEPS } from '../sim/transient';
 import { BJT_PINOUTS, CAP_VOLTS, capVolts, IC_REF, MOS_PINOUTS, pinoutOf, pkgOf, PKGS, RELAY_COILS, relayCoil, RES_WATTS, resWatts, SEG7_COMMON, seg7Common, wattsLabel } from '../variants';
 import { C, WIRE_COLORS } from '../colors';
 import { EXAMPLES, sketches } from '../examples';
+import { TUTORIALS, tutorialSteps, tutorialText, type Tutorial } from '../tutorials';
 import { ct, errText, ledName, partName, pinLabel, type CKey } from '../i18n';
 import type { CircuitDoc, CPart, CWire, PartType, Pt, Rot } from '../model';
 import { newId, ptKey, samePt } from '../model';
@@ -15,6 +16,8 @@ import type { CircuitStore } from '../store';
 import { CodeEditor } from './code-panel';
 import { drawPart, type Drawn } from './draw';
 import { buildSchematic } from './schematic';
+import { SerialPlotter } from './plotter';
+import { LCD_SIZES } from '../sim/hd44780';
 import { s } from './svg';
 import { h, download, sanitizeFileName } from '../../ui/dom';
 import { getLang } from '../../ui/i18n';
@@ -50,7 +53,13 @@ export class CircuitWorkspace {
   lastView: FrameView | null = null;
   private raf = 0;
   private lastT = 0;
-  private serialLines: string[] = [''];
+  /** Serial monitor lines and plotter of each board (the monitor shows the selected board, else the first). */
+  private serialBy = new Map<string, string[]>();
+  private plotters = new Map<string, SerialPlotter>();
+  private plotSvg!: SVGSVGElement;
+  private get serialKey(): string { return this.board()?.id ?? ''; }
+  private get serialLines(): string[] { let l = this.serialBy.get(this.serialKey); if (!l) { l = ['']; this.serialBy.set(this.serialKey, l); } return l; }
+  private plotterOf(id: string): SerialPlotter { let pl = this.plotters.get(id); if (!pl) { pl = new SerialPlotter(); this.plotters.set(id, pl); } return pl; }
   private autoscroll = true;
   private codeOpen = false;
   private code!: CodeEditor;
@@ -166,7 +175,9 @@ export class CircuitWorkspace {
     search.addEventListener('input', fill);
     fill();
     const exList = h('div', { class: 'cx-plist' }, ...EXAMPLES.map((ex) => h('button', { class: 'cx-pitem', 'data-testid': `example-${ex.id}`, onclick: () => this.insertExample(ex.id) }, h('span', { class: 'cx-pdot', 'data-cat': 'example' }), ct(ex.name))));
-    const palette = h('aside', { class: 'cx-panel cx-left', 'aria-label': ct('parts') }, h('h2', {}, ct('parts')), search, list, h('h2', {}, ct('examples')), exList);
+    const tutList = h('div', { class: 'cx-plist' }, ...TUTORIALS.map((t) => h('button', { class: 'cx-pitem', 'data-testid': `tutorial-${t.id}`, onclick: () => this.openTutorial(t.id) }, h('span', { class: 'cx-pdot', 'data-cat': 'tutorial' }), tutorialText(t.title))));
+    const palette = h('aside', { class: 'cx-panel cx-left', 'aria-label': ct('parts') }, h('h2', {}, ct('parts')), search, list,
+      h('h2', { 'data-testid': 'grp-tutorials' }, ct('tutorials')), tutList, h('h2', {}, ct('examples')), exList);
 
     // Canvas
     this.svg = s('svg', { class: 'cx-svg', 'data-testid': 'cx-canvas', tabindex: 0, role: 'application', 'aria-label': ct('modeCircuit') });
@@ -178,6 +189,7 @@ export class CircuitWorkspace {
     this.svg.append(defs, this.world);
     this.els.hint = h('div', { class: 'cx-hint', 'data-testid': 'cx-hint' });
     this.els.tip = h('div', { class: 'cx-tip', 'data-testid': 'cx-tip', hidden: true });
+    this.els.tut = h('section', { class: 'cx-tut', 'data-testid': 'tutorial-panel', hidden: true, 'aria-live': 'polite' });
     const cam = (id: CameraPreset | 'fit', label: string) => h('button', { class: 'cx-btn', 'data-testid': `cx3d-${id}`, title: label, 'aria-label': label, onclick: () => { if (id === 'fit') this.v3d?.fit(); else this.v3d?.setPreset(id); } }, label);
     this.els.host3d = h('div', { class: 'cx-3d', 'data-testid': 'cx-3d', hidden: true, role: 'img', 'aria-label': ct('view3dLabel') },
       h('div', { class: 'cx-3d-tools', role: 'toolbar', 'aria-label': ct('camera') }, cam('top', ct('camTop')), cam('iso', ct('camIso')), cam('front', ct('camFront')), cam('fit', ct('fit'))),
@@ -187,7 +199,7 @@ export class CircuitWorkspace {
       this.schSvg as unknown as Node,
       h('div', { class: 'cx-3d-tools', role: 'toolbar' }, h('button', { class: 'cx-btn', 'data-testid': 'sch-export', onclick: () => this.exportSchematic() }, ct('exportSvg'))),
       h('div', { class: 'cx-3d-note', 'data-testid': 'cx-sch-note' }, ct('schematicHelp')));
-    const canvas = h('div', { class: 'cx-canvas' }, this.svg as unknown as Node, this.els.host3d, this.els.hostSch, this.els.hint, this.els.tip);
+    const canvas = h('div', { class: 'cx-canvas' }, this.svg as unknown as Node, this.els.host3d, this.els.hostSch, this.els.hint, this.els.tip, this.els.tut);
     canvas.addEventListener('dragover', (e) => e.preventDefault());
     canvas.addEventListener('drop', (e) => { const t = e.dataTransfer?.getData('text/x-elecvocad-part') as PartType; if (t && CATALOG[t]) { e.preventDefault(); this.placeAt(t, this.toWorld(e.clientX, e.clientY)); } });
     this.bindCanvas();
@@ -228,6 +240,7 @@ export class CircuitWorkspace {
     this.els.console = h('div', { class: 'cx-console', 'data-testid': 'cx-console', role: 'log' }, ct('noErrors'));
     this.els.serialOut = h('pre', { class: 'cx-serial-out', 'data-testid': 'serial-out', 'aria-live': 'polite' });
     this.els.serialState = h('div', { class: 'cx-muted', 'data-testid': 'serial-state' }, ct('serialEmpty'));
+    this.els.serialBoard = h('div', { class: 'cx-muted cx-small', 'data-testid': 'serial-board', hidden: true });
     const sIn = h('input', { class: 'cx-serial-in', 'data-testid': 'serial-input', 'aria-label': ct('send') }) as HTMLInputElement;
     const send = () => { if (this.engine && sIn.value) { const b = this.board(); if (b) this.engine.serialSend(b.id, sIn.value); sIn.value = ''; } };
     sIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') send(); });
@@ -235,25 +248,33 @@ export class CircuitWorkspace {
     auto.addEventListener('change', () => { this.autoscroll = auto.checked; });
     const tabC = h('button', { class: 'cx-tab', 'data-testid': 'tab-console', onclick: () => this.showTab('console') }, ct('console'));
     const tabS = h('button', { class: 'cx-tab on', 'data-testid': 'tab-serial', onclick: () => this.showTab('serial') }, ct('serial'));
-    this.els.tabC = tabC; this.els.tabS = tabS;
+    const tabP = h('button', { class: 'cx-tab', 'data-testid': 'tab-plotter', onclick: () => this.showTab('plotter') }, ct('plotter'));
+    this.els.tabC = tabC; this.els.tabS = tabS; this.els.tabP = tabP;
+    this.plotSvg = s('svg', { class: 'cx-plot', 'data-testid': 'plotter-svg', role: 'img', 'aria-label': ct('plotter'), preserveAspectRatio: 'none' }) as SVGSVGElement;
+    this.els.panePlot = h('div', { class: 'cx-pane', hidden: true }, this.plotSvg,
+      h('div', { class: 'cx-row' }, h('p', { class: 'cx-muted cx-small' }, ct('plotterHelp')),
+        h('button', { class: 'cx-btn', 'data-testid': 'plotter-clear', onclick: () => { this.plotterOf(this.serialKey).clear(); this.renderPlot(); } }, ct('clear'))));
     this.els.paneConsole = h('div', { class: 'cx-pane', hidden: true }, this.els.console);
-    this.els.paneSerial = h('div', { class: 'cx-pane' }, this.els.serialState, this.els.serialOut,
+    this.els.paneSerial = h('div', { class: 'cx-pane' }, this.els.serialBoard, this.els.serialState, this.els.serialOut,
       h('div', { class: 'cx-row' }, sIn, h('button', { class: 'cx-btn', 'data-testid': 'serial-send', onclick: send }, ct('send')),
-        h('button', { class: 'cx-btn', 'data-testid': 'serial-clear', onclick: () => { this.serialLines = ['']; this.renderSerial(); } }, ct('clear')),
+        h('button', { class: 'cx-btn', 'data-testid': 'serial-clear', onclick: () => { this.serialBy.set(this.serialKey, ['']); this.renderSerial(); } }, ct('clear')),
         h('label', { class: 'cx-check' }, auto, ct('autoscroll'))));
     const help = h('details', { class: 'cx-help' }, h('summary', {}, ct('supported')), h('p', {}, ct('supportedHelp')), h('p', { class: 'cx-mono' }, SUPPORTED_FUNCTIONS.join(', ')));
     this.els.code.append(
       h('div', { class: 'cx-row' }, sel, h('button', { class: 'cx-btn', 'data-testid': 'load-hex', onclick: () => hexInput.click() }, ct('loadHex')),
         h('button', { class: 'cx-btn', 'data-testid': 'clear-hex', onclick: () => this.setBoardProps({ program: 'code' }, ct('clearHex')) }, ct('clearHex')), hexInput),
       modes, this.els.progInfo, this.els.blocks, editorHost, help,
-      h('div', { class: 'cx-tabs' }, tabS, tabC), this.els.paneSerial, this.els.paneConsole);
+      h('div', { class: 'cx-tabs' }, tabS, tabP, tabC), this.els.paneSerial, this.els.panePlot, this.els.paneConsole);
   }
 
-  private showTab(t: 'console' | 'serial') {
+  private showTab(t: 'console' | 'serial' | 'plotter') {
     this.els.paneConsole.hidden = t !== 'console';
     this.els.paneSerial.hidden = t !== 'serial';
+    this.els.panePlot.hidden = t !== 'plotter';
     this.els.tabC.classList.toggle('on', t === 'console');
     this.els.tabS.classList.toggle('on', t === 'serial');
+    this.els.tabP.classList.toggle('on', t === 'plotter');
+    if (t === 'plotter') this.renderPlot();
   }
 
   // ---------------------------------------------------------------- view transform
@@ -286,8 +307,11 @@ export class CircuitWorkspace {
     for (const p of parts) { const b = partBox(p); x0 = Math.min(x0, b[0]); y0 = Math.min(y0, b[1]); x1 = Math.max(x1, b[2]); y1 = Math.max(y1, b[3]); }
     for (const w of this.store.doc.wires) for (const q of [w.a, w.b, ...w.bends]) { x0 = Math.min(x0, q[0]); y0 = Math.min(y0, q[1]); x1 = Math.max(x1, q[0]); y1 = Math.max(y1, q[1]); }
     const m = 3;
-    const sc = Math.min(16 * 8, Math.max(1.6, Math.min(r.width / (x1 - x0 + 2 * m), r.height / (y1 - y0 + 2 * m))));
-    this.view = { s: sc, tx: r.width / 2 - ((x0 + x1) / 2) * sc, ty: r.height / 2 - ((y0 + y1) / 2) * sc };
+    // An open tutorial card covers the left of the canvas: fit into the space beside it.
+    const left = this.tut && !this.els.tut.hidden ? Math.min(this.els.tut.getBoundingClientRect().width + 24, r.width / 2) : 0;
+    const w = r.width - left;
+    const sc = Math.min(16 * 8, Math.max(1.6, Math.min(w / (x1 - x0 + 2 * m), r.height / (y1 - y0 + 2 * m))));
+    this.view = { s: sc, tx: left + w / 2 - ((x0 + x1) / 2) * sc, ty: r.height / 2 - ((y0 + y1) / 2) * sc };
     this.applyView();
   }
 
@@ -681,6 +705,45 @@ export class CircuitWorkspace {
     this.store.run(ct('newCircuit'), () => ({ v: 1, parts: [], wires: [] }), { sel: { parts: [], wires: [] } });
     this.fit();
   }
+  // ---------------------------------------------------------------- tutorials
+  private tut: { t: Tutorial; step: number; mem: Record<string, boolean>; done: boolean } | null = null;
+  /** Load a tutorial circuit (it replaces the document; Ctrl+Z brings the previous one back) and show its steps. */
+  openTutorial(id: string) {
+    if (!this.guard()) return;
+    const t = TUTORIALS.find((x) => x.id === id);
+    if (!t) return;
+    const doc = t.build();
+    const had = this.store.doc.parts.length > 0;
+    this.store.run(tutorialText(t.title), () => doc, { sel: { parts: [], wires: [] } });
+    this.tut = { t, step: 0, mem: {}, done: false };
+    this.renderTutorial();
+    this.fit();
+    if (had) this.toast(ct('tutReplaced'));
+  }
+  private renderTutorial() {
+    const box = this.els.tut;
+    const st = this.tut;
+    box.hidden = !st;
+    if (!st) { box.replaceChildren(); return; }
+    const steps = tutorialSteps(st.t);
+    const go = (d: number) => { st.step = Math.max(0, Math.min(steps.length - 1, st.step + d)); this.renderTutorial(); };
+    box.dataset.tutorial = st.t.id;
+    box.replaceChildren(
+      h('div', { class: 'cx-row cx-tut-head' }, h('h3', {}, tutorialText(st.t.title)),
+        h('button', { class: 'cx-btn', 'data-testid': 'tutorial-close', 'aria-label': ct('close'), onclick: () => { this.tut = null; this.renderTutorial(); } }, '✕')),
+      h('p', { class: `cx-tut-goal ${st.done ? 'done' : ''}`, 'data-testid': 'tutorial-goal', 'data-done': st.done ? '1' : '' }, `${st.done ? '✓' : '◎'} ${ct('tutGoal')}: ${tutorialText(st.t.goal)}`),
+      h('ol', { class: 'cx-tut-steps' }, ...steps.map((txt, i) => h('li', { class: i === st.step ? 'on' : i < st.step ? 'past' : '', 'data-testid': `tutorial-step-${i + 1}`, 'aria-current': i === st.step ? 'step' : undefined }, txt))),
+      h('div', { class: 'cx-row' },
+        h('button', { class: 'cx-btn', 'data-testid': 'tutorial-prev', disabled: st.step === 0, onclick: () => go(-1) }, `◀ ${ct('tutPrev')}`),
+        h('span', { class: 'cx-muted cx-small', 'data-testid': 'tutorial-count' }, ct('tutStepOf', String(st.step + 1), String(steps.length))),
+        h('button', { class: 'cx-btn', 'data-testid': 'tutorial-next', disabled: st.step === steps.length - 1, onclick: () => go(1) }, `${ct('tutNext')} ▶`)));
+  }
+  private checkTutorial(v: FrameView) {
+    const st = this.tut;
+    if (!st || st.done) return;
+    const serial = [...this.serialBy.values()].map((l) => l.join('\n')).join('\n');
+    if (st.t.check({ doc: this.store.doc, parts: v.parts, serial }, st.mem)) { st.done = true; this.renderTutorial(); this.toast(ct('tutDone')); }
+  }
   insertExample(id: string) {
     if (!this.guard()) return;
     const ex = EXAMPLES.find((x) => x.id === id);
@@ -805,8 +868,9 @@ export class CircuitWorkspace {
     this.flushCode();
     this.cancelModes();
     const eng = new SimEngine(this.store.doc);
-    this.serialLines = [''];
-    eng.onSerial = (_id, t) => this.appendSerial(t);
+    this.serialBy.clear();
+    this.plotters.clear();
+    eng.onSerial = (id, t) => this.appendSerial(id, t);
     eng.onError = (e) => { this.errors = [e]; this.renderConsole(); this.stopSim(); };
     const errs = eng.start();
     const fatal = errs.filter((x) => x.kind !== 'extraBoard');
@@ -889,6 +953,7 @@ export class CircuitWorkspace {
       if (p.type === 'pot') d.setPos?.(Number(this.engine?.live.get(p.id)?.pos ?? p.props.pos ?? 0.5));
     }
     this.renderAlerts(v.alerts);
+    this.checkTutorial(v);
     this.v3d?.applyFrame(v, { boardTx: performance.now() - this.lastSerialAt < 120, live: this.engine?.live });
     this.els.time.textContent = fmtTime(v.timeUs);
     this.els.time.dataset.us = String(Math.round(v.timeUs));
@@ -896,6 +961,12 @@ export class CircuitWorkspace {
     this.updateAudio(v);
     const b = this.board();
     if (b && this.engine) this.els.serialState.textContent = this.engine.serialOpen(b.id) ? '' : ct('serialClosed');
+    const ids = this.engine?.boardIds ?? [];
+    this.els.serialBoard.hidden = ids.length < 2;
+    if (b && ids.length > 1) {
+      const t = `${ct('monitorOf')}: EV-1 #${ids.indexOf(b.id) + 1}`;
+      if (this.els.serialBoard.textContent !== t) { this.els.serialBoard.textContent = t; this.renderSerial(); }
+    }
     this.renderStatusSim(v);
   }
 
@@ -971,12 +1042,15 @@ export class CircuitWorkspace {
 
   // ---------------------------------------------------------------- serial & console
   private lastSerialAt = -1e9;
-  private appendSerial(t: string) {
+  private appendSerial(id: string, t: string) {
     this.lastSerialAt = performance.now();
+    this.plotterOf(id).feed(t);
+    let lines = this.serialBy.get(id);
+    if (!lines) { lines = ['']; this.serialBy.set(id, lines); }
     for (const ch of t) {
       if (ch === '\r') continue;
-      if (ch === '\n') { this.serialLines.push(''); if (this.serialLines.length > 1001) this.serialLines.shift(); }
-      else this.serialLines[this.serialLines.length - 1] += ch;
+      if (ch === '\n') { lines.push(''); if (lines.length > 1001) lines.shift(); }
+      else lines[lines.length - 1] += ch;
     }
     this.renderSerial();
   }
@@ -989,7 +1063,12 @@ export class CircuitWorkspace {
       out.textContent = this.serialLines.join('\n');
       if (this.autoscroll) out.scrollTop = out.scrollHeight;
       if (!this.engine) this.els.serialState.textContent = this.serialLines.join('') ? '' : ct('serialEmpty');
+      if (!this.els.panePlot.hidden) this.renderPlotNow();
     });
+  }
+  private renderPlot() { this.renderSerial(); }
+  private renderPlotNow() {
+    this.plotterOf(this.serialKey).render(this.plotSvg, [C.scopeTrace1, C.scopeTrace2, WIRE_COLORS[1].hex, WIRE_COLORS[4].hex, WIRE_COLORS[7].hex, WIRE_COLORS[2].hex]);
   }
   get serialText() { return this.serialLines.join('\n'); }
   private renderConsole() {
@@ -1135,6 +1214,19 @@ export class CircuitWorkspace {
         sel.addEventListener('change', () => this.setProp(p.id, 'color', sel.value, ct('ledColor')));
         box.append(choice('common', ct('common'), SEG7_COMMON.map((c) => [c, ct(`common_${c}` as CKey)]), seg7Common(p.props.common), String), field(ct('ledColor'), sel),
           h('p', { class: 'cx-muted cx-small' }, ct('variantHelp')));
+        break;
+      }
+      case 'lcd':
+        box.append(choice('size', ct('lcdSize'), Object.keys(LCD_SIZES).map((k) => [k, k.replace('x', ' × ')]), String(p.props.size ?? '16x2'), String),
+          choice('backlight', ct('backlight'), [['blue', ct('bl_blue')], ['green', ct('bl_green')]], String(p.props.backlight ?? 'blue'), String),
+          h('p', { class: 'cx-small', 'data-testid': 'ic-ref' }, `${ct('icRef')}: ${IC_REF.lcd}`), h('p', { class: 'cx-muted cx-small' }, ct('lcdHelp')), h('p', { class: 'cx-muted cx-small' }, ct('variantHelp')));
+        break;
+      case 'ultrasonic': {
+        const cur = Number(this.engine?.live.get(p.id)?.dist ?? p.props.dist ?? 50);
+        const out = h('output', { 'data-testid': 'dist-out' }, `${cur} cm`);
+        const r = h('input', { type: 'range', min: 1, max: 450, step: 1, value: cur, 'data-testid': 'dist-slider', 'aria-label': ct('distance') }) as HTMLInputElement;
+        r.addEventListener('input', () => { out.textContent = `${r.value} cm`; live('dist', Number(r.value)); });
+        box.append(field(ct('distance'), h('div', { class: 'cx-row' }, r, out)), ...qty('temp', ct('airTemp'), '', -20, 50, '', true), h('p', { class: 'cx-muted cx-small' }, ct('sonarHelp')));
         break;
       }
       case 'relay':

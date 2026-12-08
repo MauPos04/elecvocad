@@ -15,6 +15,8 @@ export interface PartDef {
 }
 
 const p = (id: string, x: number, y: number, name = id): PinDef => ({ id, name, at: [x, y] });
+/** LCD module outlines (80 × 36 mm and 98 × 60 mm) with the header row on y = 0. */
+export const LCD_BODY: Record<string, [number, number, number, number]> = { '16x2': [-3.2, -14.6, 28.3, -0.4], '20x4': [-3.2, -23.8, 35.4, -0.4] };
 /**
  * Dual in-line package seen from above with the notch on the left: pins 1 … n/2 on the bottom row (y = 0) from
  * left to right, pins n/2 + 1 … n on the top row (y = −2) from right to left. Rows are 2 grid steps apart so the chip
@@ -132,6 +134,18 @@ const defs: PartDef[] = [
     defaults: { coil: 5 }, tags: 'rele relay bobina contacto conmutado interruptor',
   },
   {
+    // Character LCD module: 16-pin header at 2.54 mm on the top edge (VSS, VDD, V0, RS, R/W, E, D0–D7, backlight A and K).
+    type: 'lcd', category: 'output', body: LCD_BODY['16x2'],
+    pins: ['VSS', 'VDD', 'V0', 'RS', 'RW', 'E', 'D0', 'D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'A', 'K'].map((n, i) => p(n === 'A' ? 'bla' : n === 'K' ? 'blk' : n.toLowerCase(), i, 0, n)),
+    defaults: { size: '16x2', backlight: 'blue' }, tags: 'pantalla lcd display caracteres 16x2 20x4 texto liquidcrystal hd44780',
+  },
+  {
+    // Ultrasonic distance sensor, four pins at 2.54 mm: VCC, TRIG, ECHO, GND (module about 45 × 20 mm).
+    type: 'ultrasonic', category: 'input', body: [-6.9, -8.2, 9.9, -0.4],
+    pins: [p('vcc', 0, 0, 'VCC'), p('trig', 1, 0, 'TRIG'), p('echo', 2, 0, 'ECHO'), p('gnd', 3, 0, 'GND')],
+    defaults: { dist: 50, temp: 20 }, tags: 'sensor ultrasonico ultrasonic distancia distance sonar eco echo',
+  },
+  {
     type: 'ev1', category: 'board', body: [0, 0, UNO_W, UNO_H],
     pins: [...UNO_TOP.map(([id, x]) => p(id, x, 0, id)), ...UNO_BOTTOM.map(([id, x]) => p(id, x, UNO_H, id.startsWith('GND') ? 'GND' : id))],
     defaults: { code: '', program: 'code' }, tags: 'ev-1 ev1 placa microcontrolador atmega328p board programable',
@@ -141,15 +155,15 @@ const defs: PartDef[] = [
 export const CATALOG: Record<PartType, PartDef> = Object.fromEntries(defs.map((d) => [d.type, d])) as Record<PartType, PartDef>;
 export const PALETTE_ORDER: PartType[] = ['breadboard_full', 'breadboard_half', 'resistor', 'led', 'led_rgb', 'diode', 'button', 'switch_slide', 'pot', 'ldr', 'tmp36',
   'piezo', 'servo', 'motor', 'battery9v', 'battery_aa', 'coin3v', 'ev1', 'multimeter', 'capacitor', 'inductor', 'npn', 'pnp', 'nmos', 'funcgen', 'scope',
-  'gate_and', 'gate_or', 'gate_nand', 'gate_nor', 'gate_xor', 'gate_not', 'timer555', 'opamp', 'shift595', 'seg7', 'relay'];
+  'gate_and', 'gate_or', 'gate_nand', 'gate_nor', 'gate_xor', 'gate_not', 'timer555', 'opamp', 'shift595', 'seg7', 'relay', 'lcd', 'ultrasonic'];
 
 /** Palette groups, circuits first (C3D-US-07.1). Order inside a group is the display order; every part appears once. */
 export const PALETTE_GROUPS: { id: 'boards' | 'basic' | 'semis' | 'ics' | 'actuators' | 'power' | 'instruments'; types: PartType[] }[] = [
   { id: 'boards', types: ['ev1', 'breadboard_full', 'breadboard_half'] },
-  { id: 'basic', types: ['led', 'resistor', 'button', 'pot', 'diode', 'led_rgb', 'switch_slide', 'ldr', 'tmp36', 'capacitor', 'inductor'] },
+  { id: 'basic', types: ['led', 'resistor', 'button', 'pot', 'diode', 'led_rgb', 'switch_slide', 'ldr', 'tmp36', 'ultrasonic', 'capacitor', 'inductor'] },
   { id: 'semis', types: ['npn', 'pnp', 'nmos'] },
   { id: 'ics', types: ['gate_and', 'gate_or', 'gate_nand', 'gate_nor', 'gate_xor', 'gate_not', 'timer555', 'opamp', 'shift595'] },
-  { id: 'actuators', types: ['servo', 'motor', 'piezo', 'seg7', 'relay'] },
+  { id: 'actuators', types: ['servo', 'motor', 'piezo', 'seg7', 'lcd', 'relay'] },
   { id: 'power', types: ['battery9v', 'battery_aa', 'coin3v'] },
   { id: 'instruments', types: ['multimeter', 'scope', 'funcgen'] },
 ];
@@ -189,6 +203,7 @@ export function bodyOf(part: CPart): [number, number, number, number] {
     const can = capCan(f, capVolts(part.props.vmax)), w = 2.9 * (can.dia / 6.3), hgt = 2.3 * (can.h / 11);
     return [Math.min(-0.6, 1 - w / 2 - 0.15), -0.6 - hgt, Math.max(2.6, 1 + w / 2 + 0.15), -0.2];
   }
+  if (part.type === 'lcd') return LCD_BODY[String(part.props.size)] ?? LCD_BODY['16x2'];
   if (part.type === 'npn' || part.type === 'pnp' || part.type === 'nmos') return pkgOf(part.type, part.props.pkg) === 'to220' ? [-0.9, -4.6, 2.9, -0.2] : [-0.6, -1.9, 2.6, -0.2];
   return b;
 }
