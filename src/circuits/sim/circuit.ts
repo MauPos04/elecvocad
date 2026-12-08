@@ -12,7 +12,8 @@ import { buildNetlist, isBreadboard, type Netlist } from './netlist';
 import { solveDC, type Elem } from './mna';
 import { AnalogSolver, type AElem } from './analog';
 import { adderStep, bcdStep, comparator, counterStep, dffStep, gateChip, hbridge, HIZ, jkStep, johnsonStep, latchStep, logicDevice, optoDrive, R_ON, regulator, relay, schmittStep, shiftRegister, timer555, type Device, type GateKind } from './devices';
-import { relayCoil, seg7Common } from '../variants';
+import { relayCoil, seg7Common, AMMETER_OHMS, ENC_MOTOR_RPM, ENC_OHMS, ENC_VOLTS, encRatio, parsePattern, patternRate, VOLTMETER_OHMS } from '../variants';
+import type { CounterView, I2cRecord, LogicView, SpiFrame } from './instruments';
 
 export const LED_RS = 2;
 export const LED_I_NOMINAL = 0.02;
@@ -71,6 +72,13 @@ export interface PartState {
   cc?: boolean;
   /** Sensor output shown on the part (light %, force N, moisture %, gas %…), from the live control. */
   level?: number;
+  /** Logic analyser screen (filled by the engine). */
+  trace?: LogicView;
+  /** Frequency counter reading (filled by the engine). */
+  counter?: CounterView;
+  /** Bus analysers: decoded I2C transfers or SPI frames, newest last (filled by the engine). */
+  i2c?: I2cRecord[];
+  spi?: SpiFrame[];
 }
 
 /** What an oscilloscope shows: up to SCOPE_POINTS samples spread over 10 horizontal divisions. */
@@ -110,7 +118,13 @@ const REQUIRED_PINS: Partial<Record<string, string[]>> = {
   dip_switch: [], keypad: [], header: [], comparator: ['vcc', 'gnd'], optocoupler: ['a', 'k'], hbridge: ['vcc', 'gnd', 'vs'], relay_dpdt: ['c1', 'c2'],
   timer556: ['vcc', 'gnd'], schmitt: ['vcc', 'gnd'], dff: ['vcc', 'gnd'], jkff: ['vcc', 'gnd'], latch573: ['vcc', 'gnd', 'le', 'oe'], counter393: ['vcc', 'gnd'],
   johnson4017: ['vdd', 'vss', 'clk', 'inh', 'rst'], adder283: ['vcc', 'gnd'], bcd7seg: ['vdd', 'vss', 'lt', 'bl', 'le'], ledstrip: ['vcc', 'gnd', 'din'], seg7x4: [],
+  i2c_expander: ['vcc', 'gnd', 'sda', 'scl'], lcd_i2c: ['vcc', 'gnd', 'sda', 'scl'], motor_encoder: ['m1', 'm2'],
+  logic_analyzer: ['gnd'], pattern_gen: ['gnd'], freq_counter: ['in', 'gnd'], i2c_analyzer: ['sda', 'scl'], spi_analyzer: ['sck'],
 };
+/** Input resistance of the digital instruments' probes (logic analyser, counter, bus analysers). */
+export const PROBE_OHMS = 1e6;
+/** Pull-ups on the I2C modules (expander board, LCD backpack). */
+export const I2C_PULLUP = 10e3;
 /** Sources whose negative terminal is the ground reference when there is no board. */
 const SOURCE_TYPES: ReadonlySet<string> = new Set(['battery9v', 'battery_aa', 'coin3v', 'psu', 'solar', 'fruit']);
 /** Darlington: gain of each of the two transistors, and the built-in base–emitter resistors (generic TO-220 type). */
@@ -461,6 +475,47 @@ export function buildCircuit(doc: CircuitDoc, inputs: CircuitInputs = {}): Built
       case 'bulb': { const b = bulbOf(p.props.volts); base.push({ part: p.id, role: 'r', e: { kind: 'R', a: pn(p, 'p1'), b: pn(p, 'p2'), ohms: b.volts / b.amps } }); break; }
       case 'vibration': base.push({ part: p.id, role: 'r', e: { kind: 'R', a: pn(p, 'pos'), b: pn(p, 'neg'), ohms: VIB_OHMS } }); break;
       case 'gearmotor': base.push({ part: p.id, role: 'r', e: { kind: 'R', a: pn(p, 'p1'), b: pn(p, 'p2'), ohms: GEAR_OHMS } }); break;
+      // ---------------------------------------------------------------- 1.7.0
+      case 'i2c_expander': {
+        // Quasi-bidirectional port: a 1 is a weak pull-up (about 100 µA), a 0 sinks hard; INT is open drain.
+        const vcc = pn(p, 'vcc'), gnd = pn(p, 'gnd'), out = num(live?.get(p.id)?.out, 0xff);
+        base.push({ part: p.id, role: 'load', e: { kind: 'R', a: vcc, b: gnd, ohms: 50e3 } },
+          { part: p.id, role: 'pusda', e: { kind: 'R', a: vcc, b: pn(p, 'sda'), ohms: I2C_PULLUP } }, { part: p.id, role: 'puscl', e: { kind: 'R', a: vcc, b: pn(p, 'scl'), ohms: I2C_PULLUP } });
+        for (let i = 0; i < 8; i++) {
+          const q = pn(p, `p${i}`);
+          base.push((out >> i) & 1 ? { part: p.id, role: `p${i}`, e: { kind: 'R', a: vcc, b: q, ohms: 47e3 } } : { part: p.id, role: `p${i}`, e: { kind: 'R', a: q, b: gnd, ohms: 20 } });
+        }
+        if (num(live?.get(p.id)?.int, 0)) base.push({ part: p.id, role: 'int', e: { kind: 'R', a: pn(p, 'int'), b: gnd, ohms: 50 } });
+        break;
+      }
+      case 'lcd_i2c': {
+        // Logic about 1 mA; the backlight about 25 mA more when on.
+        const vcc = pn(p, 'vcc'), gnd = pn(p, 'gnd'), bl = num(live?.get(p.id)?.bl, 0);
+        base.push({ part: p.id, role: 'load', e: { kind: 'R', a: vcc, b: gnd, ohms: bl ? 190 : 5000 } },
+          { part: p.id, role: 'pusda', e: { kind: 'R', a: vcc, b: pn(p, 'sda'), ohms: I2C_PULLUP } }, { part: p.id, role: 'puscl', e: { kind: 'R', a: vcc, b: pn(p, 'scl'), ohms: I2C_PULLUP } });
+        break;
+      }
+      case 'motor_encoder': {
+        // Winding between M1 and M2; Hall encoder about 5 mA with open-collector outputs pulled up on its board.
+        const vcc = pn(p, 'vcc'), gnd = pn(p, 'gnd');
+        base.push({ part: p.id, role: 'r', e: { kind: 'R', a: pn(p, 'm1'), b: pn(p, 'm2'), ohms: ENC_OHMS } },
+          { part: p.id, role: 'load', e: { kind: 'R', a: vcc, b: gnd, ohms: 1000 } },
+          { part: p.id, role: 'pua', e: { kind: 'R', a: vcc, b: pn(p, 'a'), ohms: 10e3 } }, { part: p.id, role: 'pub', e: { kind: 'R', a: vcc, b: pn(p, 'b'), ohms: 10e3 } });
+        break;
+      }
+      case 'logic_analyzer': case 'i2c_analyzer': case 'spi_analyzer': case 'freq_counter': {
+        const gnd = pn(p, 'gnd');
+        for (const q of CATALOG[p.type].pins) if (q.id !== 'gnd') base.push({ part: p.id, role: `in_${q.id}`, e: { kind: 'R', a: pn(p, q.id), b: gnd, ohms: PROBE_OHMS } });
+        break;
+      }
+      case 'pattern_gen': {
+        const pat = parsePattern(prop(p, live, 'pattern')), step = num(live?.get(p.id)?.step, 0), vh = Number(prop(p, live, 'vhigh')) === 3.3 ? 3.3 : 5;
+        const byte = pat[((step % pat.length) + pat.length) % pat.length], gnd = pn(p, 'gnd');
+        for (let i = 0; i < 8; i++) base.push({ part: p.id, role: `d${i}`, e: { kind: 'V', p: pn(p, `d${i}`), n: gnd, volts: (byte >> i) & 1 ? vh : 0, r: 50 } });
+        break;
+      }
+      case 'voltmeter': base.push({ part: p.id, role: 'vm', e: { kind: 'R', a: pn(p, 'pos'), b: pn(p, 'neg'), ohms: VOLTMETER_OHMS } }); break;
+      case 'ammeter': base.push({ part: p.id, role: 'amm', e: { kind: 'R', a: pn(p, 'pos'), b: pn(p, 'neg'), ohms: AMMETER_OHMS } }); break;
       case 'seg7x4': {
         if (inputs.damaged?.has(p.id)) break;
         const anode = seg7Common(p.props.common) === 'anode', vf = LED_VF[(prop(p, live, 'color') as LedColor) ?? 'red'] ?? 2;
@@ -789,6 +844,25 @@ export function deriveResult(doc: CircuitDoc, inputs: CircuitInputs, b: BuiltCir
         break;
       }
       case 'vibration': { const v = vd(p, 'pos', 'neg'); st(p.id).speed = Math.abs(v) < 0.3 ? 0 : Math.min(1.5, Math.abs(v) / VIB_VOLTS); st(p.id).volts = v; break; }
+      case 'motor_encoder': {
+        const v = vd(p, 'm1', 'm2'), s = st(p.id);
+        s.speed = Math.abs(v) < 0.4 ? 0 : v / ENC_VOLTS; s.volts = v;
+        s.rpm = (s.speed * ENC_MOTOR_RPM) / encRatio(p.props.ratio);
+        break;
+      }
+      case 'i2c_expander': { const s = st(p.id); s.bits = num(live?.get(p.id)?.out, 0xff); s.on = !!num(live?.get(p.id)?.int, 0); s.volts = vd(p, 'vcc', 'gnd'); break; }
+      case 'lcd_i2c': { const s = st(p.id); s.on = !!num(live?.get(p.id)?.bl, 0); s.lcd = { contrast: 1, powered: vd(p, 'vcc', 'gnd') >= 4.5 }; break; }
+      case 'pattern_gen': {
+        const s = st(p.id), pat = parsePattern(prop(p, live, 'pattern')), step = num(live?.get(p.id)?.step, 0);
+        s.bits = pat[((step % pat.length) + pat.length) % pat.length]; s.freq = patternRate(prop(p, live, 'rate'));
+        break;
+      }
+      case 'voltmeter': st(p.id).reading = { value: vd(p, 'pos', 'neg'), unit: 'V' }; break;
+      case 'ammeter': {
+        st(p.id).reading = { value: curOf(p.id, 'amm'), unit: 'A' };
+        if (Math.abs(maxOf(p.id, 'amm')) > SHORT_I) alerts.push({ kind: 'short', partId: p.id });
+        break;
+      }
       case 'gearmotor': {
         const v = vd(p, 'p1', 'p2'), s = st(p.id);
         s.speed = Math.abs(v) < 0.5 ? 0 : v / GEAR_VOLTS; s.volts = v;
@@ -874,6 +948,8 @@ function measureOhms(doc: CircuitDoc, net: Netlist, meter: CPart, inputs: Circui
     else if (p.type === 'piezo') els.push({ kind: 'R', a: pn(p, 'pos'), b: pn(p, 'neg'), ohms: 10e3 });
     else if (p.type === 'inductor') els.push({ kind: 'R', a: pn(p, 'p1'), b: pn(p, 'p2'), ohms: 1e-3 });
     else if (p.type === 'multimeter' && p.props.mode === 'A') els.push({ kind: 'R', a: pn(p, 'pos'), b: pn(p, 'com'), ohms: R_AMMETER });
+    else if (p.type === 'ammeter') els.push({ kind: 'R', a: pn(p, 'pos'), b: pn(p, 'neg'), ohms: AMMETER_OHMS });
+    else if (p.type === 'motor_encoder') els.push({ kind: 'R', a: pn(p, 'm1'), b: pn(p, 'm2'), ohms: ENC_OHMS });
   }
   els.push({ kind: 'I', p: a, n: b, amps: 1e-3 });
   const sol = solveDC(net.netCount, els, b);

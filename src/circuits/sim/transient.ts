@@ -108,6 +108,8 @@ export class TransientCircuit {
   private pinTagged: [PinEl, VSrc][] = [];
   private tmpOn = new Map<string, boolean>();
   private scopes: ScopeBuffer[] = [];
+  /** Called after every time step with the time reached (s): the engine samples instrument probes there. */
+  onStep: ((t: number) => void) | null = null;
   private inputs: CircuitInputs = {};
   // frame accumulators
   private w = 0;
@@ -259,6 +261,7 @@ export class TransientCircuit {
     this.w += h;
     for (const sc of this.scopes) sc.sample(this.t, v);
     this.instant = null;
+    this.onStep?.(this.t);
   }
 
   private powerAt(i: number): number {

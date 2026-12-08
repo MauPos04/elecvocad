@@ -18,7 +18,10 @@ export type PartType =
   | 'zener' | 'dip_switch' | 'keypad' | 'header'
   | 'pmos' | 'darlington' | 'comparator' | 'optocoupler' | 'hbridge' | 'regulator' | 'relay_dpdt' | 'timer556'
   | 'schmitt' | 'dff' | 'jkff' | 'latch573' | 'counter393' | 'johnson4017' | 'adder283' | 'bcd7seg'
-  | 'ledstrip' | 'bulb' | 'vibration' | 'gearmotor' | 'seg7x4' | 'psu' | 'solar' | 'fruit';
+  | 'ledstrip' | 'bulb' | 'vibration' | 'gearmotor' | 'seg7x4' | 'psu' | 'solar' | 'fruit'
+  // 1.7.0
+  | 'i2c_expander' | 'lcd_i2c' | 'motor_encoder'
+  | 'logic_analyzer' | 'pattern_gen' | 'freq_counter' | 'i2c_analyzer' | 'spi_analyzer' | 'voltmeter' | 'ammeter';
 
 export interface CPart { id: string; type: PartType; x: number; y: number; rot: Rot; props: Record<string, PropValue> }
 export interface CWire { id: string; a: Pt; b: Pt; bends: Pt[]; color: number }

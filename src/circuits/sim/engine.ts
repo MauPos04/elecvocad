@@ -6,11 +6,19 @@ import { CATALOG, unoPinNumber } from '../catalog';
 import { buildNetlist } from './netlist';
 import type { CircuitDoc, CPart } from '../model';
 import { AvrBoard } from '../mcu/avr-board';
-import { compileSketch, CompileError, PWM_PINS, RuntimeError, type McuHost, type SketchRunner } from '../mcu/interp';
+import { compileSketch, CompileError, PWM_PINS, RuntimeError, type Debugger, type McuHost, type SketchRunner } from '../mcu/interp';
 import { evaluateCircuit, needsAnalog, type Alert, type CircuitInputs, type CircuitResult, type PartState, type PinDrive } from './circuit';
 import { TransientCircuit } from './transient';
 import { IrPeriph, LcdPeriph, mapPins, SonarPeriph, StripPeriph, type BoardPin, type Held, type PeriphHost } from './peripherals';
-import { stripN } from '../variants';
+import { counterGate, ENC_MOTOR_RPM, encPpr, expanderAddr, lcdI2cAddr, LOGIC_THRESHOLD, logicTdiv, patternRate, stripN } from '../variants';
+import { Channel, counterView, EncoderPeriph, ExpanderDev, i2cWave, LcdI2cDev, logicView, SpiDecoder, type I2cDevice, type I2cRecord } from './instruments';
+
+/** Probe pins of each digital instrument. */
+const PROBES: Partial<Record<string, string[]>> = {
+  logic_analyzer: ['d0', 'd1', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7'], freq_counter: ['in'], spi_analyzer: ['sck', 'mosi', 'miso', 'cs'],
+};
+/** I2C bus of one board (SDA = A4, SCL = A5): devices on those nets, the transfer log and the probes watching them. */
+interface Bus { sda: number; scl: number; devs: I2cDevice[]; log: I2cRecord[]; sdaCh: Channel[]; sclCh: Channel[] }
 
 /** Boards simulated at once; more show the `extraBoard` notice. */
 export const MAX_BOARDS = 4;
@@ -66,6 +74,19 @@ export class SimEngine {
   readonly sonars: SonarPeriph[] = [];
   readonly irs: IrPeriph[] = [];
   readonly strips: StripPeriph[] = [];
+  readonly encoders: EncoderPeriph[] = [];
+  private expanders: ExpanderDev[] = [];
+  private lcdI2cs: LcdI2cDev[] = [];
+  private buses: (Bus | null)[] = [];
+  /** Instrument probes by part, by board pin on their net ("board:pin"), and the SPI decoders. */
+  private probes = new Map<string, Channel[]>();
+  private probeByPin = new Map<string, Channel[]>();
+  private chPins = new Map<Channel, [number, number][]>();
+  private spiDecs = new Map<string, SpiDecoder>();
+  private i2cWatch = new Map<string, number>();
+  private countFrom = new Map<string, number>();
+  private lastView: FrameView | null = null;
+  private inPost = false;
   private result!: CircuitResult;
   private dirty = true;
   private lastInt = 0;
@@ -79,7 +100,7 @@ export class SimEngine {
   constructor(readonly doc: CircuitDoc) {}
 
   /** Compile every board and solve the initial state. Returns compile errors (simulation does not start). */
-  start(): BoardError[] {
+  start(opts: { debug?: boolean } = {}): BoardError[] {
     const errors: BoardError[] = [];
     const unos = this.doc.parts.filter((p) => p.type === 'ev1');
     unos.forEach((part, i) => {
@@ -89,19 +110,20 @@ export class SimEngine {
         if (part.props.program === 'hex' && typeof part.props.hex === 'string' && part.props.hex) {
           const avr = new AvrBoard(part.props.hex);
           avr.onSerial = (t) => { this.onSerial?.(part.id, t); this.sendToPeers(b, t, avr.nowUs); };
-          avr.onEdge = (pin, level) => this.pinEdge(b, pin, level, avr.nowUs);
+          avr.onEdge = (pin, level) => { this.pinEdge(b, pin, level, avr.nowUs); this.probeEdge(b, pin, level, avr.nowUs); };
           avr.onChunk = (changed) => {
             if (!this.multi) this.setTime(avr.nowUs);
             if (changed) { b.drives = avr.drives.map((d) => ({ ...d })); this.markDirty(); this.traceDrives(b); }
             this.ensureSolved();
             avr.setInputs((pin) => this.pinVolts(b, pin));
             this.deliverAvr(b);
+            this.feedEncoders(b, avr.nowUs);
           };
           b.avr = avr;
           b.serialOpen = true;
           b.openAt = 0;
         } else {
-          const prog = compileSketch(String(part.props.code ?? ''));
+          const prog = compileSketch(String(part.props.code ?? ''), { debug: opts.debug });
           b.runner = prog.start(this.host(b));
         }
       } catch (e) {
@@ -113,8 +135,14 @@ export class SimEngine {
     this.multi = this.boards.length > 1;
     this.linkSerial();
     this.buildPeripherals();
+    this.buildBuses();
+    this.buildProbes();
+    this.startPatterns();
     this.findQuietPins();
-    if (needsAnalog(this.doc)) this.analog = new TransientCircuit(this.doc, this.inputs());
+    if (needsAnalog(this.doc)) {
+      this.analog = new TransientCircuit(this.doc, this.inputs());
+      if (this.probes.size) this.analog.onStep = (t) => this.sampleProbes(t * 1e6);
+    }
     this.markDirty();
     this.ensureSolved();
     return errors;
@@ -179,6 +207,15 @@ export class SimEngine {
         this.irs.push(ir);
         const out = ir.outPin;
         if (out) { this.held.set(`${out.board}:${out.pin}`, ir); this.boards[out.board]?.avr?.held.add(out.pin); this.boards[out.board]?.avr?.scheduleInput(0, out.pin, 1); }
+      } else if (p.type === 'motor_encoder') {
+        // Encoder outputs read by a board are exact (edge times from the shaft speed), like the other timed outputs.
+        const enc = new EncoderPeriph(p, encPpr(p.props.ppr));
+        this.encoders.push(enc);
+        const m = mapPins(this.doc, p, ['a', 'b'], boardParts, pinId, this.pressed);
+        for (const [k, h] of [['a', enc.a], ['b', enc.b]] as const) {
+          const ref = m.get(k);
+          if (ref) { this.held.set(`${ref.board}:${ref.pin}`, h); this.boards[ref.board]?.avr?.held.add(ref.pin); }
+        }
       } else if (p.type === 'ledstrip') {
         const st = new StripPeriph(p, stripN(p.props.n), mapPins(this.doc, p, ['din'], boardParts, pinId, this.pressed).get('din'));
         this.strips.push(st);
@@ -245,6 +282,181 @@ export class SimEngine {
     if (hs) for (const h of hs) h(level, t);
   }
 
+  // ---------- 1.7.0: I2C buses, instrument probes, pattern generators, encoders ----------
+  private buildBuses() {
+    const net = this.boardNet(), host = this.periphHost();
+    const lit = (id: string, k: string, v: number) => { this.live.set(id, { ...(this.live.get(id) ?? {}), [k]: v }); this.topoDirty = true; this.markDirty(); };
+    const devs: { sda: number; scl: number; d: I2cDevice }[] = [];
+    for (const p of this.doc.parts) {
+      const vcc = () => host.volts(p.id, 'vcc') - host.volts(p.id, 'gnd');
+      if (p.type === 'i2c_expander') {
+        const ex: ExpanderDev = new ExpanderDev(p, expanderAddr(p.props.chip, p.props.a), () => {
+          this.ensureSolved();
+          const g = host.volts(p.id, 'gnd'), half = vcc() / 2;
+          let v = 0;
+          for (let i = 0; i < 8; i++) if (host.volts(p.id, `p${i}`) - g > half) v |= 1 << i;
+          return v;
+        }, vcc, () => { lit(p.id, 'out', ex.latch); lit(p.id, 'int', ex.int ? 1 : 0); });
+        this.expanders.push(ex);
+        devs.push({ sda: net.pinNet(p.id, 'sda'), scl: net.pinNet(p.id, 'scl'), d: ex });
+      } else if (p.type === 'lcd_i2c') {
+        const l = new LcdI2cDev(p, lcdI2cAddr(p.props.addr), vcc, (on) => lit(p.id, 'bl', on ? 1 : 0));
+        this.lcdI2cs.push(l);
+        devs.push({ sda: net.pinNet(p.id, 'sda'), scl: net.pinNet(p.id, 'scl'), d: l });
+      }
+    }
+    this.buses = this.boards.map((b) => {
+      const sda = net.pinNet(b.part.id, 'A4'), scl = net.pinNet(b.part.id, 'A5');
+      const bus: Bus = { sda, scl, devs: devs.filter((x) => x.sda >= 0 && x.sda === sda && x.scl === scl).map((x) => x.d), log: [], sdaCh: [], sclCh: [] };
+      if (b.avr) this.attachTwi(b, bus);
+      return bus;
+    });
+    for (const p of this.doc.parts) if (p.type === 'i2c_analyzer') {
+      const k = net.pinNet(p.id, 'sda');
+      const i = this.buses.findIndex((bus) => bus && k >= 0 && bus.sda === k);
+      if (i >= 0) this.i2cWatch.set(p.id, i);
+    }
+  }
+  /** `.hex` boards: the two-wire interface talks to the same devices (transfers are logged; probes show no waveform). */
+  private attachTwi(b: Board, bus: Bus) {
+    const avr = b.avr!, twi = avr.twi;
+    let dev: I2cDevice | null = null, rec: I2cRecord | null = null;
+    const flush = () => { if (rec) this.logI2c(bus, rec); rec = null; };
+    twi.eventHandler = {
+      start: () => twi.completeStart(),
+      stop: () => { flush(); dev = null; twi.completeStop(); },
+      connectToSlave: (addr, write) => {
+        flush();
+        dev = bus.devs.find((d) => d.address() === addr && d.powered()) ?? null;
+        rec = { t: avr.nowUs, addr, read: !write, bytes: [], ack: !!dev };
+        twi.completeConnect(!!dev);
+      },
+      writeByte: (v) => { const a = dev ? dev.write(v) : false; if (rec) { rec.bytes.push(v); if (!a) rec.nackAt ??= rec.bytes.length - 1; } twi.completeWrite(a); },
+      readByte: () => { const v = dev ? dev.read() : 0xff; rec?.bytes.push(v); twi.completeRead(v); },
+    };
+  }
+  private logI2c(bus: Bus, rec: I2cRecord) { bus.log.push(rec); if (bus.log.length > 200) bus.log.shift(); }
+  /** One transfer from the interpreter's Wire or LCD library: devices answer at once, time advances by the bus time. */
+  private i2c(b: Board, read: boolean, addr: number, bytes: number[], n: number, hz: number, t0: number): { status: number; data: number[]; us: number } {
+    const bus = this.buses[b.idx];
+    const dev = bus?.devs.find((d) => d.address() === addr && d.powered()) ?? null;
+    const rec: I2cRecord = { t: t0, addr, read, bytes: [], ack: !!dev };
+    const acks: boolean[] = [!!dev];
+    let status = dev ? 0 : 2;
+    if (dev && read) for (let i = 0; i < n; i++) { rec.bytes.push(dev.read()); acks.push(i < n - 1); }
+    else if (dev) for (let i = 0; i < bytes.length; i++) {
+      rec.bytes.push(bytes[i]);
+      const a = dev.write(bytes[i]);
+      acks.push(a);
+      if (!a) { status = 3; rec.nackAt = i; break; }
+    }
+    const bit = 1e6 / hz, us = ((1 + rec.bytes.length) * 9 + 3) * bit;
+    if (bus) {
+      this.logI2c(bus, rec);
+      if (bus.sdaCh.length || bus.sclCh.length) for (const [t, sda, scl] of i2cWave(t0, addr, read, rec.bytes, acks, hz)) {
+        for (const c of bus.sdaCh) c.push(t, sda);
+        for (const c of bus.sclCh) c.push(t, scl);
+      }
+    }
+    return { status, data: rec.bytes, us };
+  }
+  private buildProbes() {
+    const net = this.boardNet();
+    const heldOn = new Map<number, Held>();
+    for (const e of this.encoders) { heldOn.set(net.pinNet(e.part.id, 'a'), e.a); heldOn.set(net.pinNet(e.part.id, 'b'), e.b); }
+    for (const ir of this.irs) heldOn.set(net.pinNet(ir.part.id, 'out'), ir);
+    for (const so of this.sonars) heldOn.set(net.pinNet(so.part.id, 'echo'), so);
+    for (const p of this.doc.parts) {
+      const pins = PROBES[p.type];
+      if (!pins) continue;
+      const chs = pins.map((id) => {
+        const k = net.pinNet(p.id, id);
+        const c = new Channel(p.id, id, k >= 0 && net.componentPins[k] >= 2);
+        if (k >= 0) {
+          c.held = heldOn.get(k) ?? null;
+          const bp: [number, number][] = [];
+          this.boards.forEach((b) => { for (let pin = 0; pin < 20; pin++) if (net.pinNet(b.part.id, pinId(pin)) === k) { const key = `${b.idx}:${pin}`; this.probeByPin.set(key, [...(this.probeByPin.get(key) ?? []), c]); bp.push([b.idx, pin]); } });
+          this.chPins.set(c, bp);
+          for (const bus of this.buses) if (bus) { if (bus.sda === k) bus.sdaCh.push(c); if (bus.scl === k) bus.sclCh.push(c); }
+        }
+        return c;
+      });
+      this.probes.set(p.id, chs);
+      if (p.type === 'spi_analyzer') {
+        const [sck, mosi, miso, cs] = chs;
+        this.spiDecs.set(p.id, new SpiDecoder(sck, mosi, miso, cs.used ? cs : null, Math.max(0, Math.min(3, Math.round(Number(p.props.mode) || 0)))));
+      }
+    }
+  }
+  /** Level of every probe from the circuit (solver voltage), or from a PWM drive / timed output on its net. */
+  private sampleProbes(t: number) {
+    if (!this.probes.size) return;
+    for (const [id, chs] of this.probes) {
+      const g = this.analog ? this.analog.pinVoltage(id, 'gnd') : this.result?.pinVoltage(id, 'gnd') ?? 0;
+      for (const c of chs) {
+        if (c.held) continue;
+        // A board pin driving PWM or a tone on this net: the solver sees the average, the probe sees the square wave.
+        let pwm: { freq: number; duty: number } | null = null;
+        for (const [bi, pin] of this.chPins.get(c) ?? []) {
+          const d = this.boards[bi]?.drives[pin];
+          if (d && d.mode === 'out' && d.freq && d.duty !== undefined && d.duty > 0 && d.duty < 1) pwm = { freq: d.freq, duty: d.duty };
+        }
+        if (pwm) {
+          if (!c.pwm || c.pwm.freq !== pwm.freq || c.pwm.duty !== pwm.duty) { c.fill(t); c.pwm = { ...pwm, t0: t }; c.genT = t; }
+          continue;
+        }
+        if (c.pwm) { c.fill(t); c.pwm = null; }
+        if (!c.used) continue;
+        const v = (this.analog ? this.analog.pinVoltage(c.part, c.pin) : this.result?.pinVoltage(c.part, c.pin) ?? 0) - g;
+        c.push(t, v > LOGIC_THRESHOLD ? 1 : 0);
+      }
+    }
+  }
+  /** A board pin changed: probes on its net see the edge at its exact time. */
+  private probeEdge(b: Board, pin: number, level: number, t: number) {
+    const list = this.probeByPin.get(`${b.idx}:${pin}`);
+    if (list) for (const c of list) if (!c.pwm && !c.held) c.push(t, level);
+  }
+  private startPatterns() {
+    for (const p of this.doc.parts) {
+      if (p.type !== 'pattern_gen') continue;
+      const per = 1e6 / patternRate(p.props.rate);
+      let k = 0;
+      const tick = () => { k++; this.live.set(p.id, { ...(this.live.get(p.id) ?? {}), step: k }); this.topoDirty = true; this.markDirty(); this.schedule(this.timeUs + per, tick); };
+      this.schedule(per, tick);
+    }
+  }
+  /** `.hex` boards: encoder edges of the next millisecond go to the pins as scheduled inputs. */
+  private feedEncoders(b: Board, now: number) {
+    const avr = b.avr;
+    if (!avr || !this.encoders.length) return;
+    for (let pin = 0; pin < 20; pin++) {
+      const h = this.held.get(`${b.idx}:${pin}`);
+      if (!h || !this.encoders.some((e) => e.a === h || e.b === h)) continue;
+      let t = now, n = 0;
+      while ((t = h.nextEdge(t)) <= now + 1000 && n++ < 2000) avr.scheduleInput(t, pin, h.levelAt(t + 1e-6));
+    }
+  }
+  /** After a circuit solve: encoder speeds follow the motors, expander inputs may raise INT, probes sample. */
+  private afterSolve() {
+    if (this.inPost) return;
+    this.inPost = true;
+    try {
+      if (!this.analog) for (const e of this.encoders) e.setRpm(this.timeUs, (this.result.parts.get(e.part.id)?.speed ?? 0) * ENC_MOTOR_RPM);
+      for (const ex of this.expanders) ex.check();
+      this.sampleProbes(this.timeUs);
+    } finally { this.inPost = false; }
+  }
+  /** Debuggers of the boards that run interpreted sketches compiled for debugging. */
+  get debuggers(): { partId: string; dbg: Debugger }[] {
+    return this.boards.filter((b) => b.runner?.dbg).map((b) => ({ partId: b.part.id, dbg: b.runner!.dbg! }));
+  }
+  get paused(): boolean { return this.boards.some((b) => b.runner?.dbg?.paused); }
+  /** Frequency counter: start counting edges again from now. */
+  resetCounter(partId: string) { const c = this.probes.get(partId)?.[0]; if (c) this.countFrom.set(partId, c.rises); }
+  /** Decoded transfers on the bus an I2C analyser is clipped to. */
+  i2cLog(partId: string): I2cRecord[] { const i = this.i2cWatch.get(partId); return i === undefined ? [] : this.buses[i]?.log ?? []; }
+
   // ---------- interaction ----------
   press(id: string, down: boolean) { if (down) this.pressed.add(id); else this.pressed.delete(id); this.topoDirty = true; this.markDirty(); this.ensureSolved(); }
   setLive(id: string, key: string, v: number | string) { this.live.set(id, { ...(this.live.get(id) ?? {}), [key]: v }); this.topoDirty = true; this.markDirty(); this.ensureSolved(); }
@@ -258,6 +470,8 @@ export class SimEngine {
 
   /** Advance the simulation by `realMs` of wall time (capped) and return the averaged view. */
   frame(realMs: number, budgetMs = 12): FrameView {
+    // Debugger stopped: the whole circuit waits with the program.
+    if (this.paused && this.lastView) return { ...this.lastView, realtime: 0 };
     const t0 = performance.now();
     const start = this.timeUs;
     this.acc.clear(); this.accT = 0; this.lastInt = this.timeUs;
@@ -295,7 +509,13 @@ export class SimEngine {
       view = this.view();
     }
     const simMs = (this.timeUs - start) / 1000;
-    return { ...this.withPeripherals(view), realtime: realMs > 0 ? simMs / realMs : 1 };
+    // Time domain: encoders follow the speed averaged over the frame (PWM makes the instantaneous one flicker).
+    if (an) for (const e of this.encoders) e.setRpm(this.timeUs, (view.parts.get(e.part.id)?.speed ?? 0) * ENC_MOTOR_RPM);
+    for (const chs of this.probes.values()) for (const c of chs) if (c.pwm || c.held) c.fill(this.timeUs);
+    for (const d of this.spiDecs.values()) d.tick(this.timeUs);
+    const out = { ...this.withPeripherals(view), realtime: realMs > 0 ? simMs / realMs : 1 };
+    this.lastView = out;
+    return out;
   }
 
   /** Several boards: each runs up to the end of a slice on its own clock, then shared time moves on. */
@@ -321,15 +541,24 @@ export class SimEngine {
         if (!b.runner && !b.avr) b.t = end;
       }
       this.setTime(end);
-      if (performance.now() > deadline) break;
+      if (this.paused || performance.now() > deadline) break;
     }
   }
 
   /** Add what the LCD controllers show and the sensors' state to the frame. */
   private withPeripherals<T extends { parts: Map<string, PartState> }>(view: T): T {
-    if (!this.lcds.length && !this.sonars.length && !this.strips.length) return view;
+    if (!this.lcds.length && !this.sonars.length && !this.strips.length && !this.lcdI2cs.length && !this.probes.size && !this.i2cWatch.size) return view;
     const parts = new Map(view.parts);
     const host = this.periphHost();
+    const put = (id: string, x: Partial<PartState>) => parts.set(id, { ...(parts.get(id) ?? {}), ...x });
+    for (const l of this.lcdI2cs) { const s = parts.get(l.part.id) ?? {}; put(l.part.id, { lcd: { contrast: 1, powered: l.powered(), view: l.view() }, on: s.on }); }
+    for (const p of this.doc.parts) {
+      const chs = this.probes.get(p.id);
+      if (p.type === 'logic_analyzer' && chs) put(p.id, { trace: logicView(chs, this.timeUs, logicTdiv(p.props.tdiv) * 10 * 1e6) });
+      else if (p.type === 'freq_counter' && chs) put(p.id, { counter: counterView(chs[0], this.timeUs, counterGate(p.props.gate), this.countFrom.get(p.id) ?? 0) });
+      else if (p.type === 'spi_analyzer') put(p.id, { spi: this.spiDecs.get(p.id)?.view() ?? [] });
+      else if (p.type === 'i2c_analyzer') put(p.id, { i2c: this.i2cLog(p.id).slice(-50) });
+    }
     for (const st of this.strips) {
       st.flush(this.timeUs);
       const s = parts.get(st.part.id) ?? {};
@@ -374,6 +603,8 @@ export class SimEngine {
       if (this.topoDirty) this.analog.rebuild(this.inputs()); else this.analog.setDrives(this.inputs());
       this.topoDirty = false;
       this.result = this.analog.current();
+      this.afterSolve();
+      if (this.dirty) this.ensureSolved();
       return;
     }
     this.integrate();
@@ -389,6 +620,9 @@ export class SimEngine {
     // Keep "damaged" alerts for the whole run.
     for (const a of r.alerts) if (a.kind === 'ledDamaged') this.runtimeAlerts.set(`dmg:${a.partId}`, a);
     this.result = r;
+    this.afterSolve();
+    // An expander output or INT that changed after the solve needs one more.
+    if (this.dirty && !this.inPost) this.ensureSolved();
   }
   private integrate() {
     const dt = this.timeUs - this.lastInt;
@@ -448,6 +682,7 @@ export class SimEngine {
       if (eng.traceEnabled) eng.trace.push([now(), pin, d.mode === 'out' ? d.duty ?? d.level : -1]);
       const lv = outLevel(d);
       if (lv !== outLevel(o)) eng.pinEdge(b, pin, lv, now());
+      if (d.mode === 'out' && !(d.duty !== undefined && d.duty > 0 && d.duty < 1)) eng.probeEdge(b, pin, d.level, now());
     };
     const floating = (pin: number) => {
       const net = eng.result.netlist.pinNet(b.part.id, pinId(pin));
@@ -539,6 +774,28 @@ export class SimEngine {
       serialAvailable: () => (b.serialOpen ? due() : 0),
       serialRead: () => (b.serialOpen && due() ? b.rx.shift()!.b : -1),
       serialPeek: () => (b.serialOpen && due() ? b.rx[0].b : -1),
+      level(pin) {
+        const h = heldBy(pin);
+        if (h) return h.levelAt(now());
+        const o = b.drives[pin];
+        if (!o) return 0;
+        if (o.mode === 'out') return o.level;
+        eng.ensureSolved();
+        return eng.pinVolts(b, pin) > 2.5 ? 1 : 0;
+      },
+      nextChange(pins, until) {
+        const t = now();
+        let nx = until;
+        for (const p of pins) { const h = heldBy(p); if (h) nx = Math.min(nx, h.nextEdge(t)); }
+        // The time-domain solver and other boards change levels between any two steps or slices.
+        if (eng.analog) return Math.min(nx, t + Math.max(2, eng.analog.h * 1e6));
+        if (eng.multi) return Math.min(nx, t + SLICE_US);
+        if (eng.events.length) nx = Math.min(nx, eng.events[0].at);
+        for (const te of b.toneEnd.values()) nx = Math.min(nx, te);
+        return nx;
+      },
+      i2cWrite(addr, bytes, hz) { const r = eng.i2c(b, false, addr, bytes, 0, hz, now()); advance(r.us); return r.status; },
+      i2cRead(addr, n, hz) { const r = eng.i2c(b, true, addr, [], n, hz, now()); advance(r.us); return r.data; },
       stripShow(pin, bytes) {
         // About 30 µs per LED on the wire, then the 50 µs latch.
         const heads = eng.strips.filter((st) => st.din && st.din.board === b.idx && st.din.pin === pin);
