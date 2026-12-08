@@ -77,7 +77,14 @@ const motorEncoderSym: Sym = {
   },
 };
 
+/** Hierarchical port (1.8.0): a flag with its name; the connection is at the tip. */
+const portSym: Sym = {
+  pins: { p: [0, 0] },
+  body: (g, p) => { g.append(s('path', { d: 'M0,0 L0.7,-0.6 L3.4,-0.6 L3.4,0.6 L0.7,0.6 Z', fill: C.surface, stroke: C.text, 'stroke-width': W }), tx(2.1, 0.22, String(p.props.name ?? 'P').slice(0, 12), 0.5)); },
+};
+
 const SYMBOLS: Partial<Record<CPart['type'], Sym>> = {
+  port: portSym,
   voltmeter: meterSym('V'),
   ammeter: meterSym('A'),
   motor_encoder: motorEncoderSym,
@@ -181,7 +188,7 @@ export function buildSchematic(doc: CircuitDoc, partName: (t: CPart['type']) => 
     const g = s('g', { class: 'cx-sym', 'data-part': p.id, 'data-type': p.type, transform: `translate(${ox},${oy}) rotate(${rot})` }) as SVGGElement;
     sym.body(g, p);
     const isBox = !SYMBOLS[p.type] && !(p.type === 'npn' || p.type === 'pnp' || p.type === 'nmos');
-    const title = p.type === 'ev1' ? 'EV-1' : isBox ? IC_REF[p.type] ?? partName(p.type) : p.type === 'opamp' ? IC_REF.opamp ?? '' : '';
+    const title = p.type === 'ev1' ? 'EV-1' : p.type === 'subckt' ? String(p.props.name ?? 'SUB') : isBox ? IC_REF[p.type] ?? partName(p.type) : p.type === 'opamp' ? IC_REF.opamp ?? '' : '';
     g.append(tx(isBox ? 4 : 2, isBox ? -0.4 : p.type === 'opamp' ? -2.9 : 1.4, title, 0.55, 'middle', C.textMuted));
     root.append(g);
     for (const [pin, local] of Object.entries(sym.pins)) {

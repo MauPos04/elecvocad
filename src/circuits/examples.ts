@@ -1,6 +1,7 @@
 /** Own starter examples (layouts and code written for this project). */
+import { portsOf } from './subckt';
 import { CATALOG, pinsOf, pinWorld } from './catalog';
-import type { CircuitDoc, CPart, CWire, PartType, Pt, Rot } from './model';
+import type { CircuitDoc, CPart, CWire, PartType, Pt, Rot, SubcktDef } from './model';
 import { newId } from './model';
 import type { CKey } from './i18n';
 import { getLang } from '../core/lang';
@@ -1769,6 +1770,25 @@ export const EXAMPLES: { id: string; name: CKey; build: () => CircuitDoc }[] = [
     b.wire(b.pin(vm, 'neg'), b.pin(led, 'k'), 0, [[18, 43], [20, 43], [20, 35.2], [17, 35.2]]);
     return b.doc();
   } },
+  // 1.8.0: analyses and subcircuits. Open «Análisis» to plot them.
+  { id: 'bode', name: 'ex_bode', build: () => bodeDoc() },
+  { id: 'ivsweep', name: 'ex_ivsweep', build: () => {
+    // Bench supply → ammeter → 220 Ω → red LED, voltmeter across the LED: sweep the supply from 0 to 5 V.
+    const b = new B();
+    const ps = b.add('psu', 0, 10, { volts: 5 });
+    const am = b.add('ammeter', 8, 4);
+    const r = b.add('resistor', 10, 11, { ohms: 220 });
+    const led = b.add('led', 16, 11, { color: 'red' });
+    const vm = b.add('voltmeter', 16, 4);
+    b.wire(b.pin(ps, 'pos'), b.pin(am, 'pos'), 1, [[6.5, 10], [6.5, 4]]);
+    b.wire(b.pin(am, 'neg'), b.pin(r, 'p1'), 1, [[11, 7], [10, 7]]);
+    b.wire(b.pin(r, 'p2'), b.pin(led, 'a'), 1);
+    b.wire(b.pin(led, 'k'), b.pin(ps, 'neg'), 0, [[17, 16], [0, 16]]);
+    b.wire(b.pin(vm, 'pos'), b.pin(led, 'a'), 5);
+    b.wire(b.pin(vm, 'neg'), b.pin(led, 'k'), 0, [[19, 13], [17, 13]]);
+    return b.doc();
+  } },
+  { id: 'subckt', name: 'ex_subckt', build: () => subcktDoc() },
   // 1.5.0: the first example laid out on a printed circuit board (PCB view).
   { id: 'pcb', name: 'ex_pcb', build: () => withExamplePcb(EXAMPLES[0].build()) },
 ];
@@ -1787,4 +1807,44 @@ function signalLoop(series: PartType, sProps: CPart['props'], cProps: CPart['pro
   b.wire(b.pin(sc, 'ch2'), b.pin(c, 'p1'), 3, [[28, 9.5], [16, 9.5]]);
   b.wire(b.pin(sc, 'gnd'), b.pin(g, 'neg'), 0, [[32, 18], [-2, 18], [-2, 10]]);
   return b.doc();
+}
+
+/** 1.8.0: generator → 1 kΩ → 100 nF to COM, voltmeter across the capacitor (corner 1/(2πRC) ≈ 1.59 kHz). */
+function bodeDoc(): CircuitDoc {
+  const b = new B();
+  const g = b.add('funcgen', 0, 10, { wave: 'sine', freq: 1000, amp: 1, offset: 0 });
+  const r = b.add('resistor', 10, 11, { ohms: 1000 });
+  const c = b.add('capacitor', 16, 11, { farads: 100e-9 }, 90);
+  const vm = b.add('voltmeter', 20, 8);
+  b.wire(b.pin(g, 'pos'), b.pin(r, 'p1'), 1, [[3, 11]]);
+  b.wire(b.pin(r, 'p2'), b.pin(c, 'p1'), 1);
+  b.wire(b.pin(g, 'neg'), b.pin(c, 'p2'), 0, [[0, 16], [16, 16]]);
+  b.wire(b.pin(vm, 'pos'), b.pin(c, 'p1'), 5, [[20, 9.5], [16, 9.5]]);
+  b.wire(b.pin(vm, 'neg'), b.pin(g, 'neg'), 0, [[23, 18], [-2, 18], [-2, 10]]);
+  return b.doc();
+}
+
+/** 1.8.0: an RC block (ports IN, OUT, GND) used twice in cascade; the voltmeter reads the second output. */
+function subcktDoc(): CircuitDoc {
+  const d = new B();
+  // IN and GND are turned around so their flags point away from the wires.
+  const pin = d.add('port', 2, 10, { name: 'IN' }, 180), pout = d.add('port', 16, 10, { name: 'OUT' }), pg = d.add('port', 2, 14, { name: 'GND' }, 180);
+  const r = d.add('resistor', 6, 10, { ohms: 1000 }), c = d.add('capacitor', 12, 10, { farads: 100e-9 }, 90);
+  d.wire(d.pin(pin, 'p'), d.pin(r, 'p1'), 1);
+  d.wire(d.pin(r, 'p2'), d.pin(c, 'p1'), 1);
+  d.wire(d.pin(c, 'p1'), d.pin(pout, 'p'), 1, [[12, 8], [16, 8]]);
+  d.wire(d.pin(c, 'p2'), d.pin(pg, 'p'), 0, [[12, 14]]);
+  const def: SubcktDef = { id: 'rc', name: 'RC', parts: d.parts, wires: d.wires };
+  const b = new B();
+  const props = { def: def.id, name: def.name, ports: portsOf(def).join(',') };
+  const g = b.add('funcgen', 0, 10, { wave: 'sine', freq: 500, amp: 1, offset: 0 });
+  const u1 = b.add('subckt', 8, 12, props), u2 = b.add('subckt', 18, 12, props);
+  const vm = b.add('voltmeter', 26, 12);
+  b.wire(b.pin(g, 'pos'), b.pin(u1, 'IN'), 1, [[3, 13], [8, 13]]);
+  b.wire(b.pin(u1, 'OUT'), b.pin(u2, 'IN'), 1, [[10, 14], [18, 14]]);
+  b.wire(b.pin(u1, 'GND'), b.pin(g, 'neg'), 0, [[12, 16], [0, 16]]);
+  b.wire(b.pin(u2, 'GND'), b.pin(g, 'neg'), 0, [[22, 17], [-1, 17], [-1, 10]]);
+  b.wire(b.pin(vm, 'pos'), b.pin(u2, 'OUT'), 5, [[26, 15], [20, 15]]);
+  b.wire(b.pin(vm, 'neg'), b.pin(g, 'neg'), 0, [[29, 18], [-2, 18], [-2, 10]]);
+  return { ...b.doc(), subckts: [def] };
 }

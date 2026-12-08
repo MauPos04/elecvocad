@@ -8,6 +8,7 @@ import { CATALOG } from '../catalog';
 import type { CircuitDoc, CPart, Rot } from '../model';
 import { rotatePt } from '../model';
 import { buildNetlist } from '../sim/netlist';
+import { flattenDoc } from '../subckt';
 import { footprintOf, headerFootprint, type FpPad, type Footprint } from './footprints';
 
 export * from './doc';
@@ -20,7 +21,9 @@ export interface BoardFp { key: string; ref: string; label: string; fp: Footprin
 export interface Board { pcb: PcbDoc; fps: BoardFp[]; pads: BoardPad[]; netNames: Map<number, string> }
 
 /** Footprints present on the board for this circuit (stored placement or none yet), with world pads and nets. */
-export function footprints(doc: CircuitDoc): { key: string; ref: string; label: string; fp: Footprint; part?: CPart; pinNet: (pin: string) => number }[] {
+export function footprints(sheet: CircuitDoc): { key: string; ref: string; label: string; fp: Footprint; part?: CPart; pinNet: (pin: string) => number }[] {
+  // Parts inside subcircuits get their own footprints (key `instance/part`, 1.8.0).
+  const doc = flattenDoc(sheet);
   const net = buildNetlist(doc);
   const out: ReturnType<typeof footprints> = [];
   const counters = new Map<string, number>();

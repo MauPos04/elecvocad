@@ -360,6 +360,26 @@ export class AnalogSolver {
     return ok;
   }
 
+  /**
+   * Small-signal conductance matrix at the last operating point (1.8.0, AC analysis): resistors, source resistances,
+   * diodes by their state and the Newton companion slopes of transistors and op-amps. Capacitors and inductors are left
+   * out (the caller adds jωC and 1/(jωL)). `idx` maps a node to its row (−1 for ground and unused nodes).
+   */
+  smallSignal(): { n: number; idx: Int32Array; G: Float64Array } {
+    const n = this.n, G = new Float64Array(n * n), b = Float64Array.from(this.b);
+    for (let i = 0; i < n; i++) G[i * n + i] += GMIN;
+    this.elems.forEach((e, i) => {
+      if (e.kind === 'R') this.stampG(G, e.a, e.b, 1 / Math.max(e.ohms, 1e-6));
+      else if (e.kind === 'V') this.stampG(G, e.p, e.n, 1 / e.r);
+      else if (e.kind === 'D') this.stampG(G, e.a, e.k, this.diodeOn[i] ? 1 / e.rs : G_OFF);
+      else if (e.kind === 'Q') this.stampBjt(G, e, i);
+      else if (e.kind === 'M') this.stampMos(G, e, i);
+      else if (e.kind === 'O') this.stampOpamp(G, e, i);
+    });
+    this.b.set(b);
+    return { n, idx: this.idx, G };
+  }
+
   /** Advance one step of `h` seconds (switch-on at t = 0 with zero stored energy unless `setState` was used). */
   step(h: number): boolean {
     if (h !== this.h) { this.h = h; this.ready = false; }
