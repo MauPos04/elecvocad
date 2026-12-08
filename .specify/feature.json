@@ -1,5 +1,5 @@
 {
-  "feature": "013-pcb-advanced",
+  "feature": "014-physics-lab",
   "updated": "2026-12-07",
-  "note": "Active feature folder under specs/. 1.10.0 adds the advanced PCB: vias, copper pours, keep-out areas, teardrops, mounting holes, SMD packages, TO-126 and wide DIP, bottom-side parts, an own autorouter, the 3D board view, an enclosure from the outline, pick-and-place and IPC-D-356 (ROADMAP P-410, ADR 0020). Changing a Git branch does not change this value; edit this file when you start a different feature."
+  "note": "Active feature folder under specs/. 1.11.0 adds the physics lab in the 3D editor (Rapier, Apache-2.0, loaded on demand): gravity, materials, collisions, hinges with motors, fixed joints, springs, a recorded timeline, paths, apply a moment and CSV data (ROADMAP P-411, ADR 0021); micro:bit-type and Wi-Fi boards were evaluated and left out (ADR 0022). Changing a Git branch does not change this value; edit this file when you start a different feature."
 }
