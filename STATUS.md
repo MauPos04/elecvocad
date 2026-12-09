@@ -1,6 +1,6 @@
 # STATUS
 
-Living snapshot of the repository. Rewrite the current-state sections when they change. Do not append a diary here. Last reviewed: **2026-12-07** (1.11.0 on the work branch `feature/v1.11.0-physics`: physics lab in the 3D editor with Rapier, loaded on demand; micro:bit-type and Wi-Fi boards evaluated and left out).
+Living snapshot of the repository. Rewrite the current-state sections when they change. Do not append a diary here. Last reviewed: **2026-12-09** (1.11.0 on `development` and `main`: physics lab in the 3D editor with Rapier, loaded on demand; micro:bit-type and Wi-Fi boards evaluated and left out; the phased plan 1.1.0–1.11.0 is complete).
 
 ## Product focus (since 2026-12-07)
 
@@ -13,7 +13,7 @@ Elecvocad is a **circuit simulator with the EV-1 board and a 3D view**. Circuits
 
 | Item | State |
 |---|---|
-| Release | **1.11.0** on `feature/v1.11.0-physics` (goes to `development` after checks and the full Playwright suite; `development` carries 1.10.0, `main` still 1.0.2). Phased plan 1.1.0–1.11.0 in `ROADMAP.md` (P-401…P-411), last phase; each phase goes work branch → `development` with checks, build, full Playwright and CI green, then `development` → `main`. See `CHANGELOG.md`. |
+| Release | **1.11.0** on `development` and `main`, the end of the phased plan 1.1.0–1.11.0 (`ROADMAP.md` P-401…P-411). Each phase went work branch → `development` with checks, build, full Playwright and CI green, then `development` → `main`. See `CHANGELOG.md`. |
 | Public remote | Public GitHub repository with `main` (release line) and `development` (integration). Never `git push --all`; other local branches are work in progress. |
 | App version | `1.11.0` in `package.json`, `package-lock.json` and `src/config.ts` |
 | License | Apache-2.0, NOTICE holder "The Elecvocad Authors" |
