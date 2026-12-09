@@ -16,15 +16,15 @@ An open-source simulator that runs entirely in the browser, made for beginners, 
 >
 > **Nota de marca (ES).** Arduino es una marca registrada de Arduino SA. Elecvocad no está afiliado, asociado, autorizado ni respaldado por Arduino SA. La placa EV-1 es un diseño propio de Elecvocad, compatible a nivel de pines y de sketches con Arduino Uno (ATmega328P).
 
-![Blink on the EV-1 board: the LED blinks while the simulation runs](docs/img/circuits.png)
+![An RLC circuit rings on the oscilloscope next to the EV-1 board and a breadboard running Blink: the function generator drives the inductor and the capacitor, and the screen shows the damped wave](docs/img/readme/en/oscilloscope.webp)
+
+![Isometric 3D view of the same bench: the EV-1 board, the breadboard with Blink, the function generator, the oscilloscope and a 555 blinker with its battery and wires](docs/img/readme/en/circuit-3d.webp)
 
 ![Multimeter measuring a series circuit](docs/img/multimeter.png)
 
 ![EV-1 block editor](docs/img/blocks.png)
 
-![3D view: custom enclosure with holes](docs/img/editor.png)
-
-Screenshots use the default "Taller de cobre" (copper workshop) theme and the "Muesca" logo, with the interface in Spanish (its default language): first the circuit (Blink on the EV-1), then the multimeter, the block editor and the 3D enclosure view ([3D design | Circuit] switch in the top bar).
+The first two screenshots show the English interface in the default "Taller de cobre" (copper workshop) light theme; the multimeter and the block editor show the Spanish default. The PCB and 3D editor screenshots are in their sections below.
 
 **Language.** The interface is in Spanish by default and fully available in English. Pick the language with the globe selector at the top right (*Idioma / Language*, in both Circuit and 3D design modes); the choice is remembered in the browser. Agents and contributors: start with [AGENTS.md](AGENTS.md) and [STATUS.md](STATUS.md).
 
@@ -40,6 +40,12 @@ The app opens in **Circuit** mode, with the Blink example running on the EV-1. S
 - **Schematic view** (since 1.2.0): the same circuit drawn as a schematic with its own symbols, ground and supply symbols and the real connections (breadboards left out); it updates with the circuit and exports SVG. Logic chips, the 555, the shift register (`shiftOut()`) and the relay react to every edge of the board's pins.
 - **PCB view** (since 1.5.0): a basic printed circuit board editor built from the same circuit. Own through-hole footprints that follow the part variant (resistor pitch by power rating, transistor pin order, capacitor size, DIP rows), the EV-1 nets as a pin header, drag on a 1.27 mm grid and rotate, tracks on the top and bottom copper, a ratsnest of the connections still to route and a simple rule check (clearance, width, edge, outside the board, overlap, unrouted, loose ends). **Export Gerber and drill files** as a ZIP (copper, solder mask, silkscreen, outline, Excellon). The files are read back by an independent parser in the tests, but **no board maker has verified them**: review the board before ordering it. Vias, pours, SMD and the autorouter arrived in 1.10.0 (below).
 - **Advanced PCB** (since 1.10.0): **vias** (V, or L while routing to change layer), **copper pours** for a net with clearance and island check, **keep-out areas**, **teardrops**, **M3 mounting holes**, a «PCB mounting» property per part (**SMD** 0805, 1206, SOD-123, SOIC-8; wide DIP; transistors in TO-126 and SOT-23), **bottom-side parts** (B), an own **autorouter** for the connections left (one undo step; no rip-up, so a dense board can keep a few), a **3D board view** with a generic body per part, an **enclosure** STL from the board outline, and **pick-and-place CSV** and **IPC-D-356** files next to the Gerber ZIP (now with paste, bottom silkscreen and a non-plated drill file). None of these files has been verified by a board house, an assembler or a test house. STEP export was evaluated and is not offered (no browser STEP kernel under an allowed licence). Example «Advanced PCB: SMD 555».
+
+
+  ![The advanced SMD 555 example on a 46 × 32 mm board, routed on both copper layers with vias, mounting holes and a keep-out area: no unrouted connections and a clean design-rule check](docs/img/readme/en/pcb-2d.webp)
+
+  ![The same board in the 3D board view, with a generic body for each part](docs/img/readme/en/pcb-3d.webp)
+
 - **LCD, sensors and several boards** (since 1.3.0): the character LCD with `LiquidCrystal` (own controller model and font), the ultrasonic sensor with `pulseIn()`, up to four EV-1 boards at once, each with its own program, talking over a TX → RX wire, a serial monitor per board and a **serial plotter** that graphs the numbers a sketch prints.
 - **Starter tutorials** (since 1.3.0): five short guided circuits for newcomers (first LED, push button, multimeter, first program, reading a button), each with five steps and a goal the simulation checks.
 - **More components** (since 1.6.0, 37 new parts): sensors with a live control in the inspector (photodiode, ambient light, flex, force, PIR motion, soil moisture, tilt, gas), an **infrared receiver with a remote** that sends NEC frames of exact timing, zener, P-channel MOSFET, Darlington, comparator, optocoupler, H-bridge, 5 V and 3.3 V regulators, 74HC-type logic (Schmitt inverters, D and JK flip-flops, latch, counters, adder, BCD to seven-segment decoder), **addressable RGB LEDs** (one, stick of 8, rings of 12 or 16, with an own `LedStrip` class in the sketch and the bit timing decoded from a `.hex`), bulb, gear and vibration motors, a four-digit display, an adjustable bench supply with current limit, a solar cell and a lemon or potato battery. Each has its own 2D drawing, 3D model, PCB footprint and schematic symbol.
@@ -70,10 +76,12 @@ The catalogue starts with what an enclosure needs: **box** (with bevel) and **cy
 - **Version history** (since 1.9.0, "Versions" button): automatic snapshots at most every 5 minutes while you edit plus manual ones with a name, 30 per project, restored as one undo step; kept only in this browser.
 - **Block and brick views** (since 1.9.0, view toolbar): see the model as voxels or as bricks (the project's own design, no studs); a view only, shapes stay editable.
 - **3D code blocks** (since 1.9.0, "3D blocks" button): build shapes with Blockly blocks (add a shape at x y z with a size and a turn, loops, math, variables); the program is interpreted from its saved JSON, no code is generated, and it is saved in the project. No "if" blocks yet.
-- **Physics lab** (since 1.11.0, «Física» button): gravity, a floor, five generic materials (wood, plastic, metal, rubber, ice), moving and fixed shapes, initial speed, hinges with an optional motor (rpm and maximum torque), fixed joints and springs. «Simular» records the run with the Rapier engine (Apache-2.0, loaded only when used); play it back on a timeline with paths, apply any moment to the design as one undo step, and export the data as CSV. An example with a ramp, balls, a pendulum, a turntable and a spring is one click away. The setup is saved in the project.
+- **Physics lab** (since 1.11.0, "Physics lab" button in the toolbar): gravity, a floor, five generic materials (wood, plastic, metal, rubber, ice), moving and fixed shapes, initial speed, hinges with an optional motor (rpm and maximum torque), fixed joints and springs. "Simulate" records the run with the Rapier engine (Apache-2.0, loaded only when used); play it back on a timeline with paths, apply any moment to the design as one undo step, and export the data as CSV. An example with a ramp, balls, a pendulum, a turntable and a spring is one click away. The setup is saved in the project.
 - **Local projects**: autosave, a project list (create, open, rename, duplicate, delete) in IndexedDB, and save/open `.elecvocad.json` files.
 - **Import** STL (binary/ASCII), OBJ and SVG (extruded), choosing the units. **Export** binary/ASCII STL, OBJ, glTF (.glb), SVG (top view), **SVG for laser cutting** (since 1.9.0: top silhouette or a slice at a height, parts in a row or in place, red hairline, real millimetres) and **3MF** (since 1.9.0: one object per part with its colour, written with an own ZIP writer from the published 3MF specification; no compression or print settings). Holes and hidden shapes are not exported; solids are merged into a watertight mesh.
 - Interface in **Spanish** (default) and **English**. Default visual theme **Taller de cobre** (copper workshop) in light (paper and copper), with a night variant; it can be switched to Classic, Engineering blueprint or Block box (`?theme=`, `?scheme=` or the status-bar selectors). Appearance follows `prefers-color-scheme` unless chosen manually. Self-hosted Inter and IBM Plex Mono fonts (OFL-1.1), no external requests. Logo and favicon ("Muesca" variant) in `public/brand/` (see [docs/BRANDING.md](docs/BRANDING.md)).
+
+![The 3D editor with the shapes panel (20 basic shapes) and the workbench example on the workplane](docs/img/readme/en/editor-3d.webp)
 
 Detailed status of each acceptance criterion: [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md).
 
