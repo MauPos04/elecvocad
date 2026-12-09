@@ -17,7 +17,8 @@ async function openCircuits(page: Page, scheme: 'light' | 'dark' = 'light') {
 /** Every catalogue part except the boards and the subcircuit block, laid out in rows without overlap. */
 async function loadGallery(page: Page) {
   return page.evaluate(async () => {
-    const cat = await import('/src/circuits/catalog.ts');
+    const url = '/src/circuits/catalog.ts'; // served by the dev server
+    const cat: any = await import(/* @vite-ignore */ url);
     const skip = new Set(['breadboard_full', 'breadboard_half', 'ev1', 'subckt']);
     const parts: any[] = [];
     let x = 0, y = 0, rowH = 0, i = 0;

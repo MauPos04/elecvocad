@@ -1,7 +1,7 @@
 /** Part catalogue: pins (local grid coordinates), body box, defaults and search tags. All original. */
 import type { CPart, PartType, Pt, PropValue } from './model';
 import { rotatePt } from './model';
-import { capCan, capVolts, dipSwitchN, headerN, stripN, pinoutOf, pkgOf, regPinout, resSize } from './variants';
+import { capCan, capPolar, capVolts, dipSwitchN, headerN, stripN, pinoutOf, pkgOf, regPinout, resSize } from './variants';
 
 export interface PinDef { id: string; name: string; at: Pt }
 export interface PartDef {
@@ -301,7 +301,7 @@ export function bodyOf(part: CPart): [number, number, number, number] {
   }
   if (part.type === 'capacitor') {
     const f = Number(part.props.farads ?? 10e-6);
-    if (f < 1e-6) return b;
+    if (!capPolar(part.props.kind, f)) return b;
     const can = capCan(f, capVolts(part.props.vmax)), w = 2.9 * (can.dia / 6.3), hgt = 2.3 * (can.h / 11);
     return [Math.min(-0.6, 1 - w / 2 - 0.15), -0.6 - hgt, Math.max(2.6, 1 + w / 2 + 0.15), -0.2];
   }
