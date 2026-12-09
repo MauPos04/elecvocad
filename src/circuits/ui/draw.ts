@@ -4,8 +4,9 @@ import { BAND_HEX, C, LED_HEX, WIRE_COLORS } from '../colors';
 import type { CPart, PartType } from '../model';
 import { KEYPAD_KEYS, SCOPE_POINTS, SEG4_DIGITS, SEG7_SEGS, type PartState } from '../sim/circuit';
 import { glyphRows, lcdSize } from '../sim/hd44780';
-import { bulbOf, capCan, capPolar, capVolts, counterGate, dipSwitchN, encPpr, encRatio, expanderAddr, fruitOf, gearRatio, headerN, logicTdiv, parsePattern, patternRate, pinoutOf, pkgOf, regPinout, regulatorOf, relayCoil, RES_WATTS_DEFAULT, resSize, resWatts, seg7Common, solarOf, stripN, wattsLabel, zenerVolts } from '../variants';
+import { bulbOf, capCan, capCode, capPolar, capVolts, counterGate, dipSwitchN, encPpr, encRatio, expanderAddr, fruitOf, gearRatio, headerN, logicTdiv, parsePattern, patternRate, pinoutOf, pkgOf, regPinout, regulatorOf, relayCoil, RES_WATTS_DEFAULT, resSize, resWatts, seg7Common, solarOf, stripN, wattsLabel, zenerVolts } from '../variants';
 import { getLang } from '../../ui/i18n';
+import { shadeOver } from './shade';
 import { s } from './svg';
 
 export interface Drawn { g: SVGGElement; update(st: PartState | undefined, running: boolean): void }
@@ -46,9 +47,19 @@ function resistor(part: CPart, g: SVGGElement): Drawn {
   // ¼ W is the 1.0 drawing (2.6 × 0.84 units); other ratings scale it and spread the leads (variants.ts).
   const sz = resSize(part.props.watts), kl = sz.len / 6.3, kd = sz.dia / 2.4, span = sz.span, len = 2.6 * kl, hh = 0.42 * kd, x0 = (span - len) / 2;
   g.append(lead(0, 0, span, 0));
-  g.append(s('rect', { class: 'cx-body', x: x0, y: -hh, width: len, height: 2 * hh, rx: 0.36 * kd, fill: C.resistorBody, stroke: C.metalDark, 'stroke-width': 0.05 }));
+  // Carbon-film profile: end caps wider than the waist, rounded ends.
+  const x1 = x0 + len, c = 0.6 * kl, n = hh * 0.8, e = Math.min(hh * 0.75, 0.3 * kl), k = 0.16 * kl;
+  const d = `M${x0 + e},${-hh} L${x0 + c - k},${-hh} C${x0 + c},${-hh} ${x0 + c},${-n} ${x0 + c + k},${-n} L${x1 - c - k},${-n} C${x1 - c},${-n} ${x1 - c},${-hh} ${x1 - c + k},${-hh} `
+    + `L${x1 - e},${-hh} Q${x1},${-hh} ${x1},0 Q${x1},${hh} ${x1 - e},${hh} L${x1 - c + k},${hh} C${x1 - c},${hh} ${x1 - c},${n} ${x1 - c - k},${n} `
+    + `L${x0 + c + k},${n} C${x0 + c},${n} ${x0 + c},${hh} ${x0 + c - k},${hh} L${x0 + e},${hh} Q${x0},${hh} ${x0},0 Q${x0},${-hh} ${x0 + e},${-hh} Z`;
+  const body = s('path', { class: 'cx-body', d, fill: C.resistorBody, stroke: C.metalDark, 'stroke-width': 0.04 });
+  g.append(body);
   const ohms = Number(part.props.ohms ?? 1000);
-  resistorBands(ohms).forEach((b, i) => g.append(s('rect', { x: x0 + (0.35 + i * 0.5 + (i === 3 ? 0.25 : 0)) * kl, y: -hh, width: 0.22 * kl, height: 2 * hh, fill: BAND_HEX[b], 'pointer-events': 'none' })));
+  resistorBands(ohms).forEach((b, i) => {
+    const bx = x0 + (0.35 + i * 0.5 + (i === 3 ? 0.25 : 0)) * kl, bw = 0.22 * kl, bh = bx + bw <= x0 + c - k || bx >= x1 - c + k ? hh : n;
+    g.append(s('rect', { x: bx, y: -bh + 0.02, width: bw, height: 2 * bh - 0.04, fill: BAND_HEX[b], 'pointer-events': 'none' }));
+  });
+  g.append(shadeOver(body, 'x'));
   const w = resWatts(part.props.watts);
   g.append(label(span / 2, -hh - 0.28, formatValue(ohms, 'Ω', getLang()) + (w !== RES_WATTS_DEFAULT ? ` ${wattsLabel(w)}` : ''), 0.55, C.boardInk));
   const warn = warnBadge(x0 + len + 0.1, -hh - 0.5);
@@ -71,8 +82,15 @@ function led(part: CPart, g: SVGGElement): Drawn {
   const col = LED_HEX[String(part.props.color ?? 'red')] ?? LED_HEX.red;
   g.append(lead(0, 0, 0, -0.6), lead(1, 0, 1, -0.6));
   const glow = s('circle', { cx: 0.5, cy: -1.25, r: 1.3, fill: col.on, opacity: 0, 'pointer-events': 'none', class: 'cx-glow' });
-  const dome = s('path', { class: 'cx-body', d: 'M-0.2,-0.55 L-0.2,-1.3 A0.7,0.7 0 0 1 1.2,-1.3 L1.2,-0.75 L1.05,-0.55 Z', fill: col.off, stroke: C.metalDark, 'stroke-width': 0.05 });
-  g.append(glow, dome, label(-0.15, 0.85, '+', 0.6, C.boardMuted));
+  // 5 mm epoxy lens: dome, base flange with the flat on the cathode side, lead frame seen through the epoxy.
+  const dome = s('path', { class: 'cx-body', d: 'M-0.32,-0.55 L-0.32,-0.8 L-0.2,-0.8 L-0.2,-1.3 A0.7,0.7 0 0 1 1.2,-1.3 L1.2,-0.8 L1.25,-0.8 L1.25,-0.55 Z', fill: col.off, stroke: C.metalDark, 'stroke-width': 0.05 });
+  const frame = s('g', { 'pointer-events': 'none', opacity: 0.4 },
+    s('path', { d: 'M-0.04,-0.56 L-0.04,-1.12 L0.22,-1.2 L0.22,-1.08 L0.1,-1.04 L0.1,-0.56 Z', fill: C.metalDark }),
+    s('path', { d: 'M0.86,-0.56 L0.86,-1.0 L0.5,-1.12 L0.5,-1.26 L1.0,-1.26 L1.0,-0.56 Z', fill: C.metalDark }),
+    s('path', { d: 'M0.22,-1.18 Q0.42,-1.5 0.66,-1.26', fill: 'none', stroke: C.metalDark, 'stroke-width': 0.03 }));
+  const rim = s('line', { x1: -0.32, y1: -0.8, x2: 1.25, y2: -0.8, stroke: C.shade, 'stroke-opacity': 0.25, 'stroke-width': 0.04, 'pointer-events': 'none' });
+  const streak = s('rect', { x: 0.02, y: -1.72, width: 0.13, height: 0.82, rx: 0.065, fill: C.shine, opacity: 0.55, 'pointer-events': 'none' });
+  g.append(glow, dome, frame, rim, shadeOver(dome, 'y'), streak, label(-0.15, 0.85, '+', 0.6, C.boardMuted));
   const warn = warnBadge(1.6, -1.6), dmg = dmgBadge(0.5, -1.2);
   g.append(warn, dmg);
   pinsOf(part, g);
@@ -82,6 +100,7 @@ function led(part: CPart, g: SVGGElement): Drawn {
       glow.setAttribute('opacity', String(Math.min(0.85, b * 0.85)));
       dome.setAttribute('fill', st?.damaged && running ? C.damaged : b > 0.02 ? col.on : col.off);
       dome.setAttribute('fill-opacity', b > 0.02 ? String(0.55 + 0.45 * Math.min(1, b)) : '1');
+      frame.setAttribute('opacity', b > 0.02 ? String(0.4 * (1 - Math.min(1, b))) : '0.4');
       g.dataset.brightness = b.toFixed(3);
       g.dataset.state = !running ? 'off' : st?.damaged ? 'damaged' : st?.over ? 'over' : b > 0.02 ? 'on' : 'off';
       warn.setAttribute('visibility', running && st?.over && !st.damaged ? 'visible' : 'hidden');
@@ -111,7 +130,9 @@ function ledRgb(part: CPart, g: SVGGElement): Drawn {
 }
 
 function diode(part: CPart, g: SVGGElement): Drawn {
-  g.append(lead(0, 0, 3, 0), s('rect', { class: 'cx-body', x: 0.7, y: -0.35, width: 1.6, height: 0.7, rx: 0.15, fill: C.plastic }), s('rect', { x: 1.95, y: -0.35, width: 0.22, height: 0.7, fill: C.metal, 'pointer-events': 'none' }));
+  // Moulded rectifier body (black, silver cathode band).
+  const body = s('rect', { class: 'cx-body', x: 0.7, y: -0.35, width: 1.6, height: 0.7, rx: 0.2, fill: C.plastic });
+  g.append(lead(0, 0, 3, 0), body, s('rect', { x: 1.95, y: -0.35, width: 0.22, height: 0.7, fill: C.metal, 'pointer-events': 'none' }), shadeOver(body, 'x'));
   pinsOf(part, g);
   return { g, update() {} };
 }
@@ -120,9 +141,15 @@ function battery(part: CPart, g: SVGGElement): Drawn {
   const [x0, y0, x1, y1] = CATALOG[part.type].body;
   const n = Math.min(4, Math.max(1, Number(part.props.count ?? 1)));
   if (part.type === 'coin3v') {
-    g.append(s('circle', { class: 'cx-body', cx: 1, cy: -2, r: 1.6, fill: C.metal, stroke: C.metalDark, 'stroke-width': 0.08 }), label(1, -1.75, '3 V', 0.7, C.boardInk));
+    // Lithium coin cell seen on its + face: stepped rim, stamped marking.
+    const cell = s('circle', { class: 'cx-body', cx: 1, cy: -2, r: 1.6, fill: C.metal, stroke: C.metalDark, 'stroke-width': 0.08 });
+    g.append(cell, s('circle', { cx: 1, cy: -2, r: 1.38, fill: 'none', stroke: C.metalDark, 'stroke-opacity': 0.45, 'stroke-width': 0.05, 'pointer-events': 'none' }),
+      ink(1, -2.25, 'CR2032', 0.42, C.metalDark), label(1, -1.45, '3 V', 0.6, C.boardInk), shadeOver(cell, 'dome'));
   } else {
-    g.append(s('rect', { class: 'cx-body', x: x0, y: y0, width: x1 - x0, height: y1 - y0, rx: 0.3, fill: part.type === 'battery9v' ? C.batteryBody : C.batteryAa, stroke: C.metalDark, 'stroke-width': 0.06 }));
+    const body = s('rect', { class: 'cx-body', x: x0, y: y0, width: x1 - x0, height: y1 - y0, rx: 0.3, fill: part.type === 'battery9v' ? C.batteryBody : C.batteryAa, stroke: C.metalDark, 'stroke-width': 0.06 });
+    g.append(body, shadeOver(body, part.type === 'battery9v' ? 'y' : 'flat'));
+    // 9 V: crimped steel ends of the jacket.
+    if (part.type === 'battery9v') for (const y of [y0, y1 - 0.35]) g.append(s('rect', { x: x0 + 0.05, y, width: x1 - x0 - 0.1, height: 0.35, rx: 0.15, fill: C.metal, 'fill-opacity': 0.8, 'pointer-events': 'none' }));
     g.append(label((x0 + x1) / 2, (y0 + y1) / 2 + 0.3, part.type === 'battery9v' ? '9 V' : `${(1.5 * n).toFixed(1).replace('.', getLang() === 'es' ? ',' : '.')} V`, 0.9, C.batteryLabel));
     if (part.type === 'battery_aa') g.append(label((x0 + x1) / 2, (y0 + y1) / 2 + 1.3, `${n} × AA`, 0.55, C.plasticLight));
   }
@@ -134,9 +161,13 @@ function battery(part: CPart, g: SVGGElement): Drawn {
 }
 
 function button(part: CPart, g: SVGGElement): Drawn {
-  g.append(s('rect', { class: 'cx-body cx-press', x: -0.35, y: -0.35, width: 2.7, height: 2.7, rx: 0.25, fill: C.plastic }));
+  const base = s('rect', { class: 'cx-body cx-press', x: -0.35, y: -0.35, width: 2.7, height: 2.7, rx: 0.25, fill: C.plastic });
+  g.append(base, shadeOver(base, 'flat'));
+  // Tactile switch: steel cover plate with its four corner rivets, round actuator.
+  g.append(s('rect', { x: -0.12, y: -0.12, width: 2.24, height: 2.24, rx: 0.12, fill: C.metal, 'fill-opacity': 0.35, stroke: C.metal, 'stroke-width': 0.05, 'pointer-events': 'none' }));
+  for (const [x, y] of [[0.2, 0.2], [1.8, 0.2], [0.2, 1.8], [1.8, 1.8]]) g.append(s('circle', { cx: x, cy: y, r: 0.13, fill: C.plastic, stroke: C.metal, 'stroke-width': 0.04, 'pointer-events': 'none' }));
   const cap = s('circle', { class: 'cx-body cx-press', cx: 1, cy: 1, r: 0.8, fill: C.metalDark, stroke: C.metal, 'stroke-width': 0.08 });
-  g.append(cap);
+  g.append(cap, s('circle', { cx: 1, cy: 1, r: 0.55, fill: 'none', stroke: C.shade, 'stroke-opacity': 0.25, 'stroke-width': 0.05, 'pointer-events': 'none' }), shadeOver(cap, 'dome'));
   pinsOf(part, g);
   return { g, update(st, running) { cap.setAttribute('fill', running && st?.pressed ? C.deco : C.metalDark); g.dataset.pressed = String(!!st?.pressed); } };
 }
@@ -152,9 +183,12 @@ function slide(part: CPart, g: SVGGElement): Drawn {
 
 function pot(part: CPart, g: SVGGElement): Drawn {
   for (let i = 0; i < 3; i++) g.append(lead(i, 0, i, -0.4));
-  g.append(s('rect', { class: 'cx-body', x: -0.6, y: -2.8, width: 3.2, height: 2.5, rx: 0.3, fill: C.servoBody }));
-  const knob = s('g', { transform: 'translate(1,-1.55)', 'pointer-events': 'none' }, s('circle', { r: 0.95, fill: C.plasticLight, stroke: C.metalDark, 'stroke-width': 0.06 }), s('line', { x1: 0, y1: 0, x2: 0, y2: -0.8, stroke: C.plastic, 'stroke-width': 0.16, 'stroke-linecap': 'round' }));
-  g.append(knob);
+  const body = s('rect', { class: 'cx-body', x: -0.6, y: -2.8, width: 3.2, height: 2.5, rx: 0.3, fill: C.servoBody });
+  g.append(body, shadeOver(body, 'flat'));
+  // Knurled knob (the ridges turn with it) over a fixed shading.
+  const ridges = Array.from({ length: 20 }, (_, i) => { const a = (i / 20) * Math.PI * 2; return s('line', { x1: Math.sin(a) * 0.78, y1: -Math.cos(a) * 0.78, x2: Math.sin(a) * 0.93, y2: -Math.cos(a) * 0.93, stroke: C.metalDark, 'stroke-opacity': 0.6, 'stroke-width': 0.05 }); });
+  const knob = s('g', { transform: 'translate(1,-1.55)', 'pointer-events': 'none' }, s('circle', { r: 0.95, fill: C.plasticLight, stroke: C.metalDark, 'stroke-width': 0.06 }), ...ridges, s('line', { x1: 0, y1: 0, x2: 0, y2: -0.72, stroke: C.plastic, 'stroke-width': 0.16, 'stroke-linecap': 'round' }));
+  g.append(knob, shadeOver(s('circle', { cx: 1, cy: -1.55, r: 0.95 }), 'dome'));
   pinsOf(part, g);
   const upd = (pos: number) => knob.setAttribute('transform', `translate(1,-1.55) rotate(${-135 + 270 * pos})`);
   upd(Number(part.props.pos ?? 0.5));
@@ -264,19 +298,40 @@ function uno(_part: CPart, g: SVGGElement): Drawn {
 function capacitor(part: CPart, g: SVGGElement): Drawn {
   const f = Number(part.props.farads ?? 10e-6);
   const electro = capPolar(part.props.kind, f);
-  g.append(lead(0, 0, 0, -0.6), lead(2, 0, 2, -0.6));
   const vr = capVolts(part.props.vmax);
   let top: number;
   if (electro) {
+    g.append(lead(0, 0, 0, -0.6), lead(2, 0, 2, -0.6));
     // Can size from C·V (variants.ts); 10 µF 25 V (6.3 × 11 mm) is the 2.9 × 2.3 reference drawing.
-    const can = capCan(f, vr), w = 2.9 * (can.dia / 6.3), hgt = 2.3 * (can.h / 11), x = 1 - w / 2;
-    top = -0.5 - hgt;
-    g.append(s('rect', { class: 'cx-body', x, y: top, width: w, height: hgt, rx: 0.35, fill: C.capElectrolytic, stroke: C.metalDark, 'stroke-width': 0.05 }));
-    g.append(s('rect', { x: x + w - 0.7, y: top, width: 0.55, height: hgt, fill: C.capStripe, 'pointer-events': 'none' }), label(x + w - 0.43, top + hgt * 0.6, '−', 0.55, C.capElectrolytic));
+    const can = capCan(f, vr), w = 2.9 * (can.dia / 6.3), hgt = 2.3 * (can.h / 11), x = 1 - w / 2, bot = -0.5;
+    top = bot - hgt;
+    // Aluminium top peeking over the sleeve, rubber seal under it, crimp groove near the bottom.
+    g.append(s('rect', { x: x + 0.22, y: bot - 0.04, width: w - 0.44, height: 0.14, rx: 0.05, fill: C.plastic, 'pointer-events': 'none' }));
+    const body = s('rect', { class: 'cx-body', x, y: top, width: w, height: hgt, rx: 0.3, fill: C.capElectrolytic, stroke: C.metalDark, 'stroke-width': 0.04 });
+    g.append(body);
+    // Polarity stripe on the − side with its row of minus signs.
+    const sx = x + w - 0.68, sw = 0.5;
+    g.append(s('rect', { x: sx, y: top, width: sw, height: hgt, fill: C.capStripe, 'pointer-events': 'none' }));
+    const marks = Math.max(1, Math.floor((hgt - 0.4) / 0.5)), step = (hgt - 0.4) / marks;
+    for (let i = 0; i < marks; i++) g.append(s('rect', { x: sx + sw / 2 - 0.13, y: top + 0.2 + step * (i + 0.5) - 0.035, width: 0.26, height: 0.07, fill: C.capElectrolytic, 'pointer-events': 'none' }));
+    const gy = bot - Math.min(0.42, hgt * 0.18);
+    g.append(s('line', { x1: x, y1: gy, x2: x + w, y2: gy, stroke: C.shade, 'stroke-opacity': 0.35, 'stroke-width': 0.07, 'pointer-events': 'none' }),
+      s('line', { x1: x, y1: gy + 0.07, x2: x + w, y2: gy + 0.07, stroke: C.shine, 'stroke-opacity': 0.3, 'stroke-width': 0.04, 'pointer-events': 'none' }));
+    // Printed rating, read bottom to top as on a real sleeve, when it fits.
+    const text = `${formatValue(f, 'F', getLang())} ${formatValue(vr, 'V', getLang())}`, fs = Math.min(0.42, (w - 0.9) * 0.45);
+    if (fs >= 0.25 && text.length * fs * 0.55 < hgt - 0.6) {
+      const tx = x + (w - 0.7) / 2 + 0.06, ty = top + hgt / 2 - 0.12;
+      g.append(s('text', { x: tx, y: ty, 'font-size': fs, fill: C.capStripe, 'text-anchor': 'middle', 'dominant-baseline': 'middle', 'font-family': 'Inter, system-ui, sans-serif', transform: `rotate(-90 ${tx} ${ty})`, 'pointer-events': 'none' }, text));
+    }
+    g.append(shadeOver(body, 'y'), s('rect', { x: x + 0.28, y: top - 0.1, width: w - 0.56, height: 0.14, rx: 0.06, fill: C.metal, stroke: C.metalDark, 'stroke-width': 0.03, 'pointer-events': 'none' }));
     g.append(label(-0.05, 0.85, '+', 0.6, C.railPos));
   } else {
+    // Dipped ceramic disc: the coating runs down onto the kinked leads; EIA value code printed on the face.
     top = -2.55;
-    g.append(s('ellipse', { class: 'cx-body', cx: 1, cy: -1.55, rx: 1.15, ry: 1, fill: C.capCeramic, stroke: C.metalDark, 'stroke-width': 0.05 }));
+    for (const [px, bx] of [[0, 0.62], [2, 1.38]]) g.append(s('polyline', { points: `${px},0 ${px},-0.32 ${bx},-0.78`, fill: 'none', stroke: C.metal, 'stroke-width': 0.12, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'pointer-events': 'none' }));
+    g.append(s('path', { d: 'M0.2,-1.3 C0.3,-0.78 0.45,-0.66 0.62,-0.68 L1.38,-0.68 C1.55,-0.66 1.7,-0.78 1.8,-1.3 Z', fill: C.capCeramic, stroke: C.metalDark, 'stroke-width': 0.04, 'pointer-events': 'none' }));
+    const disc = s('ellipse', { class: 'cx-body', cx: 1, cy: -1.58, rx: 1.12, ry: 0.97, fill: C.capCeramic, stroke: C.metalDark, 'stroke-width': 0.05 });
+    g.append(disc, s('text', { x: 1, y: -1.38, 'font-size': 0.6, fill: C.plastic, 'fill-opacity': 0.75, 'text-anchor': 'middle', 'font-family': '"IBM Plex Mono", ui-monospace, monospace', 'font-weight': 600, 'pointer-events': 'none' }, capCode(f)), shadeOver(disc, 'dome'));
   }
   g.append(label(1, top - 0.25, `${formatValue(f, 'F', getLang())} ${formatValue(vr, 'V', getLang())}`, 0.5, C.boardInk));
   const warn = warnBadge(2.6, top - 0.2);
@@ -287,8 +342,15 @@ function capacitor(part: CPart, g: SVGGElement): Drawn {
 
 function inductor(part: CPart, g: SVGGElement): Drawn {
   g.append(lead(0, 0, 4, 0));
-  g.append(s('rect', { class: 'cx-body', x: 0.7, y: -0.5, width: 2.6, height: 1, rx: 0.25, fill: C.ferrite, stroke: C.metalDark, 'stroke-width': 0.05 }));
-  for (let i = 0; i < 6; i++) g.append(s('ellipse', { cx: 0.95 + i * 0.42, cy: 0, rx: 0.16, ry: 0.52, fill: 'none', stroke: C.copper, 'stroke-width': 0.12, 'pointer-events': 'none' }));
+  // Ferrite drum with enamelled copper turns: back of each turn darker, front with a highlight.
+  const core = s('rect', { class: 'cx-body', x: 0.7, y: -0.5, width: 2.6, height: 1, rx: 0.25, fill: C.ferrite, stroke: C.metalDark, 'stroke-width': 0.05 });
+  g.append(core);
+  for (let i = 0; i < 6; i++) {
+    const cx = 0.95 + i * 0.42;
+    g.append(s('ellipse', { cx, cy: 0, rx: 0.16, ry: 0.52, fill: 'none', stroke: C.copper, 'stroke-width': 0.13, 'pointer-events': 'none' }),
+      s('path', { d: `M${cx + 0.02},-0.46 Q${cx + 0.15},0 ${cx + 0.02},0.46`, fill: 'none', stroke: C.shine, 'stroke-opacity': 0.35, 'stroke-width': 0.04, 'pointer-events': 'none' }));
+  }
+  g.append(shadeOver(core, 'x'));
   g.append(label(2, -0.8, formatValue(Number(part.props.henries ?? 10e-3), 'H', getLang()), 0.55, C.boardInk));
   pinsOf(part, g);
   return { g, update() {} };
@@ -302,15 +364,19 @@ function transistor(part: CPart, g: SVGGElement): Drawn {
   let warn: SVGElement;
   if (pkg === 'to92') {
     for (let i = 0; i < 3; i++) g.append(lead(i, 0, i, -0.45));
-    g.append(s('path', { class: 'cx-body', d: 'M-0.5,-0.45 L-0.5,-1.0 A1.5,0.9 0 0 1 2.5,-1.0 L2.5,-0.45 Z', fill: C.plastic }));
-    g.append(ink(1, -0.75, name, 0.45, C.plasticLight));
+    const body = s('path', { class: 'cx-body', d: 'M-0.5,-0.45 L-0.5,-1.0 A1.5,0.9 0 0 1 2.5,-1.0 L2.5,-0.45 Z', fill: C.plastic });
+    // Flat face toward the viewer, ejector-pin dimple, printed type.
+    g.append(body, s('circle', { cx: 0.15, cy: -1.15, r: 0.12, fill: C.shade, 'fill-opacity': 0.35, 'pointer-events': 'none' }), ink(1, -0.75, name, 0.45, C.plasticLight), shadeOver(body, 'y'));
     warn = warnBadge(2.4, -1.8);
   } else {
-    for (let i = 0; i < 3; i++) g.append(lead(i, 0, i, -0.5));
-    g.append(s('rect', { class: 'cx-body', x: -0.8, y: -4.5, width: 3.6, height: 1.6, rx: 0.1, fill: C.metal, stroke: C.metalDark, 'stroke-width': 0.05 }),
-      s('circle', { cx: 1, cy: -3.75, r: 0.38, fill: C.metalDark, 'pointer-events': 'none' }));
-    g.append(s('rect', { class: 'cx-body', x: -0.8, y: -3, width: 3.6, height: 2.5, rx: 0.1, fill: C.plastic }));
-    g.append(ink(1, -1.5, name, 0.5, C.plasticLight));
+    // Leads with their wider shoulders, tinned tab with its mounting hole, moulded body.
+    for (let i = 0; i < 3; i++) g.append(lead(i, 0, i, -0.5), s('rect', { x: i - 0.13, y: -0.85, width: 0.26, height: 0.4, fill: C.metal, 'pointer-events': 'none' }));
+    const tab = s('rect', { class: 'cx-body', x: -0.8, y: -4.5, width: 3.6, height: 1.6, rx: 0.1, fill: C.metal, stroke: C.metalDark, 'stroke-width': 0.05 });
+    g.append(tab, shadeOver(tab, 'flat'), s('circle', { cx: 1, cy: -3.75, r: 0.38, fill: C.metalDark, 'pointer-events': 'none' }),
+      s('circle', { cx: 1, cy: -3.75, r: 0.38, fill: 'none', stroke: C.shine, 'stroke-opacity': 0.5, 'stroke-width': 0.05, 'stroke-dasharray': '0.6 1.8', 'pointer-events': 'none' }));
+    const body = s('rect', { class: 'cx-body', x: -0.8, y: -3, width: 3.6, height: 2.5, rx: 0.1, fill: C.plastic });
+    g.append(body, s('line', { x1: -0.8, y1: -2.75, x2: 2.8, y2: -2.75, stroke: C.shine, 'stroke-opacity': 0.12, 'stroke-width': 0.05, 'pointer-events': 'none' }));
+    g.append(ink(1, -1.5, name, 0.5, C.plasticLight), shadeOver(body, 'flat'));
     warn = warnBadge(2.6, -4.7);
   }
   letters.split('').forEach((n, i) => g.append(label(i, 0.85, n, 0.45, C.boardMuted)));
@@ -415,8 +481,13 @@ const CHIP_TEXT: Partial<Record<PartType, string>> = {
 function chip(part: CPart, g: SVGGElement): Drawn {
   const [x0, y0, x1, y1] = CATALOG[part.type].body;
   const pins = pinDefs(part), half = pins.length / 2;
-  for (const q of pins) g.append(lead(q.at[0], q.at[1], q.at[0], q.at[1] < -1 ? y0 : y1));
-  g.append(s('rect', { class: 'cx-body', x: x0, y: y0, width: x1 - x0, height: y1 - y0, rx: 0.08, fill: C.boardChip, stroke: C.metalDark, 'stroke-width': 0.04 }));
+  for (const q of pins) {
+    const up = q.at[1] < -1, edge = up ? y0 : y1;
+    // DIP leg: wide shoulder at the moulding, then the narrow lead.
+    g.append(lead(q.at[0], q.at[1], q.at[0], edge), s('rect', { x: q.at[0] - 0.2, y: up ? edge - 0.26 : edge, width: 0.4, height: 0.26, rx: 0.04, fill: C.metal, stroke: C.metalDark, 'stroke-width': 0.02, 'pointer-events': 'none' }));
+  }
+  const body = s('rect', { class: 'cx-body', x: x0, y: y0, width: x1 - x0, height: y1 - y0, rx: 0.08, fill: C.boardChip, stroke: C.metalDark, 'stroke-width': 0.04 });
+  g.append(body, shadeOver(body, 'flat'), s('rect', { x: x0 + 0.14, y: y0 + 0.14, width: x1 - x0 - 0.28, height: y1 - y0 - 0.28, rx: 0.06, fill: 'none', stroke: C.shine, 'stroke-opacity': 0.1, 'stroke-width': 0.04, 'pointer-events': 'none' }));
   g.append(s('path', { d: `M${x0},${(y0 + y1) / 2 - 0.3} A0.3,0.3 0 0 1 ${x0},${(y0 + y1) / 2 + 0.3}`, fill: C.plasticLight, 'pointer-events': 'none' }));
   g.append(s('circle', { cx: x0 + 0.3, cy: y1 - 0.25, r: 0.1, fill: C.plasticLight, 'pointer-events': 'none' }));
   g.append(ink((x0 + x1) / 2 + 0.15, (y0 + y1) / 2 + 0.2, CHIP_TEXT[part.type] ?? '', 0.55, C.plasticLight));
@@ -685,7 +756,12 @@ function irReceiver(part: CPart, g: SVGGElement): Drawn {
 }
 
 function zener(part: CPart, g: SVGGElement): Drawn {
-  g.append(lead(0, 0, 3, 0), s('rect', { class: 'cx-body', x: 0.7, y: -0.35, width: 1.6, height: 0.7, rx: 0.15, fill: C.capCeramic }), s('rect', { x: 1.95, y: -0.35, width: 0.22, height: 0.7, fill: C.plastic, 'pointer-events': 'none' }));
+  // Glass body: the lead slugs and the die show through; black cathode band.
+  const body = s('rect', { class: 'cx-body', x: 0.7, y: -0.35, width: 1.6, height: 0.7, rx: 0.3, fill: C.capCeramic, 'fill-opacity': 0.85, stroke: C.metalDark, 'stroke-width': 0.03 });
+  g.append(lead(0, 0, 3, 0), body,
+    s('rect', { x: 0.85, y: -0.13, width: 0.5, height: 0.26, rx: 0.06, fill: C.metal, 'pointer-events': 'none' }), s('rect', { x: 1.6, y: -0.13, width: 0.45, height: 0.26, rx: 0.06, fill: C.metal, 'pointer-events': 'none' }),
+    s('rect', { x: 1.38, y: -0.1, width: 0.18, height: 0.2, fill: C.metalDark, 'pointer-events': 'none' }),
+    s('rect', { x: 1.95, y: -0.35, width: 0.22, height: 0.7, fill: C.plastic, 'pointer-events': 'none' }), shadeOver(body, 'x'));
   g.append(label(1.5, -0.65, `${String(zenerVolts(part.props.vz)).replace('.', getLang() === 'es' ? ',' : '.')} V`, 0.5, C.boardInk));
   pinsOf(part, g);
   return { g, update(st, running) { g.dataset.volts = running && st?.volts !== undefined ? st.volts.toFixed(3) : ''; } };
@@ -1156,7 +1232,15 @@ const DRAW: Record<PartType, (p: CPart, g: SVGGElement) => Drawn> = {
   i2c_analyzer: i2cAnalyzer, spi_analyzer: spiAnalyzer, voltmeter: meter, ammeter: meter, port, subckt,
 };
 
+/** Large flat boards keep a plain body; every other part without its own shading gets a soft one on its body. */
+const NO_AUTO_SHADE = new Set<PartType>(['breadboard_full', 'breadboard_half', 'ev1']);
+
 export function drawPart(part: CPart): Drawn & { setPos?: (p: number) => void } {
   const g = s('g', { class: `cx-part cx-${part.type}`, 'data-part': part.id, 'data-type': part.type, transform: `translate(${part.x},${part.y}) rotate(${part.rot})` });
-  return DRAW[part.type](part, g);
+  const d = DRAW[part.type](part, g);
+  if (!NO_AUTO_SHADE.has(part.type) && !g.querySelector('[data-shade]')) {
+    const body = g.querySelector<SVGElement>('.cx-body:not([pointer-events=none])');
+    if (body && body.tagName !== 'g') body.after(shadeOver(body, body.tagName === 'circle' || body.tagName === 'ellipse' ? 'dome' : 'flat'));
+  }
+  return d;
 }

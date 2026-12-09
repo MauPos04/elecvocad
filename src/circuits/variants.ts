@@ -111,6 +111,15 @@ export const FRUITS: Record<string, { volts: number; ohms: number }> = { lemon: 
 export const fruitOf = (v: unknown) => FRUITS[String(v)] ?? FRUITS.lemon;
 /** Capacitor dielectric: automatic (electrolytic from 1 µF, the 1.0–1.5 behaviour), ceramic or electrolytic. */
 export const CAP_KINDS = ['auto', 'ceramic', 'electrolytic'] as const;
+/** EIA three-character code printed on small ceramic capacitors: two digits and a power of ten in pF (104 = 100 nF), «4R7» below 10 pF. */
+export function capCode(farads: number): string {
+  const pf = farads * 1e12;
+  if (!(pf > 0)) return '';
+  if (pf < 10) return pf.toFixed(1).replace('.', 'R');
+  let e = Math.floor(Math.log10(pf)) - 1, m = Math.round(pf / 10 ** e);
+  if (m >= 100) { m = Math.round(m / 10); e++; }
+  return `${m}${e}`;
+}
 export const capPolar = (kind: unknown, farads: number): boolean => (kind === 'ceramic' ? false : kind === 'electrolytic' ? true : farads >= 1e-6);
 
 // ---------------------------------------------------------------- 1.7.0

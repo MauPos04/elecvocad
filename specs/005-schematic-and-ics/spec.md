@@ -40,4 +40,4 @@ After LEDs, resistors and transistors, a learner meets chips: logic gates, the 5
 - Op-amp output current is drawn from the ground reference, not from the supply pins (the supplies only see a 100 kΩ quiescent load).
 - Seven-segment display: no per-segment damage model (over-current raises the LED alert for the whole display).
 - `shiftIn()` raises the clock before it reads, as the board library does; with a 595 the first bit read is therefore bit 6.
-- Schematic: automatic placement keeps the breadboard arrangement; lines may cross; no manual editing.
+- Schematic: automatic placement keeps the breadboard arrangement as far as symbols do not overlap; no manual editing. Since 1.11.1 the wires are routed on a 0.05 in grid around symbols, pins and power glyphs (A* with bend and crossing costs; lines of different nets cross only at right angles and never overlap), ground and supply glyphs point away from their symbol, and only the board pins that another part uses are drawn, on the side of their partners. Checked on every example and tutorial by `tests/unit/schematic1111.test.ts`.

@@ -258,6 +258,8 @@ body.mode-circuit #app { visibility: hidden; }
 .cx-pcb-svg.routing .cx-pcb-fp { cursor: crosshair; }
 .cx-pcb-ref { font-family: var(--font-mono, monospace); }
 .cx-pcb-panel { position: absolute; top: 8px; right: 8px; bottom: 44px; width: 250px; overflow: auto; padding: 8px 10px; border: 1px solid var(--cx-border); border-radius: 8px; background: var(--cx-surface); color: var(--cx-text); font-size: 13px; display: flex; flex-direction: column; gap: 6px; }
+/* In the scrolling column every row keeps its own height (a long English label wraps instead of being clipped). */
+.cx-pcb-panel > * { flex-shrink: 0; }
 .cx-pcb-panel h3 { margin: 0; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--cx-text-muted); }
 .cx-pcb-panel .cx-field { display: flex; flex-direction: column; gap: 2px; }
 .cx-pcb-panel .cx-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }

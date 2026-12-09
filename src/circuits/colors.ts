@@ -34,7 +34,7 @@ function build(t: Theme) {
     batteryBody: p.batteryBody, batteryLabel: p.batteryLabel, batteryAa: p.batteryAa, servoBody: p.servoBody, servoArm: p.servoArm,
     motorBody: p.motorBody, piezoBody: p.piezoBody, ldrBody: p.ldrBody, ldrTrace: p.ldrTrace, tmpBody: p.tmpBody,
     glow: p.glow, damaged: p.damaged,
-    capCeramic: p.capCeramic, capElectrolytic: p.capElectrolytic, capStripe: p.capStripe, ferrite: p.ferrite,
+    capCeramic: p.capCeramic, capElectrolytic: p.capElectrolytic, capStripe: p.capStripe, ferrite: p.ferrite, shine: p.shine, shade: p.shade,
     scopeScreen: p.scopeScreen, scopeGrid: p.scopeGrid, scopeTrace1: p.scopeTrace1, scopeTrace2: p.scopeTrace2,
     pcbBoard: p.pcbBoard, pcbCopperF: p.pcbCopperF, pcbCopperB: p.pcbCopperB, pcbPad: p.pcbPad, pcbSilk: p.pcbSilk, pcbDrill: p.pcbDrill, pcbRats: p.pcbRats, pcbDrc: p.pcbDrc,
     solarCell: p.solarCell, fruitLemon: p.fruitLemon, fruitPotato: p.fruitPotato, bulbGlass: p.bulbGlass, bulbGlow: p.bulbGlow, sensorFilm: p.sensorFilm, pirDome: p.pirDome,
