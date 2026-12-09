@@ -1,6 +1,6 @@
 # STATUS
 
-Living snapshot of the repository. Rewrite the current-state sections when they change. Do not append a diary here. Last reviewed: **2026-12-09** (1.11.1 on `development`: routed schematic wires, new README screenshots, breadboard drawings and 3D capacitors with volume and real-part detail; `main` carries 1.11.0).
+Living snapshot of the repository. Rewrite the current-state sections when they change. Do not append a diary here. Last reviewed: **2026-12-09** (1.11.1 on `development` and `main`: routed schematic wires, new README screenshots, breadboard drawings and 3D capacitors with volume and real-part detail).
 
 ## Product focus (since 2026-12-07)
 
@@ -13,7 +13,7 @@ Elecvocad is a **circuit simulator with the EV-1 board and a 3D view**. Circuits
 
 | Item | State |
 |---|---|
-| Release | **1.11.1** on `development` (P-412, after checks, build, the full Playwright suite and CI); `main` carries **1.11.0**, the end of the phased plan 1.1.0–1.11.0 (`ROADMAP.md` P-401…P-411). Each change goes work branch → `development` with checks, build, full Playwright and CI green; `development` → `main` only when decided. See `CHANGELOG.md`. |
+| Release | **1.11.1** on `development` and `main` (P-412, after checks, build, the full Playwright suite and CI), after the phased plan 1.1.0–1.11.0 (`ROADMAP.md` P-401…P-411). Each change goes work branch → `development` with checks, build, full Playwright and CI green, then `development` → `main`. See `CHANGELOG.md`. |
 | Public remote | Public GitHub repository with `main` (release line) and `development` (integration). Never `git push --all`; other local branches are work in progress. |
 | App version | `1.11.1` in `package.json`, `package-lock.json` and `src/config.ts` |
 | License | Apache-2.0, NOTICE holder "The Elecvocad Authors" |
