@@ -3,9 +3,9 @@
  * axial inductor, TO-92 bipolar transistor, TO-220 MOSFET, and the two bench instruments (generator, oscilloscope).
  * Dimensions are generic, drawn from common package sizes; colours come from the theme.
  */
-import { CylinderGeometry, Group, Mesh, SphereGeometry, TorusGeometry } from 'three';
+import { CylinderGeometry, Group, Mesh, SphereGeometry, TorusGeometry, Vector3, type Material } from 'three';
 import { CATALOG, pinsOf } from '../../circuits/catalog';
-import { capCan, capVolts, pkgOf } from '../../circuits/variants';
+import { capCan, capPolar, capVolts, pkgOf } from '../../circuits/variants';
 import type { CPart } from '../../circuits/model';
 import { C } from '../colors3d';
 import { PITCH } from '../layout';
@@ -14,28 +14,53 @@ import { box, cyl } from './util';
 
 const legs = (part: CPart, mats: BuildCtx['mats'], h: number) => pinsOf(part).map((p) => cyl(p.at[0] * PITCH, -2, p.at[1] * PITCH, 0.3, h + 2, mats.get(C.metal, 'metal'), 8));
 
+/** A straight round lead between two points (kinked legs). */
+function rod(a: [number, number, number], b: [number, number, number], r: number, mat: Material): Mesh {
+  const d = new Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), m = new Mesh(new CylinderGeometry(r, r, d.length(), 8), mat);
+  m.position.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
+  m.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), d.normalize());
+  return m;
+}
+
 export function capacitorModel(part: CPart, { mats }: BuildCtx): PartModel {
   const group = new Group();
   const cx = PITCH; // between the two pins (0 and 2 steps)
   const farads = Number(part.props.farads ?? 10e-6);
-  const electrolytic = farads >= 1e-6;
-  if (electrolytic) {
+  if (capPolar(part.props.kind, farads)) {
     // Can size from capacitance × rated voltage (typical radial sizes, variants.ts).
-    const { dia, h } = capCan(farads, capVolts(part.props.vmax)), r = dia / 2;
+    const { dia, h } = capCan(farads, capVolts(part.props.vmax)), r = dia / 2, sleeve = mats.get(C.capElectrolytic, 'plastic');
     group.add(...legs(part, mats, 2));
-    const can = cyl(cx, 2, 0, r, h, mats.get(C.capElectrolytic, 'plastic'), 24);
+    // Rubber seal, sleeved can with its crimp groove, sleeve rolled over the top edge.
+    group.add(cyl(cx, 1.6, 0, r - 0.35, 0.5, mats.get(C.plastic, 'matte'), 24));
+    const can = cyl(cx, 2, 0, r, h - 0.2, sleeve, 32);
     can.name = 'cap-electrolytic';
     can.userData.size = [dia, h];
-    // Negative stripe on the − side (pin 2, +x).
-    const stripe = box(cx + r - 0.75, 2.4, -r * 0.35, cx + r + 0.05, 2 + h - 0.2, r * 0.35, mats.get(C.capStripe, 'matte'));
+    const groove = new Mesh(new TorusGeometry(r - 0.05, 0.16, 8, 32), mats.get(C.plastic, 'plastic'));
+    groove.rotation.x = Math.PI / 2; groove.position.set(cx, 2 + Math.min(1.6, h * 0.16), 0);
+    const roll = new Mesh(new TorusGeometry(r - 0.22, 0.22, 8, 32), sleeve);
+    roll.rotation.x = Math.PI / 2; roll.position.set(cx, 1.8 + h, 0);
+    // Polarity stripe: a band of the sleeve on the − side (pin 2, +x), with its column of minus signs.
+    const sh = h - 0.9, span = Math.min(0.55, 1.6 / r);
+    const sg = new CylinderGeometry(r + 0.02, r + 0.02, sh, 10, 1, true, Math.PI / 2 - span, 2 * span).translate(-r, 0, 0);
+    const stripe = new Mesh(sg, mats.get(C.capStripe, 'matte'));
+    stripe.position.set(cx + r, 2.4 + sh / 2, 0);
     stripe.name = 'cap-stripe';
-    const top = cyl(cx, 2 + h, 0, r - 0.25, 0.12, mats.get(C.metal, 'metal'), 24);
-    group.add(can, stripe, top);
+    const minus = mats.get(C.capElectrolytic, 'matte'), n = Math.max(2, Math.floor(sh / 2.2));
+    for (let k = 0; k < n; k++) group.add(box(cx + r - 0.02, 2.4 + (sh * (k + 0.5)) / n - 0.15, -0.5, cx + r + 0.08, 2.4 + (sh * (k + 0.5)) / n + 0.15, 0.5, minus));
+    // Aluminium top with the stamped vent cross.
+    const top = cyl(cx, 1.9 + h, 0, r - 0.3, 0.12, mats.get(C.metal, 'metal'), 32);
+    const vent = mats.get(C.metalDark, 'metal'), vr = (r - 0.6) * 0.8;
+    group.add(can, groove, roll, stripe, top, box(cx - vr, 2.02 + h, -0.08, cx + vr, 2.08 + h, 0.08, vent), box(cx - 0.08, 2.02 + h, -vr, cx + 0.08, 2.08 + h, vr, vent));
   } else {
-    group.add(...legs(part, mats, 3));
-    const disc = new Mesh(new CylinderGeometry(2.6, 2.6, 1.6, 24), mats.get(C.capCeramic, 'plastic'));
-    disc.rotation.x = Math.PI / 2; disc.position.set(cx, 6.5, 0); disc.name = 'cap-ceramic';
-    group.add(disc);
+    // Dipped ceramic disc: lens-shaped body, the coating runs down onto the kinked legs.
+    const metal = mats.get(C.metal, 'metal'), coat = mats.get(C.capCeramic, 'plastic');
+    group.add(...legs(part, mats, 1.5));
+    for (const [x, bx] of [[0, cx - 1.1], [2 * PITCH, cx + 1.1]]) group.add(rod([x, 1.5, 0], [bx, 3.6, 0], 0.3, metal));
+    const disc = new Mesh(new SphereGeometry(2.6, 28, 16), coat);
+    disc.scale.set(1, 1, 0.38); disc.position.set(cx, 6.4, 0); disc.name = 'cap-ceramic';
+    const drip = new Mesh(new CylinderGeometry(1.9, 1.0, 2.2, 20), coat);
+    drip.scale.set(1, 1, 0.45); drip.position.set(cx, 4.4, 0);
+    group.add(disc, drip);
   }
   return { group };
 }

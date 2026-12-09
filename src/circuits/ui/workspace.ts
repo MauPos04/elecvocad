@@ -27,6 +27,7 @@ import { buildSchematic } from './schematic';
 import { SerialPlotter } from './plotter';
 import { LCD_SIZES } from '../sim/hd44780';
 import { s } from './svg';
+import { partDefs } from './shade';
 import { h, download, sanitizeFileName } from '../../ui/dom';
 import { getLang } from '../../ui/i18n';
 import type { CameraPreset, Circuit3DView } from '../../circuit3d';
@@ -131,6 +132,8 @@ export class CircuitWorkspace {
   /** The theme or scheme changed: repaint everything that was drawn with literal colours (grid, parts, wires). */
   refreshTheme() {
     this.el.querySelectorAll('#cx-grid circle').forEach((c) => c.setAttribute('fill', C.canvasGrid));
+    const defs = this.svg.querySelector('defs');
+    if (defs) { defs.querySelectorAll('[id^=cx-sh-]').forEach((d) => d.remove()); defs.append(...partDefs()); }
     this.renderDoc();
     this.v3d?.refreshTheme();
     this.pcb.render();
@@ -210,7 +213,7 @@ export class CircuitWorkspace {
 
     // Canvas
     this.svg = s('svg', { class: 'cx-svg', 'data-testid': 'cx-canvas', tabindex: 0, role: 'application', 'aria-label': ct('modeCircuit') });
-    const defs = s('defs', {}, s('pattern', { id: 'cx-grid', width: 1, height: 1, patternUnits: 'userSpaceOnUse' }, s('circle', { cx: 0, cy: 0, r: 0.06, fill: C.canvasGrid })));
+    const defs = s('defs', {}, s('pattern', { id: 'cx-grid', width: 1, height: 1, patternUnits: 'userSpaceOnUse' }, s('circle', { cx: 0, cy: 0, r: 0.06, fill: C.canvasGrid })), ...partDefs());
     this.world = s('g', {});
     this.world.append(s('rect', { x: -2000, y: -2000, width: 4000, height: 4000, fill: 'url(#cx-grid)', class: 'cx-bg' }));
     this.partsLayer = s('g', {}); this.wiresLayer = s('g', {}); this.overlay = s('g', {});

@@ -15,3 +15,4 @@ Checkbox state is relative to `development` after the 1.2.0 merge (2026-12-07).
 - [x] Six examples
 - [x] Unit and e2e tests; light/night/English/3D screenshots; performance measured
 - [x] Docs: acceptance rows, COMPLIANCE register, CHANGELOG, STATUS, ROADMAP, README (EN/ES)
+- [x] 1.11.1: routed schematic wires (around symbols and pins, no overlaps between nets), glyphs outward, board pins only when used; geometric unit tests over all examples and tutorials

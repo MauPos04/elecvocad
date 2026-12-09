@@ -2,6 +2,17 @@
 
 Format based on Keep a Changelog. SemVer. Changes before 1.0.1 are in the git history.
 
+## [1.11.1] - 2026-12-09
+### Changed
+- **Schematic wiring**: the wires are routed on a 0.05 in grid around the symbols, the pins and the power glyphs (A* over grid point and heading, with a cost for bends and crossings; nets drawn shortest first, each as one connected tree). Lines of different nets cross only at right angles, never run on top of each other and never end on another net's wire. Ground and supply glyphs point away from their symbol; symbols are placed without overlapping; the EV-1 shows only the pins that another part uses, on the side of the parts they go to. `tests/unit/schematic1111.test.ts` checks the geometry of every example and tutorial (orthogonal segments, no segment through a symbol, a glyph or another net's pin, every net connected, nothing left unrouted, under 5 s for all examples).
+- **Breadboard drawings with volume and real-part detail** (own procedural designs; no artwork from other simulators): shared light-and-shade gradients from two new theme tokens (`shine`, `shade`) over every part body, letting the pointer through; electrolytic can with a row of minus signs on the stripe, crimp groove, rubber seal, aluminium top and printed rating; ceramic disc with its EIA code (104 = 100 nF) and the coating run down onto kinked legs; carbon-film resistor profile with the bands following it; 5 mm LED with the base flange flat on the cathode side and the lead frame seen through the epoxy; glass zener; TO-92 and TO-220 details; tactile switch plate; knurled potentiometer knob; coin cell and 9 V jacket; DIP legs with shoulders.
+- **3D capacitors**: electrolytic with rubber seal, crimp groove, sleeve rolled over the edge, curved stripe with minus signs and a vent cross on the top; ceramic as a domed disc with the coating over kinked legs.
+- **README screenshots** (English and Spanish, each in its own language): oscilloscope, 3D circuit view, PCB 2D and 3D, 3D editor; captured by `scripts/capture-readme.mjs`.
+
+### Fixed
+- A ceramic capacitor of 1 µF or more (kind «cerámico») was drawn as an electrolytic can in 3D and given a can-sized body; it is now a disc everywhere.
+- The export button of the PCB panel no longer clips its English label.
+
 ## [1.11.0] - 2026-12-07
 ### Added
 - **Physics lab** in the 3D editor (button «Física» in the toolbar): a panel to set gravity (m/s², 0–50), duration (0.5–20 s) and a floor with its material, then press «Simular». The engine is Rapier (`@dimforge/rapier3d-compat` 0.21, Apache-2.0), loaded on the first run as a separate chunk (ADR 0021). The world is in millimetres, grams and seconds, computed at 120 Hz and recorded at 60 frames per second, up to 80 bodies.

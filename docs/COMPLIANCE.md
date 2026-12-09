@@ -290,3 +290,18 @@ Una dependencia de ejecución nueva: `@dimforge/rapier3d-compat` 0.21.0 (Apache-
 | Placa con Wi-Fi (ESP32 / ESP8266) | Evaluación | **No se entrega.** El fork de QEMU de Espressif es GPL-2.0; `esp32-emu` se declara MIT pero incluye la ROM de arranque propietaria de Espressif (firmware de terceros), requiere aislamiento de origen cruzado y un puente WebSocket a una pasarela (servidor) | — | ADR 0022, ROADMAP P-310 |
 
 Revisión de la fase 1.11.0: sin hallazgos. No se usó código, modelos, texturas ni textos de otros laboratorios o simuladores de física, ni firmware de terceros. No se añadió servidor ni conexión de red: el motor viaja dentro del propio sitio. La física se guarda con el proyecto en el navegador. Las placas tipo micro:bit y con Wi-Fi no se añadieron por falta de un emulador con licencia permitida y sin firmware de terceros (ROADMAP P-309 y P-310).
+
+### 1.11.1 — Rutado del esquema, capturas del README y detalle de las piezas
+
+Sin dependencias nuevas (61 de ejecución + 3 vendorizadas + 98 de desarrollo). `npm run licenses`, `check:compliance`, `check:brand` y `check:theme` en verde sin cambios en los scripts.
+
+| Elemento | Tipo | Origen | Licencia / base | Referencia |
+|---|---|---|---|---|
+| Rutado del esquema (`src/circuits/ui/schematic.ts`) | Código | Propio: búsqueda A* en rejilla escrita desde cero | Propio (Apache-2.0) | specs/005 |
+| Dibujos 2D de piezas con volumen y detalle (`src/circuits/ui/draw.ts`, `shade.ts`) | Diseño / código | Propios, dibujados a partir del aspecto de componentes reales genéricos (lata electrolítica, disco cerámico con código EIA, resistencia de película de carbono, LED de 5 mm, encapsulados TO-92, TO-220 y DIP). Otros simuladores se miraron solo como referencia del nivel de realismo; no se copió arte, iconos, colores ni código | Propio (Apache-2.0) | — |
+| Tokens `shine` y `shade` (`src/theme/`) | Diseño | Propios, solo en `src/theme/` | Propio (Apache-2.0) | docs/THEMING.md |
+| Modelos 3D de condensadores (`src/circuit3d/models/analog.ts`) | Código | Propios, procedurales con three.js | Propio (Apache-2.0) | — |
+| Código EIA de condensadores (`capCode`) | Datos | Convención pública de marcado (dos cifras y potencia de diez en pF) | — | — |
+| Capturas del README (`docs/img/readme/{en,es}/*.webp`) | Imagen | Capturas de la propia app generadas por `scripts/capture-readme.mjs` | Propio (Apache-2.0) | — |
+
+Revisión de la fase 1.11.1: sin hallazgos. Sin servidor ni red nuevos; la placa sigue apareciendo como EV-1.
