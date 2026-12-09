@@ -117,6 +117,8 @@ export interface ThemeParts {
   instrumentBody: CssColor; instrumentDisplay: CssColor; instrumentInk: CssColor;
   /** Ceramic and electrolytic capacitor bodies, the electrolytic polarity stripe, inductor ferrite. */
   capCeramic: CssColor; capElectrolytic: CssColor; capStripe: CssColor; ferrite: CssColor;
+  /** Light and shadow laid over part bodies at low opacity to give them volume (cylinders, domes, flat faces). */
+  shine: CssColor; shade: CssColor;
   /** Oscilloscope screen, graticule and the two channel traces (Okabe–Ito yellow and sky blue). */
   scopeScreen: CssColor; scopeGrid: CssColor; scopeTrace1: CssColor; scopeTrace2: CssColor;
   /** Character LCD glass with the backlight on / off, and its dot colour, for the blue and the yellow-green panels. */
