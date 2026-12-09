@@ -28,13 +28,22 @@ const select = (page: Page, type: string, i = 0) => page.evaluate(([t, k]) => {
   const c = (window as any).__elecvocadCircuits; const p = c.store.doc.parts.filter((x: any) => x.type === t)[k as number]; c.store.select({ parts: [p.id], wires: [] });
 }, [type, i] as const);
 const serial = (page: Page) => page.evaluate(() => (window as any).__elecvocadCircuits.ws.serialText as string);
-async function press(page: Page, sel: string, ms = 150) {
+const simUs = (page: Page) => page.evaluate(() => Number(document.querySelector('[data-testid=cx-time]')?.getAttribute('data-us') ?? 0));
+/**
+ * Press and hold until the simulation has run `simMs` with the button down, then release and let it run `simMs` again
+ * (or stop waiting once `stopped()` is true, for a debugger that halts the program). A fixed hold in wall-clock time can
+ * cover almost no simulated time on a busy CI runner, and the program would never see the press.
+ */
+async function press(page: Page, sel: string, simMs = 30, stopped: () => Promise<boolean> = async () => false) {
   const b = (await page.locator(sel).first().boundingBox())!;
+  const ran = async (from: number) => (await simUs(page)) - from >= simMs * 1000 || (await stopped());
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
   await page.mouse.down();
-  await page.waitForTimeout(ms);
+  const t0 = await simUs(page);
+  await expect.poll(() => ran(t0), { timeout: 20_000 }).toBe(true);
   await page.mouse.up();
-  await page.waitForTimeout(150);
+  const t1 = await simUs(page);
+  await expect.poll(() => ran(t1), { timeout: 20_000 }).toBe(true);
 }
 
 const NEW_TYPES = ['i2c_expander', 'lcd_i2c', 'motor_encoder', 'logic_analyzer', 'pattern_gen', 'freq_counter', 'i2c_analyzer', 'spi_analyzer', 'voltmeter', 'ammeter'];
@@ -79,7 +88,7 @@ test('F2-US-34/36: interrupt counts presses; debugger stops at a breakpoint, ste
   await expect(page.getByTestId('dbg-status')).toHaveAttribute('data-line', '0', { timeout: 10_000 });
   await page.waitForTimeout(1500);
   await expect(page.getByTestId('dbg-status')).toHaveAttribute('data-line', '0');
-  await press(page, '[data-type=button]');
+  await press(page, '[data-type=button]', 30, async () => (await page.getByTestId('dbg-status').getAttribute('data-line')) !== '0');
   await expect(page.getByTestId('dbg-status')).toHaveAttribute('data-line', '20', { timeout: 20_000 });
   await expect(page.getByTestId('dbg-var-pulsaciones')).toHaveText('1');
 
