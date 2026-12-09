@@ -1,6 +1,6 @@
 # Elecvocad
 
-> Open-source circuit simulator with the EV-1 board and a 3D view (simulador de circuitos con placa EV-1 y vista 3D), browser-only. The app opens in Circuits mode with a Blink example; 3D serves the circuits (enclosures with STL export; a 3D circuit view is next). No account, no server. The simulated board is the EV-1, pin- and sketch-compatible with Arduino Uno. Apache-2.0.
+> Open-source circuit simulator with the EV-1 board and a 3D view (simulador de circuitos con placa EV-1 y vista 3D), browser-only. The app opens in Circuits mode with a Blink example; 3D serves the circuits (enclosures with drawing, measure, version history, STL, 3MF and laser SVG export, and code blocks; a 3D circuit view is next). No account, no server. The simulated board is the EV-1, pin- and sketch-compatible with Arduino Uno. Apache-2.0.
 
 Agents should start with `AGENTS.md`, then `STATUS.md` and `docs/METHODOLOGY.md`. Detailed acceptance evidence lives in `docs/ACCEPTANCE.md` and `docs/ACCEPTANCE-PHASE2.md`.
 
@@ -20,12 +20,23 @@ Arduino is a trademark of Arduino SA. Elecvocad is not affiliated with, associat
 - [specs/001-3d-editor/spec.md](specs/001-3d-editor/spec.md): 3D editor behavior
 - [specs/002-circuits/spec.md](specs/002-circuits/spec.md): circuits and EV-1
 - [specs/003-design-system/spec.md](specs/003-design-system/spec.md): Taller de cobre visual system
+- [specs/004-transient-analysis/spec.md](specs/004-transient-analysis/spec.md): time-domain simulation, analog parts, oscilloscope, part variants (1.1.0)
+- [specs/005-schematic-and-ics/spec.md](specs/005-schematic-and-ics/spec.md): schematic view, logic chips, 555, op-amp, shift register, seven-segment display, relay (1.2.0)
+- [specs/006-lcd-boards-plotter/spec.md](specs/006-lcd-boards-plotter/spec.md): character LCD, ultrasonic sensor, several boards over serial, serial plotter, starter tutorials, ATtiny85 evaluation (1.3.0)
+- [specs/007-3d-shapes/spec.md](specs/007-3d-shapes/spec.md): all sixteen 3D shapes back in the catalogue, five 3D examples (1.4.0)
+- [specs/008-pcb-editor/spec.md](specs/008-pcb-editor/spec.md): basic PCB editor, footprints, two-layer tracks, DRC, Gerber and Excellon export (1.5.0)
+- [specs/009-more-components/spec.md](specs/009-more-components/spec.md): 37 new parts (sensors with an infrared remote, zener, DIP switch, keypad, P-channel MOSFET, Darlington, comparator, H-bridge, regulators, 74HC logic, addressable LEDs, motors, bench supply, solar cell, fruit battery) and the own LedStrip class (1.6.0)
+- [specs/010-debug-instruments/spec.md](specs/010-debug-instruments/spec.md): interrupts, I2C (`Wire`), SPI and `LiquidCrystal_I2C` in the interpreter, line debugger with conditional breakpoints, logic analyser, pattern generator, frequency counter, I2C and SPI analysers, voltmeter, ammeter, I2C port expander, I2C character LCD and motor with encoder (1.7.0)
+- [specs/011-analysis-spice/spec.md](specs/011-analysis-spice/spec.md): «Análisis» dialog (DC sweep, small-signal frequency response / Bode, parameter sweep, CSV and SVG plots), SPICE netlist export and import, subcircuits and hierarchical sheets with a block library, configurable bill of materials (1.8.0)
+- [specs/012-3d-editor-tools/spec.md](specs/012-3d-editor-tools/spec.md): 3D editor tools: drawing (freehand, lines, curves; extrude and revolve), four more shapes, place on faces, measure, quick group editing, local version history, SVG for laser cutting, 3MF export, block and brick views, 3D code blocks (1.9.0)
+- [specs/013-pcb-advanced/spec.md](specs/013-pcb-advanced/spec.md): advanced PCB: vias, copper pours, keep-out areas, teardrops, mounting holes, SMD packages, TO-126 and wide DIP, bottom-side parts, own autorouter, 3D board view, enclosure from the outline, pick-and-place and IPC-D-356; STEP evaluated and left out (1.10.0)
+- [specs/014-physics-lab/spec.md](specs/014-physics-lab/spec.md): physics lab in the 3D editor (Rapier, Apache-2.0, loaded on demand): gravity, five generic materials, moving and fixed shapes, hinges with motors, fixed joints, springs, a recorded timeline with paths, apply a moment as one undo step, CSV data, an example; micro:bit-type and Wi-Fi boards evaluated and left out (ADR 0021, ADR 0022).
 
 ## Architecture and acceptance
 
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): system shape and data model
 - [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md): 152 phase-1 criteria and evidence
-- [docs/ACCEPTANCE-PHASE2.md](docs/ACCEPTANCE-PHASE2.md): 104 circuit criteria and evidence
+- [docs/ACCEPTANCE-PHASE2.md](docs/ACCEPTANCE-PHASE2.md): circuit criteria (104 from 1.0 plus those added since) and evidence
 - [docs/COMPLIANCE.md](docs/COMPLIANCE.md): licenses, trademarks, secrets
 - [docs/FIRMWARE-COMPILE.md](docs/FIRMWARE-COMPILE.md): interpreter and `.hex` decision
 - [docs/decisions/README.md](docs/decisions/README.md): architecture decision records

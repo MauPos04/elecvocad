@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { openApp } from './helpers';
 
-/** Circuits focus (fase A): first run opens in Circuit mode with Blink running; 3D is still reachable and has no loose primitives. */
+/** Circuits focus (fase A): first run opens in Circuit mode with Blink running; 3D is reachable and (since 1.4.0) offers every shape again. */
 test('first run: opens in Circuit mode with Blink on the EV-1, the LED blinks, 3D stays reachable', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -17,16 +17,18 @@ test('first run: opens in Circuit mode with Blink on the EV-1, the LED blinks, 3
   // Circuits-first parts catalogue (C3D-US-07) and the example name (C3D-US-06.2).
   await expect(page.getByTestId('example-blink')).toHaveText('LED parpadeante');
   const heads = await page.locator('.cx-plist h3').allTextContents();
-  expect(heads).toEqual(['Placas', 'Básicos', 'Actuadores', 'Alimentación', 'Instrumentos', 'Cajas / accesorios']);
+  expect(heads).toEqual(['Placas', 'Básicos', 'Sensores', 'Semiconductores', 'Circuitos integrados', 'Lógica digital', 'Actuadores', 'Alimentación', 'Instrumentos', 'Cajas / accesorios']);
   await page.getByTestId('cx-search').fill('servo');
   await expect(page.getByTestId('part-servo')).toBeVisible();
   await page.getByTestId('cx-search').fill('');
   expect(await page.locator('[data-testid=mode-bar] button').first().textContent()).toBe('Circuito');
-  // 3D mode is still there and offers only enclosure shapes.
+  // 3D mode is still there; box and cylinder (enclosures) come first, the other shapes are back (1.4.0).
   await page.getByTestId('mode-3d').click();
   await expect(page.getByTestId('shape-box')).toBeVisible();
   await expect(page.getByTestId('shape-cylinder')).toBeVisible();
-  for (const s of ['cone', 'torus', 'pyramid', 'sphere', 'star']) await expect(page.getByTestId(`shape-${s}`)).toHaveCount(0);
+  for (const s of ['cone', 'torus', 'pyramid', 'sphere', 'star']) await expect(page.getByTestId(`shape-${s}`)).toBeVisible();
+  const first = await page.locator('.shape-list > [data-testid^="shape-"]').evaluateAll((els) => els.slice(0, 2).map((e) => e.getAttribute('data-testid')));
+  expect(first).toEqual(['shape-box', 'shape-cylinder']);
   await page.getByTestId('tab-texto').click();
   await expect(page.getByTestId('shape-text-abc')).toBeVisible();
   expect(errors).toEqual([]);

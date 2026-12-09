@@ -115,8 +115,18 @@ export interface ThemeParts {
   ldrBody: CssColor; ldrTrace: CssColor; tmpBody: CssColor;
   glow: CssColor; damaged: CssColor;
   instrumentBody: CssColor; instrumentDisplay: CssColor; instrumentInk: CssColor;
+  /** Ceramic and electrolytic capacitor bodies, the electrolytic polarity stripe, inductor ferrite. */
+  capCeramic: CssColor; capElectrolytic: CssColor; capStripe: CssColor; ferrite: CssColor;
+  /** Oscilloscope screen, graticule and the two channel traces (Okabe–Ito yellow and sky blue). */
+  scopeScreen: CssColor; scopeGrid: CssColor; scopeTrace1: CssColor; scopeTrace2: CssColor;
+  /** Character LCD glass with the backlight on / off, and its dot colour, for the blue and the yellow-green panels. */
+  lcdBlueLit: CssColor; lcdBlueDim: CssColor; lcdBlueInk: CssColor; lcdGreenLit: CssColor; lcdGreenDim: CssColor; lcdGreenInk: CssColor;
   /** Cable colour 9 («Gris»; the nine Okabe–Ito wires live in `circuits.wires`). */
   wireGrey: CssColor;
+  /** PCB view (1.5.0): substrate, front and back copper, pads, silkscreen, drill holes, ratsnest and DRC markers. */
+  pcbBoard: CssColor; pcbCopperF: CssColor; pcbCopperB: CssColor; pcbPad: CssColor; pcbSilk: CssColor; pcbDrill: CssColor; pcbRats: CssColor; pcbDrc: CssColor;
+  /** 1.6.0 parts: solar cell, fruit skins, bulb glass and filament glow, flex and force sensor films, PIR dome. */
+  solarCell: CssColor; fruitLemon: CssColor; fruitPotato: CssColor; bulbGlass: CssColor; bulbGlow: CssColor; sensorFilm: CssColor; pirDome: CssColor;
   /** LED lens colour when off / lit, by LED colour. */
   led: Record<'red' | 'yellow' | 'green' | 'blue' | 'white', { off: CssColor; on: CssColor }>;
   /** Resistor colour-code bands. */
@@ -211,6 +221,28 @@ export const GIZMO_COLORS = {
   gizmoY: '#00ff00',
   gizmoZ: '#0000ff',
   gizmoActive: '#ffff00',
+} as const;
+
+/** Colours offered by the 3D code blocks (1.9.0); identical in every theme. */
+export const BLOCK3D_COLORS = {
+  red: '#d64541', orange: '#e67e22', yellow: '#f1c40f', green: '#27ae60', blue: '#2e86de',
+  purple: '#8e44ad', grey: '#8c8c8c', white: '#f2f2f2', black: '#222222',
+} as const;
+
+/** Laser-cutter convention (1.9.0): red hairline = cut, blue = engrave; identical in every theme. */
+export const LASER_COLORS = { cut: '#ff0000', engrave: '#0000ff' } as const;
+
+/** 3D board view (1.10.0): solder mask, substrate edge, copper, silkscreen, holes and generic part bodies; identical in every theme. */
+export const PCB3D_COLORS = {
+  mask: '#1e6a3c', edge: '#c9b47a', copper: '#c98a3c', silk: '#f4f1ea', hole: '#1a1612',
+  black: '#26231f', beige: '#d8c39a', blue: '#2c5d9e', green: '#2f8a4c', grey: '#8f8f8f', red: '#d6402f', clear: '#efe9dc', white: '#f2f2f2', metal: '#b8bec5',
+  enclosure: '#9aa4ad',
+} as const;
+
+/** Physics lab (1.11.0): trace colours (one per body, in turn) and the joint markers; identical in every theme. */
+export const PHYS_COLORS = {
+  traces: ['#e0533d', '#2e86de', '#27ae60', '#d4a017', '#8e44ad', '#16a2a2'],
+  joint: '#ff7a1a', spring: '#c2410c',
 } as const;
 
 /** CSS custom-property name for each `theme.css` key. */

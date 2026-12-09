@@ -142,6 +142,7 @@ describe('circuit3d models', () => {
     for (const p of doc.parts) for (const h of meshColors(modelFor(p.type)(p, c).group)) expect(ok.has(h), `${p.type}: ${h}`).toBe(true);
     for (const w of doc.wires) for (const h of meshColors(wireModel(doc, w, mountMap(doc), c.mats))) expect(h).toBe(new Color(wireColor(w.color)).getHexString());
     for (const h of meshColors(genericModel(part('servo', 0, 0), c).group)) expect(ok.has(h)).toBe(true);
+    for (const id of ['rc', 'transistor', 'filter', 'rlc']) for (const p of EXAMPLES.find((e) => e.id === id)!.build().parts) for (const h of meshColors(modelFor(p.type)(p, c).group)) expect(ok.has(h), `${id}/${p.type}: ${h}`).toBe(true);
   });
 
   it('materials are shared by colour and finish', () => {
@@ -335,5 +336,55 @@ describe('circuit3d B3: button, potentiometer, servo, batteries, diode, RGB LED 
     expect(mat.emissiveIntensity).toBe(0);
     m.update!(undefined, false);
     expect(mat.color.getHexString()).toBe(new Color(C.ledOff).getHexString());
+  });
+  it('F2-US-26 3D: time-domain parts have their own models — electrolytic vs ceramic capacitor, inductor core, TO-92, TO-220 tab, instrument screens', () => {
+    const big = modelFor('capacitor')(part('capacitor', 0, 0, 0, { farads: 100e-6 }), ctx()).group;
+    expect(big.getObjectByName('cap-electrolytic')).toBeTruthy();
+    expect(big.getObjectByName('cap-stripe')!.position.x).toBeGreaterThan(big.getObjectByName('cap-electrolytic')!.position.x); // stripe on the − pin side
+    const small = modelFor('capacitor')(part('capacitor', 0, 0, 0, { farads: 100e-9 }), ctx()).group;
+    expect(small.getObjectByName('cap-ceramic')).toBeTruthy();
+    expect(small.getObjectByName('cap-electrolytic')).toBeFalsy();
+    expect(modelFor('inductor')(part('inductor', 0, 0), ctx()).group.getObjectByName('inductor-core')).toBeTruthy();
+    for (const t of ['npn', 'pnp'] as const) expect(modelFor(t)(part(t, 0, 0), ctx()).group.getObjectByName('to92-body')).toBeTruthy();
+    const mos = modelFor('nmos')(part('nmos', 0, 0), ctx()).group;
+    expect(mos.getObjectByName('to220-tab')!.position.y).toBeGreaterThan(mos.getObjectByName('to220-body')!.position.y);
+    const sc = modelFor('scope')(part('scope', 0, 0), ctx()).group;
+    expect((sc.getObjectByName('scope-screen') as Mesh).material).toBeTruthy();
+    expect(modelFor('funcgen')(part('funcgen', 0, 0), ctx()).group.getObjectByName('funcgen-screen')).toBeTruthy();
+  });
+  it('F2-US-28 3D: chips are DIP bodies with one leg per pin; the 7-segment display lights its segments; the relay has its own body', () => {
+    for (const [t, n] of [['gate_and', 14], ['gate_not', 14], ['timer555', 8], ['opamp', 8], ['shift595', 16]] as const) {
+      const g = modelFor(t)(part(t, 0, 0), ctx()).group;
+      expect(g.getObjectByName('dip-body')!.userData.pins).toBe(n);
+      expect(g.getObjectByName('dip-notch')).toBeTruthy();
+      const bb = new Box3().setFromObject(g.getObjectByName('dip-body')!);
+      expect(bb.max.z - bb.min.z).toBeCloseTo(2 * PITCH - 1.9, 1); // between the two rows, 7.62 mm apart
+    }
+    const m = modelFor('seg7')(part('seg7', 0, 0), ctx());
+    expect(m.group.getObjectByName('seg7-g')).toBeTruthy();
+    m.update!({ segs: [1, 1, 0, 0, 0, 0, 1, 0] }, true);
+    expect(m.group.userData.segs).toBe('11000010');
+    expect(((m.group.getObjectByName('seg7-a') as Mesh).material as MeshStandardMaterial).emissiveIntensity).toBeGreaterThan(0);
+    m.update!(undefined, false);
+    expect(m.group.userData.segs).toBe('');
+    expect(modelFor('relay')(part('relay', 0, 0), ctx()).group.getObjectByName('relay-body')).toBeTruthy();
+  });
+  it('F2-US-29/30 3D: LCD module sized by variant, glass follows the backlight; ultrasonic sensor has two transducers', () => {
+    const size = (props: object) => { const b = new Box3().setFromObject(modelFor('lcd')(part('lcd', 0, 0, 0, props), ctx()).group.getObjectByName('lcd-pcb')!); return [b.max.x - b.min.x, b.max.z - b.min.z]; };
+    const [w16, h16] = size({ size: '16x2' }), [w20, h20] = size({ size: '20x4' });
+    expect(w16).toBeCloseTo(80, 0); expect(h16).toBeCloseTo(36, 0);
+    expect(w20).toBeCloseTo(98, 0); expect(h20).toBeCloseTo(59, 0);
+    const m = modelFor('lcd')(part('lcd', 0, 0), ctx());
+    const glass = (m.group.getObjectByName('lcd-glass') as Mesh).material as MeshStandardMaterial;
+    m.update!({ brightness: 0.8, lcd: { powered: true, contrast: 1, view: { on: true, codes: Array(32).fill(0x41), cgram: Array(64).fill(0), cursor: -1, underline: false, blink: false, cols: 16, rows: 2 } } }, true);
+    expect(glass.emissiveIntensity).toBeGreaterThan(0);
+    expect(m.group.userData.lcdOn).toBe(true);
+    m.update!(undefined, false);
+    expect(glass.emissiveIntensity).toBe(0);
+    m.dispose?.();
+    const so = modelFor('ultrasonic')(part('ultrasonic', 0, 0), ctx()).group;
+    const cans: unknown[] = [];
+    so.traverse((o) => { if (o.name === 'sonar-can') cans.push(o); });
+    expect(cans.length).toBe(2);
   });
 });

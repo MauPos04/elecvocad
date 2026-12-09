@@ -1,5 +1,5 @@
 {
-  "feature": "002-circuits",
+  "feature": "014-physics-lab",
   "updated": "2026-12-07",
-  "note": "Active feature folder under specs/. 1.0 is a release candidate; the first 1.1 items (circuit-canvas notes, two boards, serial plotter, oscilloscope, schematic) live in 002-circuits. Changing a Git branch does not change this value; edit this file when you start a different feature."
+  "note": "Active feature folder under specs/. 1.11.0 adds the physics lab in the 3D editor (Rapier, Apache-2.0, loaded on demand): gravity, materials, collisions, hinges with motors, fixed joints, springs, a recorded timeline, paths, apply a moment and CSV data (ROADMAP P-411, ADR 0021); micro:bit-type and Wi-Fi boards were evaluated and left out (ADR 0022). Changing a Git branch does not change this value; edit this file when you start a different feature."
 }

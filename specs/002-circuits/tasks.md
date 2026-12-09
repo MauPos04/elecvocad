@@ -36,7 +36,7 @@ Checkbox state is relative to the **1.0 release candidate on `main`** (2026-12-0
 
 ## Deferred to 1.1
 
-- [ ] F2-US-13.1 / 13.2 — oscilloscope
+- [x] F2-US-13.1 / 13.2 — oscilloscope (1.1.0, `specs/004-transient-analysis`)
 - [ ] F2-US-16.6 — serial plotter
 - [ ] F2-US-20.3 — schematic view
 - [ ] LCD 16×2 / LiquidCrystal support

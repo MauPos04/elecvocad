@@ -12,7 +12,8 @@ import {
   type CatalogItem, type CatalogPrefs, type CatalogTab,
 } from './catalog-state';
 import { h } from './dom';
-import { quote, shapeName, t } from './i18n';
+import { EXAMPLES_3D } from '../core/examples3d';
+import { getLang, quote, shapeName, t } from './i18n';
 import { icon } from './icons';
 import { catalogObject, thumbs } from './thumbs';
 import { tooltip } from './tooltip';
@@ -25,6 +26,8 @@ export interface CatalogHost {
   iconFor(type: PrimitiveType): Element;
   pieces(): PieceRecord[];
   insertPiece(id: string): void;
+  /** Insert one of the built-in 3D examples (src/core/examples3d.ts). */
+  insertExample(id: string): void;
   deletePiece(id: string): void;
   /** Save the current selection; returns false when nothing is selected. */
   savePiece(name: string): Promise<boolean>;
@@ -190,6 +193,7 @@ export class Catalog {
       for (const it of items) this.list.append(this.card(it, 'panel'));
       count = items.length;
       this.showEmpty(items.length === 0, q);
+      if (tab === 'basicas' && !q.trim()) this.list.append(this.examplesCard());
     }
     this.meta.textContent = tab === 'conectores' || tab === 'circuitos' ? '' : `${count} ${tab === 'piezas' ? t('piecesWord') : t('shapesCount')}`;
   }
@@ -209,6 +213,19 @@ export class Catalog {
       go,
       h('div', { class: 'circuits-ex-title' }, t('circuitsExamples')),
       h('div', { class: 'circuits-ex' }, mk(t('circuitsExLed'), 'led'), mk(t('circuitsExBlink'), 'blink'), mk(t('circuitsExTraffic'), 'traffic')));
+  }
+
+  /** Built-in 3D examples under the basic shapes: each inserts a small editable scene. */
+  private examplesCard(): HTMLElement {
+    const lang = getLang() === 'en' ? 'en' : 'es';
+    const links = EXAMPLES_3D.map((ex) => {
+      const b = h('button', { type: 'button', class: 'v2-btn-link', 'data-testid': `example3d-${ex.id}` }, ex.name[lang]) as HTMLButtonElement;
+      b.addEventListener('click', () => this.host.insertExample(ex.id));
+      return b;
+    });
+    return h('div', { class: 'v2-empty circuits-entry examples-3d', 'data-testid': 'examples-3d' },
+      h('div', { class: 'circuits-ex-title' }, t('examples3d')),
+      h('div', { class: 'circuits-ex' }, ...links));
   }
 
   private showEmpty(on: boolean, q: string) {

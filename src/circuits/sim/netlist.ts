@@ -1,13 +1,14 @@
 /**
  * Netlist by geometry: every pin, breadboard hole and wire end lives on an integer grid point.
  * Points at the same coordinates are connected; breadboard strips, wires, button contacts,
- * the slide switch and the board's GND pins merge points into nets (union–find).
+ * the slide switch, the H-bridge's GND pins and the board's GND pins merge points into nets (union–find).
  */
 import { breadboardStrips, CATALOG, partPins } from '../catalog';
 import type { CircuitDoc, CPart } from '../model';
 import { ptKey } from '../model';
 
-export interface NetInputs { pressed?: ReadonlySet<string> }
+/** `live`: values changed during the simulation (the slide switch position). */
+export interface NetInputs { pressed?: ReadonlySet<string>; live?: ReadonlyMap<string, Record<string, number | string>> }
 
 export interface Netlist {
   /** Net index of a part pin. */
@@ -56,9 +57,12 @@ export function buildNetlist(doc: CircuitDoc, inputs: NetInputs = {}): Netlist {
       join('1a', '1b'); join('2a', '2b');
       if (inputs.pressed?.has(part.id)) join('1a', '2a');
     } else if (part.type === 'switch_slide') {
-      join('c', part.props.pos === 'r' ? 'r' : 'l');
+      join('c', (inputs.live?.get(part.id)?.pos ?? part.props.pos) === 'r' ? 'r' : 'l');
     } else if (part.type === 'ev1') {
       join('GND', 'GND2'); join('GND', 'GND3'); join('SDA', 'A4'); join('SCL', 'A5');
+    } else if (part.type === 'hbridge') {
+      // The four centre GND pins are one heat-sink frame inside the package.
+      join('gnd', 'gnd2'); join('gnd', 'gnd3'); join('gnd', 'gnd4');
     }
   }
   const wireEnds: [string, number][] = [];

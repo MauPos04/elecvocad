@@ -37,12 +37,9 @@ test('F1-US-01.2 click a shape, then click the plane to place it (snapped)', asy
   expect(o.transform.position[1]).toBeCloseTo(20, 6);
 });
 
-test('catalogue (circuits focus) offers only box, cylinder and text; no loose primitives; search filters them', async ({ page }) => {
-  for (const s of ['box', 'cylinder', 'text']) {
+test('F1-US-01.3/.5 all 16 shapes (15 + gear) are in the catalogue again (1.4.0) and search filters them', async ({ page }) => {
+  for (const s of ['box', 'cylinder', 'sphere', 'cone', 'pyramid', 'wedge', 'roof', 'halfsphere', 'torus', 'tube', 'paraboloid', 'polygon', 'star', 'heart', 'gear', 'text']) {
     await expect(page.getByTestId(`shape-${s}`)).toBeVisible();
-  }
-  for (const s of ['sphere', 'cone', 'pyramid', 'wedge', 'roof', 'halfsphere', 'torus', 'tube', 'paraboloid', 'polygon', 'star', 'heart', 'gear']) {
-    await expect(page.getByTestId(`shape-${s}`)).toHaveCount(0);
   }
   await page.getByTestId('shape-search').fill('cil');
   await expect(page.getByTestId('shape-cylinder')).toBeVisible();
@@ -312,7 +309,7 @@ test('language switch, shortcuts dialog and settings persist', async ({ page }) 
   await expect(page.getByTestId('btn-undo')).toHaveAttribute('aria-label', /Undo/);
 });
 
-test('every shape type (catalogue ones and legacy ones from old projects) can be placed and the scene renders', async ({ page }) => {
+test('every shape can be placed from the catalogue and the scene renders', async ({ page }) => {
   const types = ['box', 'cylinder', 'sphere', 'cone', 'pyramid', 'wedge', 'roof', 'halfsphere', 'torus', 'tube', 'paraboloid', 'polygon', 'star', 'heart', 'gear', 'text'];
   for (let i = 0; i < types.length; i++) {
     await placeShape(page, types[i], [-70 + (i % 5) * 35, -40 + Math.floor(i / 5) * 40, 0]);

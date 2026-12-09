@@ -31,6 +31,8 @@ body.mode-circuit #app { visibility: hidden; }
 .cx-btn:disabled { opacity: .45; cursor: default; }
 .cx-btn.cx-primary { background: var(--cx-primary); color: var(--cx-on-primary); border-color: var(--cx-primary); font-weight: 600; }
 .cx-btn.cx-primary:hover { background: var(--cx-primary-hover); }
+.cx-remote { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 4px; }
+.cx-remote .cx-btn { padding: 4px 0; min-width: 0; }
 .cx-btn.cx-primary.stop { background: var(--cx-danger); border-color: var(--cx-danger); }
 .cx-sep { width: 1px; height: 24px; background: var(--cx-border); margin: 0 4px; }
 .cx-grow { flex: 1; }
@@ -60,6 +62,7 @@ body.mode-circuit #app { visibility: hidden; }
 .cx-pdot[data-cat=output] { background: var(--cx-deco); }
 .cx-pdot[data-cat=board] { background: var(--cx-board-pcb); }
 .cx-pdot[data-cat=instrument] { background: var(--cx-instrument-body); }
+.cx-pdot[data-cat=ic] { background: var(--cx-instrument-body); }
 .cx-pdot[data-cat=example] { background: var(--cx-success); }
 .cx-muted { color: var(--cx-text-muted); }
 .cx-small { font-size: 11px; }
@@ -215,6 +218,9 @@ body.mode-circuit #app { visibility: hidden; }
 .cx-3d-tools { position: absolute; top: 8px; right: 8px; display: flex; gap: 4px; }
 .cx-3d-note { position: absolute; left: 8px; bottom: 8px; padding: 4px 8px; border-radius: 6px; background: var(--cx-surface); color: var(--cx-text-muted); font-size: 12px; pointer-events: none; }
 .cx-root.view-3d .cx-hint { display: none; }
+.cx-schhost { position: absolute; inset: 0; background: var(--cx-surface); }
+.cx-schhost[hidden] { display: none; }
+.cx-sch-svg { display: block; width: 100%; height: 100%; padding: 24px 24px 40px; box-sizing: border-box; }
 
 /* EV-1 enclosure dialog */
 .cx-case { width: min(860px, 94vw); padding: 16px; }
@@ -227,3 +233,94 @@ body.mode-circuit #app { visibility: hidden; }
 .cx-case-check { flex-direction: row; align-items: center; gap: 8px; }
 .cx-case-info { font-size: 12px; color: var(--cx-text-muted); margin: 0; }
 @media (max-width: 720px) { .cx-case-body { grid-template-columns: 1fr; } }
+
+/* Starter tutorials: step card over the canvas (1.3.0). */
+.cx-tut { position: absolute; left: 12px; top: 12px; width: min(340px, calc(100% - 24px)); max-height: calc(100% - 24px); overflow: auto; background: var(--cx-surface); color: var(--cx-text); border: 1px solid var(--cx-border); border-radius: var(--radius-lg, 10px); box-shadow: var(--shadow-md); padding: 10px 12px; z-index: 3; }
+.cx-tut h3 { margin: 0; font-size: 1rem; flex: 1; }
+.cx-tut-head { align-items: center; }
+.cx-tut-goal { margin: 6px 0; font-weight: 600; color: var(--cx-text-muted); }
+.cx-tut-goal.done { color: var(--cx-success); }
+.cx-tut-steps { margin: 0 0 8px; padding-left: 1.3em; }
+.cx-tut-steps li { margin: 4px 0; color: var(--cx-text-muted); }
+.cx-tut-steps li.on { color: var(--cx-text); font-weight: 600; }
+.cx-tut-steps li.past { opacity: 0.75; }
+.cx-tut .cx-row { justify-content: space-between; align-items: center; gap: 8px; }
+.cx-root.view-3d .cx-tut { display: none; }
+/* Serial plotter (1.3.0). */
+.cx-plot { width: 100%; height: 180px; display: block; border-radius: 6px; }
+
+/* PCB view (1.5.0) */
+.cx-pcbhost { position: absolute; inset: 0; background: var(--cx-canvas-bg); }
+.cx-pcbhost[hidden] { display: none; }
+.cx-pcb-svg { display: block; width: 100%; height: 100%; touch-action: none; cursor: default; outline: none; }
+.cx-pcb-svg.routing { cursor: crosshair; }
+.cx-pcb-fp { cursor: move; }
+.cx-pcb-svg.routing .cx-pcb-fp { cursor: crosshair; }
+.cx-pcb-ref { font-family: var(--font-mono, monospace); }
+.cx-pcb-panel { position: absolute; top: 8px; right: 8px; bottom: 44px; width: 250px; overflow: auto; padding: 8px 10px; border: 1px solid var(--cx-border); border-radius: 8px; background: var(--cx-surface); color: var(--cx-text); font-size: 13px; display: flex; flex-direction: column; gap: 6px; }
+.cx-pcb-panel h3 { margin: 0; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--cx-text-muted); }
+.cx-pcb-panel .cx-field { display: flex; flex-direction: column; gap: 2px; }
+.cx-pcb-panel .cx-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.cx-pcb-panel input[type=number] { width: 80px; }
+.cx-pcb-panel .cx-seg button { padding: 3px 10px; }
+.cx-pcb-panel p { margin: 0; }
+.cx-pcb-drc { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; max-height: 180px; overflow: auto; }
+.cx-pcb-drc button { width: 100%; text-align: left; border: 0; border-radius: 4px; padding: 3px 6px; font-size: 12px; background: var(--cx-sim-err-bg); color: var(--cx-sim-err-text); cursor: pointer; }
+.cx-pcb-drcstate { font-weight: 600; }
+.cx-pcb-drcstate.ok { color: var(--cx-success); }
+.cx-pcb-drcstate.bad { color: var(--cx-danger); }
+.cx-pcb-note { right: 270px; }
+/* 1.7.0 debugger and instruments */
+.cx-dbg { border-top: 1px solid var(--cx-border); padding: 6px 0; flex: 0 1 auto; min-height: 2.4em; overflow: auto; }
+/* Fixed rows of the code drawer never shrink; the editor, blocks, debugger and output panes share what is left. */
+.cx-code > .cx-row, .cx-code > .cx-seg, .cx-code > .cx-tabs, .cx-code > .cx-help, .cx-code > p { flex-shrink: 0; }
+.cx-dbg h3 { margin: 0 0 4px; font-size: 0.95rem; }
+.cx-dbg h4 { margin: 8px 0 2px; font-size: 0.85rem; }
+.cx-dbg-status { padding: 3px 6px; border-radius: 4px; background: var(--cx-surface2); color: var(--cx-text); margin-top: 4px; }
+.cx-dbg-status.paused { background: color-mix(in srgb, var(--cx-warn) 22%, transparent); border-left: 3px solid var(--cx-warn); }
+.cx-dbg-vars { border-collapse: collapse; width: 100%; font-size: 0.82rem; }
+.cx-dbg-vars td { border-bottom: 1px solid var(--cx-border); padding: 2px 4px; }
+.cx-dbg-bps { list-style: none; margin: 0; padding: 0; }
+.cx-dbg-bps li { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin: 2px 0; }
+.cx-dbg-bps input { flex: 1; min-width: 6em; }
+.cx-dbg-line-in { width: 5em; }
+.cx-bp-gutter .cm-gutterElement { cursor: pointer; min-width: 14px; text-align: center; }
+.cx-bp { color: var(--cx-danger); font-size: 0.8em; }
+.cx-bp.cond { color: var(--cx-warn); }
+.cx-editor .cx-dbg-line { background: color-mix(in srgb, var(--cx-warn) 22%, transparent); box-shadow: inset 3px 0 0 var(--cx-warn); }
+.cx-la { width: 100%; height: auto; background: var(--cx-code-bg); border: 1px solid var(--cx-border); border-radius: 4px; }
+.cx-la-lbl { font-size: 9px; fill: var(--cx-text-muted); }
+.cx-la-tr { fill: none; stroke: var(--cx-success); stroke-width: 1.2; }
+.cx-la-tr.off { stroke: var(--cx-border-strong); }
+.cx-readout { padding: 4px 6px; background: var(--cx-code-bg); border: 1px solid var(--cx-border); border-radius: 4px; margin: 4px 0; }
+.cx-buslog { max-height: 14em; overflow: auto; margin: 4px 0; padding-left: 1.6em; font-size: 0.78rem; background: var(--cx-code-bg); border: 1px solid var(--cx-border); border-radius: 4px; }
+
+/* 1.8.0: analyses, bill of materials, hierarchical sheets */
+.cx-analysis { width: min(720px, 94vw); }
+.cx-analysis .cx-row { flex-wrap: wrap; gap: 8px; align-items: flex-end; }
+.cx-analysis .cx-field input { width: 7em; }
+.cx-analysis-out { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.cx-aplot { width: 100%; height: auto; background: var(--cx-surface2); border: 1px solid var(--cx-border); border-radius: 6px; }
+.cx-wrap { flex-wrap: wrap; gap: 8px; }
+.cx-bom { width: min(760px, 94vw); }
+.cx-bom-table { max-height: 50vh; overflow: auto; margin: 8px 0; }
+.cx-bom-table table { border-collapse: collapse; width: 100%; font-size: 12px; }
+.cx-bom-table th, .cx-bom-table td { border-bottom: 1px solid var(--cx-border); padding: 3px 6px; text-align: left; vertical-align: top; }
+.cx-bom-table th { position: sticky; top: 0; background: var(--cx-surface); }
+.cx-sheetbar { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; padding: 4px 8px; background: var(--cx-surface); color: var(--cx-text); border: 1px solid var(--cx-border); border-radius: var(--radius-lg, 10px); box-shadow: var(--shadow-md); z-index: 4; font-size: 13px; }
+.cx-sheetbar[hidden] { display: none; }
+.cx-sheetbar .on { font-weight: 600; }
+.cx-link { all: unset; cursor: pointer; color: var(--cx-text-muted); text-decoration: underline; }
+.cx-link:focus-visible { outline: 2px solid var(--cx-focus); outline-offset: 2px; }
+.cx-lib { list-style: none; padding: 0; margin: 0 0 8px; display: flex; flex-direction: column; gap: 6px; }
+.cx-lib li { display: flex; gap: 8px; align-items: center; }
+.cx-lib li span { flex: 1; }
+
+/* 1.10.0 advanced PCB: tool row wraps, option checkboxes, selection box, 3D board view. */
+.cx-pcb-panel .cx-seg { flex-wrap: wrap; }
+.cx-pcb-panel .cx-check { flex-direction: row; align-items: center; gap: 6px; }
+.cx-pcb-selbox { display: flex; flex-direction: column; gap: 4px; padding: 6px; border: 1px solid var(--cx-border); border-radius: 6px; }
+.cx-pcb3d-host { position: absolute; inset: 0; }
+.cx-pcb3d-host[hidden] { display: none; }
+.cx-pcb3d { position: absolute; inset: 0; right: 270px; }
+.cx-pcb3d-canvas { display: block; width: 100%; height: 100%; outline: none; touch-action: none; }

@@ -6,6 +6,7 @@ import { currentSchemePref, currentTheme, isThemeDevEnabled, listThemes, onTheme
 import { exactWorldBounds, exportGeometry, gearTeeth, objectDimensions, worldGeometry } from '../core/geometry';
 import { meshTopology, meshVolume, triangleCount } from '../core/geometry-utils';
 import { csgEngine, projectOutline } from '../core/csg';
+import { EXAMPLES_3D } from '../core/examples3d';
 import * as ops from '../core/ops';
 import { loadFromStorage, saveToStorage } from '../core/persistence';
 import { IdbProjectStore, MemoryProjectStore, ProjectLibrary, newProjectId } from '../core/library';
@@ -27,16 +28,22 @@ import { SHADOW_MAX_SHAPES } from '../core/perf';
 import { thumbs } from './thumbs';
 import { hideTooltip, tip, tooltip, upgradeTitles } from './tooltip';
 import { ViewCube } from './viewcube';
+import { Editor19 } from './editor19';
+import { PhysicsLab } from './physics-lab';
+import { t111 } from './i18n111';
+import { t19 } from './i18n19';
 
 const SHAPE_ICON: Record<PrimitiveType, string> = {
   box: 'box', cylinder: 'cylinder', sphere: 'sphere', cone: 'cone', pyramid: 'pyramid', wedge: 'wedge', roof: 'top',
   halfsphere: 'sphere', torus: 'torus', tube: 'tube', paraboloid: 'cone', polygon: 'solid', star: 'star', heart: 'heart', gear: 'gear', text: 'text',
+  capsule: 'capsule', nut: 'nut', arrow: 'arrow', cross: 'cross', sketch: 'pencil',
 };
 const SNAPS = [0, 0.1, 0.25, 0.5, 1, 2, 5, 10];
 const MAX_IMPORT_BYTES = 25 * 1024 * 1024;
 const LANG_KEY = 'elecvocad:lang';
 const CURRENT_KEY = `${APP_ID}:current-project`;
 const SECTIONS_KEY = `${APP_ID}:inspector-sections`;
+const FACES_KEY = `${APP_ID}:place-on-faces`;
 
 interface DupState { pairs: { from: Transform; id: string }[] }
 
@@ -67,6 +74,9 @@ export class App {
   private triCache = new WeakMap<SceneObject, number>();
   private sectionsOpen: Record<string, boolean> = (() => { try { return JSON.parse(safeGet(SECTIONS_KEY) ?? '{}') as Record<string, boolean>; } catch { return {}; } })();
   private thumbsWarned = false;
+  /** 1.9.0 tools: drawing, measuring, faces, group editing, versions, laser, 3MF, block views, 3D code blocks. */
+  readonly x19: Editor19;
+  readonly phys: PhysicsLab;
 
   constructor(private root: HTMLElement) {
     const storedLang = safeGet(LANG_KEY);
@@ -82,6 +92,12 @@ export class App {
     let pieceBackend;
     try { pieceBackend = typeof indexedDB !== 'undefined' ? new IdbPieceStore(`${APP_ID}-pieces`) : new MemoryPieceStore(); } catch { pieceBackend = new MemoryPieceStore(); }
     this.pieceLib = new PieceLibrary(pieceBackend, t('piece'));
+    this.x19 = new Editor19({
+      store: this.store, viewport: () => this.viewport, root: this.root, toast: (m, ms) => this.toast(m, ms),
+      projectId: () => this.projectId, projectName: () => this.projectName, refresh: () => this.refresh(), flush: () => this.flushSave(),
+      hint: (text) => { const el = this.els.toolHint; if (!el) return; el.hidden = !text; el.textContent = text ?? ''; },
+    });
+    this.phys = new PhysicsLab({ store: this.store, viewport: () => this.viewport, root: this.root, toast: (m, ms) => this.toast(m, ms), projectName: () => this.projectName });
     this.render();
     void this.reloadPieces();
     this.store.subscribe(() => { this.refresh(); this.scheduleSave(); });
@@ -94,7 +110,7 @@ export class App {
       if (e.key && e.key.endsWith(':autosave')) this.toast(getLang() === 'en' ? 'This project changed in another tab.' : 'El proyecto cambió en otra pestaña.');
     });
     if (TEST_HOOKS) (window as unknown as { __elecvocad: unknown }).__elecvocad = {
-      app: this, store: this.store, viewport: this.viewport, ops, ready: true, engine: csgEngine(), pieces: this.pieceLib, shadowMax: SHADOW_MAX_SHAPES,
+      app: this, store: this.store, viewport: this.viewport, ops, ready: true, serialize: () => serializeProject(this.store.doc, this.projectName), engine: csgEngine(), pieces: this.pieceLib, shadowMax: SHADOW_MAX_SHAPES,
       /** Test/QA helper: metrics of what would be exported right now. */
       metrics: () => {
         const g = exportGeometry(this.store.doc.objects);
@@ -124,7 +140,15 @@ export class App {
         h('button', { 'data-testid': 'btn-export-obj', onclick: () => this.exportFile('obj') }, t('exportObj')),
         h('button', { 'data-testid': 'btn-export-glb', onclick: () => this.exportFile('glb') }, t('exportGlb')),
         h('button', { 'data-testid': 'btn-export-svg', onclick: () => this.exportFile('svg') }, t('exportSvg')),
+        h('button', { 'data-testid': 'btn-export-laser', onclick: () => this.x19.showLaser() }, t19('exportLaser')),
+        h('button', { 'data-testid': 'btn-export-3mf', onclick: () => this.x19.export3mf() }, t19('export3mf')),
       ));
+    const drawMenu = h('details', { class: 'menu', 'data-testid': 'draw-menu' },
+      h('summary', { class: 'tb', title: `${t19('draw')} (P)`, 'aria-label': t19('draw'), 'data-testid': 'btn-draw' }, icon('pencil'), h('span', { class: 'tb-label' }, t19('draw'))),
+      h('div', { class: 'menu-pop' },
+        h('button', { 'data-testid': 'draw-free', onclick: () => this.x19.startDraw('free') }, icon('pencil', 16), ` ${t19('drawFreehand')} (P)`),
+        h('button', { 'data-testid': 'draw-line', onclick: () => this.x19.startDraw('line') }, icon('measure', 16), ` ${t19('drawLine')}`),
+        h('button', { 'data-testid': 'draw-curve', onclick: () => this.x19.startDraw('curve') }, icon('spline', 16), ` ${t19('drawCurve')}`)));
 
     const alignMenu = h('details', { class: 'menu', 'data-testid': 'align-menu' },
       h('summary', { class: 'tb', title: `${t('align')} (L)`, 'aria-label': t('align'), 'data-testid': 'btn-align' }, icon('alignCenter'), h('span', { class: 'tb-label' }, t('align'))),
@@ -176,6 +200,13 @@ export class App {
       h('div', { class: 'sep' }),
       btn('btn-workplane', 'workplane', `${t('workplane')} (W)`, () => this.startWorkplane()),
       btn('btn-ruler', 'ruler', `${t('ruler')} (R)`, () => this.toggleRuler()),
+      drawMenu,
+      btn('btn-measure', 'measure', `${t19('measure')} (K)`, () => this.x19.toggleMeasure(), { 'aria-pressed': 'false' }),
+      btn('btn-place-face', 'magnet', `${t19('placeOnFace')} (O)`, () => this.x19.startPlaceOnFace(), { 'aria-pressed': 'false' }),
+      (this.els.editGroup = btn('btn-edit-group', 'editGroup', `${t19('editGroup')} (E)`, () => this.x19.editGroup())),
+      btn('btn-versions', 'history', t19('versions'), () => void this.x19.showVersions()),
+      btn('btn-blocks3d', 'code', t19('blocks3d'), () => void this.x19.showBlocks()),
+      btn('btn-physics', 'physics', t111('physTitle'), () => this.phys.toggle()),
       (this.els.basePlane = btn('btn-base-plane', 'home', t('basePlane'), () => this.viewport.setWorkplane(null), { hidden: '' })),
       h('div', { class: 'grow' }),
       h('label', { class: 'lang-wrap', title: LANG_LABEL, 'data-testid': 'lang-picker' }, icon('globe', 16), langSel),
@@ -191,6 +222,7 @@ export class App {
       iconFor: (type) => shapeIcon(type, SHAPE_ICON[type]),
       pieces: () => this.piecesCache,
       insertPiece: (id) => void this.insertPiece(id),
+      insertExample: (id) => this.insertExample(id),
       deletePiece: (id) => void this.deletePiece(id),
       savePiece: (name) => this.saveSelectionAsPiece(name),
       selectionName: () => this.selectionName(),
@@ -220,6 +252,9 @@ export class App {
       viewBtn('view-zoom-in', 'plus', '+', () => this.viewport.zoomBy(0.8)),
       viewBtn('view-zoom-out', 'minus', '−', () => this.viewport.zoomBy(1.25)),
       viewBtn('view-notes', 'notes', t('toggleNotes'), () => { this.notesVisible = !this.notesVisible; this.renderNotes(); }),
+      viewBtn('view-style-normal', 'solid', t19('viewNormal'), () => this.x19.setViewStyle('normal')),
+      viewBtn('view-style-blocks', 'blocks', t19('viewBlocks'), () => this.x19.setViewStyle('blocks')),
+      viewBtn('view-style-bricks', 'bricks', t19('viewBricks'), () => this.x19.setViewStyle('bricks')),
     );
     this.els.notes = h('div', { class: 'notes-layer', 'data-testid': 'notes-layer' });
     this.viewCube = new ViewCube({
@@ -229,7 +264,10 @@ export class App {
       onHome: () => this.viewport.viewHome(),
     });
     tooltip(this.viewCube.el, t('viewCube'));
-    vp.append(this.els.notes, this.els.emptyHint, this.els.placingHint, this.els.modes, views, this.viewCube.el);
+    this.els.toolHint = h('div', { class: 'hint top', hidden: true, 'data-testid': 'tool-hint' });
+    const measureLabel = h('div', { class: 'measure-label', hidden: true, 'data-testid': 'measure-label' });
+    const groupBar = h('div', { class: 'group-edit-bar', hidden: true, 'data-testid': 'group-edit-bar' });
+    vp.append(this.els.notes, this.els.emptyHint, this.els.placingHint, this.els.toolHint, measureLabel, groupBar, this.els.modes, views, this.viewCube.el);
 
     // inspector
     const inspMount = mountPanel({
@@ -288,9 +326,13 @@ export class App {
       const on = (['light', 'dark', 'system'] as SchemePreference[])[i] === currentSchemePref();
       x.classList.toggle('on', on); x.setAttribute('aria-checked', String(on)); x.tabIndex = on ? 0 : -1;
     }));
+    const facesBox = h('input', { type: 'checkbox', 'data-testid': 'toggle-faces', checked: safeGet(FACES_KEY) === '1' }) as HTMLInputElement;
+    facesBox.addEventListener('change', () => { this.viewport.placeOnFaces = facesBox.checked; safeSet(FACES_KEY, facesBox.checked ? '1' : '0'); });
+    const facesLabel = h('label', { class: 'check', title: t19('onFacesTip') }, facesBox, t19('onFaces'));
+    const voxelChip = h('span', { class: 'v2-chip mono', 'data-testid': 'voxel-chip', hidden: true });
     const status = h('footer', { class: 'statusbar' },
       h('label', {}, `${t('units')}: `, unitSel), h('label', {}, `${t('grid')}: `, snapSel), h('label', {}, `${t('plane')}: `, planeInput, ' mm'),
-      orthoBtn, h('div', { class: 'grow' }), this.els.selChip, this.els.counts, this.els.shadowChip, themeLabel, schemeSeg);
+      orthoBtn, facesLabel, voxelChip, h('div', { class: 'grow' }), this.els.selChip, this.els.counts, this.els.shadowChip, themeLabel, schemeSeg);
     this.els.snapSel = snapSel; this.els.unitSel = unitSel; this.els.planeInput = planeInput;
 
     // hidden inputs, toast, help
@@ -334,16 +376,28 @@ export class App {
         this.renderNotes();
         (this.noteEls.get(id)?.querySelector('textarea') as HTMLTextAreaElement | null)?.focus();
       },
-      onRender: () => { this.positionNotes(); if (this.viewport) this.viewCube.update(this.viewport.getViewDirection()); },
+      onRender: () => { this.positionNotes(); this.x19.positionMeasure(); if (this.viewport) this.viewCube.update(this.viewport.getViewDirection()); },
+      onDoubleClick: (id) => { const o = ops.findObject(this.store.doc.objects, id); if (o?.kind === 'group' && !this.x19.groupEdit) this.x19.editGroup(id); },
     });
-    if (prev) prev.renderer.dispose();
+    this.viewport.placeOnFaces = safeGet(FACES_KEY) === '1';
+    if (prev) {
+      // Keep the 1.9.0 view style when the UI is rebuilt (language change).
+      if (prev.viewStyle !== 'normal') this.x19.setViewStyle(prev.viewStyle);
+      prev.renderer.dispose();
+    }
+    this.x19.renderGroupBar();
+    this.x19.renderMeasure();
     this.setMode('translate');
     this.refresh();
   }
 
   private rerender() {
     hideTooltip();
+    // The physics panel lives in the root and draws in the viewport, both rebuilt by render().
+    const physOpen = this.phys?.isOpen;
+    if (physOpen) this.phys.close();
     this.render();
+    if (physOpen) this.phys.open();
     if (TEST_HOOKS) (window as unknown as { __elecvocad: { viewport: Viewport } }).__elecvocad.viewport = this.viewport;
   }
 
@@ -417,6 +471,8 @@ export class App {
     tip(this.els.group, selection.length < 2 ? t('groupNeedsTwo') : `${t('group')} (Ctrl+G)`);
     const one = selection.length === 1 ? ops.findObject(doc.objects, selection[0]) : undefined;
     (this.els.ungroup as HTMLButtonElement).disabled = !(one && one.kind === 'group');
+    (this.els.editGroup as HTMLButtonElement).disabled = !this.x19.groupEdit && !(one && one.kind === 'group' && !one.locked);
+    this.els.editGroup.setAttribute('aria-pressed', String(!!this.x19.groupEdit));
     (this.els.drop as HTMLButtonElement).disabled = editable.length === 0;
     const alignSummary = this.els.alignMenu.querySelector('summary')!;
     this.els.alignMenu.classList.toggle('disabled', selection.length < 2);
@@ -572,7 +628,7 @@ export class App {
     if (o.kind === 'primitive') {
       const p = o.params;
       const rows: HTMLElement[] = [];
-      if (['cylinder', 'cone', 'sphere', 'polygon', 'torus', 'tube', 'halfsphere', 'paraboloid'].includes(o.primitive)) {
+      if (['cylinder', 'cone', 'sphere', 'polygon', 'torus', 'tube', 'halfsphere', 'paraboloid', 'capsule', 'nut'].includes(o.primitive)) {
         const sIn = h('input', { type: 'number', min: 3, max: 64, step: 1, class: 'num', 'data-testid': 'insp-sides', value: String(p.segments ?? 32), 'aria-label': t('sides') });
         sIn.addEventListener('change', () => {
           const v = Number(sIn.value);
@@ -624,6 +680,17 @@ export class App {
           apply(z, c);
         });
         rows.push(field(t('teeth'), tIn), field(t('module'), mIn));
+      }
+      if (o.primitive === 'sketch') rows.push(...this.x19.sketchSection(o, field));
+      if (['nut', 'arrow', 'cross'].includes(o.primitive)) {
+        const label = o.primitive === 'nut' ? t19('hollowRatio') : o.primitive === 'arrow' ? t19('shaftWidth') : t19('armWidth');
+        const rIn = h('input', { type: 'number', min: 0.05, max: 0.95, step: 0.05, class: 'num', 'data-testid': 'insp-ratio', value: String(p.ratio ?? 0.4), 'aria-label': label });
+        rIn.addEventListener('change', () => {
+          const v = Number(rIn.value);
+          if (!Number.isFinite(v) || v < 0.05 || v > 0.95) { this.toast('0,05–0,95'); rIn.value = String(p.ratio ?? 0.4); return; }
+          this.store.run('Parámetros', (d) => ops.setParams(d, o.id, { ratio: v }));
+        });
+        rows.push(field(label, rIn));
       }
       if (['torus', 'tube', 'star'].includes(o.primitive)) {
         const rIn = h('input', { type: 'number', min: 0.05, max: 0.95, step: 0.05, class: 'num', 'data-testid': 'insp-ratio', value: String(p.ratio ?? 0.5), 'aria-label': t('ratio') });
@@ -803,6 +870,32 @@ export class App {
     this.store.select(ids);
     this.catalog.noteUse(`piece:${id}`);
     this.toast(`${t('pieceInserted')}: ${piece.name}`);
+  }
+
+  /** Insert a built-in 3D example as one undo step, beside what is already on the plane, and frame it. */
+  insertExample(id: string) {
+    const ex = EXAMPLES_3D.find((e) => e.id === id);
+    if (!ex) return;
+    const name = ex.name[getLang() === 'en' ? 'en' : 'es'];
+    let ids: string[] = [];
+    this.safeCsg(() => this.store.run(`${t('add')} ${name}`, (d) => {
+      let r = ex.build({ ...d, objects: [] }, (ty) => shapeName(ty));
+      ids = r.ids;
+      // Beside what is already on the plane, never inside it.
+      if (d.objects.length) {
+        const old = ops.selectionBounds(d.objects, d.objects.map((o) => o.id));
+        const box = ops.selectionBounds(r.doc.objects, ids);
+        const dx = old.max.x - box.min.x + 15;
+        let nd = r.doc;
+        for (const o of r.doc.objects) nd = ops.setTransform(nd, o.id, { position: [o.transform.position[0] + dx, o.transform.position[1], o.transform.position[2]] });
+        r = { doc: nd, ids };
+      }
+      return { ...d, objects: [...d.objects, ...r.doc.objects] };
+    }));
+    this.store.select(ids);
+    this.viewport.fit();
+    this.catalog?.noteUse(`example:${id}`);
+    this.toast(`${t('exampleInserted')}: ${name}`);
   }
 
   private async deletePiece(id: string) {
@@ -1184,6 +1277,7 @@ export class App {
       } catch { /* the localStorage copy below is still kept */ }
     });
     const r = saveToStorage(window.localStorage, doc, name);
+    if (doc.objects.length) void this.x19.autoSnapshot(serializeProject(doc, name));
     this.setSaveState(r.ok ? 'saved' : 'error');
     if (!r.ok) this.toast(t('storageFull'));
   }
@@ -1261,7 +1355,8 @@ export class App {
     if (mod) return;
     switch (e.key) {
       case 'Delete': case 'Backspace': handled(); this.remove(); return;
-      case 'Escape': this.viewport.setPlacing(null); this.viewport.setPickingWorkplane(false); this.viewport.setPickingRuler(false); this.viewport.setPickingNote(false); this.store.select([]); this.root.querySelectorAll('details.menu').forEach((m) => ((m as HTMLDetailsElement).open = false)); return;
+      case 'Enter': if (this.x19.finishDrawing()) handled(); return;
+      case 'Escape': if (this.x19.cancelTool()) return; this.viewport.setPlacing(null); this.viewport.setPickingWorkplane(false); this.viewport.setPickingRuler(false); this.viewport.setPickingNote(false); this.store.select([]); this.root.querySelectorAll('details.menu').forEach((m) => ((m as HTMLDetailsElement).open = false)); return;
       case 'ArrowRight': handled(); this.nudge([step * mult, 0, 0]); return;
       case 'ArrowLeft': handled(); this.nudge([-step * mult, 0, 0]); return;
       case 'ArrowUp': handled(); this.nudge([0, step * mult, 0]); return;
@@ -1272,6 +1367,10 @@ export class App {
     switch (k) {
       case 'w': if (e.shiftKey) this.workplaneOnSelection(); else this.startWorkplane(); return;
       case 'r': this.toggleRuler(); return;
+      case 'k': this.x19.toggleMeasure(); return;
+      case 'p': this.x19.startDraw('free'); return;
+      case 'o': this.x19.startPlaceOnFace(); return;
+      case 'e': this.x19.editGroup(); return;
       case 'n': this.startNote(); return;
       case '1': this.setMode('translate'); return;
       case '2': this.setMode('rotate'); return;
@@ -1375,8 +1474,8 @@ function shapeIcon(type: PrimitiveType, ic: string): Element {
 
 function helpDialog(): HTMLDialogElement {
   const rows: [string, string][] = getLang() === 'en'
-    ? [['Ruler (show / remove)', 'R'], ['Note', 'N'], ['Workplane / on shape / base plane', 'W (Shift-click flips) / Shift+W / Base plane button'], ['Undo / Redo', 'Ctrl+Z / Ctrl+Y (Ctrl+Shift+Z)'], ['Copy / Cut / Paste', 'Ctrl+C / X / V'], ['Duplicate and repeat', 'Ctrl+D'], ['Delete', 'Del / Backspace'], ['Select all / none', 'Ctrl+A / Esc'], ['Add to selection', 'Shift+click or drag a box'], ['Merge / Bundle / Split', 'Ctrl+G / Ctrl+B / Ctrl+Shift+G'], ['Hole / Solid / See-through', 'H / S / T'], ['Lock / Hide / Show all', 'Ctrl+L / Ctrl+H / Ctrl+Shift+H'], ['Align / Mirror', 'L / M'], ['Drop to plane', 'D'], ['Fit view', 'F'], ['Move / Rotate / Scale handles', '1 / 2 / 3'], ['Nudge 1 step / 10 steps / Z', 'Arrows / Shift+arrows / Ctrl+↑↓'], ['Rotate in 45° steps', 'Shift while rotating'], ['Copy while dragging', 'Alt+drag'], ['Orbit / Pan / Zoom', 'Right drag / Middle drag (Shift+right) / Wheel or + −'], ['Show / hide shapes panel / inspector', '[ / ]']]
-    : [['Regla (mostrar / quitar)', 'R'], ['Nota', 'N'], ['Plano de trabajo / sobre la forma / plano base', 'W (Shift al hacer clic invierte) / Shift+W / botón Plano base'], ['Deshacer / Rehacer', 'Ctrl+Z / Ctrl+Y (Ctrl+Shift+Z)'], ['Copiar / Cortar / Pegar', 'Ctrl+C / X / V'], ['Duplicar y repetir', 'Ctrl+D'], ['Borrar', 'Supr / Retroceso'], ['Seleccionar todo / nada', 'Ctrl+A / Esc'], ['Añadir a la selección', 'Shift+clic o arrastrar un recuadro'], ['Unir / Haz / Separar', 'Ctrl+G / Ctrl+B / Ctrl+Shift+G'], ['Hueco / Sólido / Transparente', 'H / S / T'], ['Bloquear / Ocultar / Mostrar todo', 'Ctrl+L / Ctrl+H / Ctrl+Shift+H'], ['Alinear / Reflejar', 'L / M'], ['Bajar al plano', 'D'], ['Encuadrar', 'F'], ['Manijas mover / rotar / escalar', '1 / 2 / 3'], ['Mover 1 paso / 10 pasos / en Z', 'Flechas / Shift+flechas / Ctrl+↑↓'], ['Rotar de 45° en 45°', 'Shift al rotar'], ['Copiar al arrastrar', 'Alt+arrastrar'], ['Orbitar / Desplazar / Zoom', 'Arrastre derecho / central (Shift+derecho) / rueda o + −'], ['Mostrar / ocultar panel de formas / inspector', '[ / ]']];
+    ? [['Ruler (show / remove)', 'R'], ['Note', 'N'], ['Workplane / on shape / base plane', 'W (Shift-click flips) / Shift+W / Base plane button'], ['Undo / Redo', 'Ctrl+Z / Ctrl+Y (Ctrl+Shift+Z)'], ['Copy / Cut / Paste', 'Ctrl+C / X / V'], ['Duplicate and repeat', 'Ctrl+D'], ['Delete', 'Del / Backspace'], ['Select all / none', 'Ctrl+A / Esc'], ['Add to selection', 'Shift+click or drag a box'], ['Merge / Bundle / Split', 'Ctrl+G / Ctrl+B / Ctrl+Shift+G'], ['Hole / Solid / See-through', 'H / S / T'], ['Lock / Hide / Show all', 'Ctrl+L / Ctrl+H / Ctrl+Shift+H'], ['Align / Mirror', 'L / M'], ['Drop to plane', 'D'], ['Fit view', 'F'], ['Move / Rotate / Scale handles', '1 / 2 / 3'], ['Nudge 1 step / 10 steps / Z', 'Arrows / Shift+arrows / Ctrl+↑↓'], ['Rotate in 45° steps', 'Shift while rotating'], ['Copy while dragging', 'Alt+drag'], ['Orbit / Pan / Zoom', 'Right drag / Middle drag (Shift+right) / Wheel or + −'], ['Show / hide shapes panel / inspector', '[ / ]'], ['Draw freehand / finish lines', 'P / Enter (double-click)'], ['Measure', 'K'], ['Put the selection on a face', 'O'], ['Edit a group in place', 'E or double-click the group']]
+    : [['Regla (mostrar / quitar)', 'R'], ['Nota', 'N'], ['Plano de trabajo / sobre la forma / plano base', 'W (Shift al hacer clic invierte) / Shift+W / botón Plano base'], ['Deshacer / Rehacer', 'Ctrl+Z / Ctrl+Y (Ctrl+Shift+Z)'], ['Copiar / Cortar / Pegar', 'Ctrl+C / X / V'], ['Duplicar y repetir', 'Ctrl+D'], ['Borrar', 'Supr / Retroceso'], ['Seleccionar todo / nada', 'Ctrl+A / Esc'], ['Añadir a la selección', 'Shift+clic o arrastrar un recuadro'], ['Unir / Haz / Separar', 'Ctrl+G / Ctrl+B / Ctrl+Shift+G'], ['Hueco / Sólido / Transparente', 'H / S / T'], ['Bloquear / Ocultar / Mostrar todo', 'Ctrl+L / Ctrl+H / Ctrl+Shift+H'], ['Alinear / Reflejar', 'L / M'], ['Bajar al plano', 'D'], ['Encuadrar', 'F'], ['Manijas mover / rotar / escalar', '1 / 2 / 3'], ['Mover 1 paso / 10 pasos / en Z', 'Flechas / Shift+flechas / Ctrl+↑↓'], ['Rotar de 45° en 45°', 'Shift al rotar'], ['Copiar al arrastrar', 'Alt+arrastrar'], ['Orbitar / Desplazar / Zoom', 'Arrastre derecho / central (Shift+derecho) / rueda o + −'], ['Mostrar / ocultar panel de formas / inspector', '[ / ]'], ['Dibujar a mano alzada / terminar líneas', 'P / Intro (doble clic)'], ['Medir', 'K'], ['Poner la selección sobre una cara', 'O'], ['Editar un grupo en su sitio', 'E o doble clic en el grupo']];
   const d = h('dialog', { class: 'help', 'data-testid': 'help-dialog', 'aria-label': t('shortcuts') },
     h('h2', {}, t('shortcuts')),
     h('table', {}, h('tbody', {}, ...rows.map(([a, b]) => h('tr', {}, h('td', {}, a), h('td', {}, h('kbd', {}, b)))))),

@@ -19,11 +19,21 @@ export interface ProjectExtension {
 }
 const extensions = new Map<string, ProjectExtension>();
 const extListeners = new Set<() => void>();
-export function registerProjectExtension(ext: ProjectExtension): void { extensions.set(ext.key, ext); }
+/**
+ * The last project read. A workspace that registers its extension after the project was read (the app restores
+ * the autosave before every workspace is built) still gets its section, instead of losing it on the next save.
+ */
+let lastRead: Record<string, unknown> | null = null;
+export function registerProjectExtension(ext: ProjectExtension): void {
+  extensions.set(ext.key, ext);
+  if (lastRead && lastRead[ext.key] !== undefined) {
+    try { ext.load(lastRead[ext.key]); } catch { ext.load(undefined); }
+  }
+}
 export function onProjectExtensionChange(fn: () => void): void { extListeners.add(fn); }
 export function notifyProjectExtensionChange(): void { for (const fn of extListeners) fn(); }
 /** Reset every extension to its empty state (new project). */
-export function resetProjectExtensions(): void { for (const ext of extensions.values()) ext.load(undefined); }
+export function resetProjectExtensions(): void { lastRead = null; for (const ext of extensions.values()) ext.load(undefined); }
 
 export interface ProjectFile {
   format: string;
@@ -52,7 +62,7 @@ export function serializeProject(doc: DocumentState, name = tr('Proyecto sin tí
 
 export class ProjectFormatError extends Error {}
 
-const PRIMS = new Set(['box', 'cylinder', 'sphere', 'cone', 'torus', 'wedge', 'pyramid', 'tube', 'roof', 'halfsphere', 'paraboloid', 'polygon', 'star', 'heart', 'gear', 'text']);
+const PRIMS = new Set(['box', 'cylinder', 'sphere', 'cone', 'torus', 'wedge', 'pyramid', 'tube', 'roof', 'halfsphere', 'paraboloid', 'polygon', 'star', 'heart', 'gear', 'text', 'capsule', 'nut', 'arrow', 'cross', 'sketch']);
 
 function isVec3(v: unknown): v is [number, number, number] {
   return Array.isArray(v) && v.length === 3 && v.every((n) => typeof n === 'number' && Number.isFinite(n));
@@ -71,6 +81,10 @@ function validateObject(o: unknown, path: string): SceneObject {
     case 'primitive':
       if (typeof x.primitive !== 'string' || !PRIMS.has(x.primitive)) throw new ProjectFormatError(tr(`${path}: forma desconocida`, `${path}: unknown shape`));
       if (!x.params || typeof x.params !== 'object') throw new ProjectFormatError(tr(`${path}: parámetros inválidos`, `${path}: invalid parameters`));
+      if (x.primitive === 'sketch') {
+        const pts = (x.params as Record<string, unknown>).points;
+        if (!Array.isArray(pts) || pts.length < 4 || pts.length > 2 * 600 || !pts.every((n) => typeof n === 'number' && Number.isFinite(n))) throw new ProjectFormatError(tr(`${path}: dibujo inválido`, `${path}: invalid drawing`));
+      }
       break;
     case 'mesh':
       if (typeof x.positions !== 'string') throw new ProjectFormatError(tr(`${path}: malla inválida`, `${path}: invalid mesh`));
@@ -116,6 +130,7 @@ export function parseProject(text: string): { doc: DocumentState; name: string }
       notes.push({ id: x.id, text: x.text.slice(0, 140), position: x.position });
     });
   }
+  lastRead = f as Record<string, unknown>;
   for (const ext of extensions.values()) {
     try { ext.load(f[ext.key]); } catch (e) { throw new ProjectFormatError(`${ext.key}: ${e instanceof Error ? e.message : String(e)}`); }
   }

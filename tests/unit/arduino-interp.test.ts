@@ -4,7 +4,7 @@ import { compileSketch, CompileError, type McuHost } from '../../src/circuits/mc
 /** Minimal host: records pin writes and serial output on a simulated clock. */
 function host(inputs: Record<number, number> = {}) {
   const h = {
-    t: 0, writes: [] as [number, number, number][], serial: '', open: false, rx: [] as number[], modes: new Map<number, number>(), analog: new Map<number, number>(), servo: new Map<number, number | null>(), tones: [] as [number, number][],
+    t: 0, writes: [] as [number, number, number][], serial: '', open: false, rx: [] as number[], modes: new Map<number, number>(), analog: new Map<number, number>(), servo: new Map<number, number | null>(), tones: [] as [number, number][], strips: [] as [number, number[]][],
   };
   const api: McuHost = {
     now: () => h.t, advance: (us) => { h.t += us; },
@@ -12,6 +12,7 @@ function host(inputs: Record<number, number> = {}) {
     analogRead: (p) => inputs[p] ?? 0, analogWrite: (p, v) => h.analog.set(p, v), tone: (p, f) => h.tones.push([p, f]), noTone: (p) => h.tones.push([p, 0]),
     servo: (p, a) => h.servo.set(p, a), pulseIn: () => 0, serialBegin: () => { h.open = true; }, serialWrite: (s) => { if (h.open) h.serial += s; },
     serialAvailable: () => h.rx.length, serialRead: () => (h.rx.length ? h.rx.shift()! : -1), serialPeek: () => (h.rx.length ? h.rx[0] : -1),
+    stripShow: (p, b) => { h.strips.push([p, [...b]]); h.t += (b.length / 3) * 30 + 50; },
   };
   return { h, api };
 }
@@ -108,8 +109,9 @@ describe('Arduino subset interpreter', () => {
     expect([e.key, e.line, e.args[0]]).toEqual(['undeclared', 7, 'digitalWrit']);
   });
   it('F2-US-14.6: unsupported features fail clearly with the line', () => {
-    expect([compileErr('void setup(){\n attachInterrupt(0, f, RISING);\n} void loop(){}').key, compileErr('void setup(){\n attachInterrupt(0, f, RISING);\n} void loop(){}').line]).toEqual(['unsupported', 2]);
-    expect(compileErr('#include <Wire.h>\nvoid setup(){} void loop(){}').key).toBe('unsupportedInclude');
+    // Interrupts, Wire and SPI are supported since 1.7.0; other calls and libraries still fail with the line.
+    expect([compileErr('void setup(){\n analogReadResolution(12);\n} void loop(){}').key, compileErr('void setup(){\n analogReadResolution(12);\n} void loop(){}').line]).toEqual(['unsupported', 2]);
+    expect(compileErr('#include <EEPROM.h>\nvoid setup(){} void loop(){}').key).toBe('unsupportedInclude');
     expect(compileErr('String s;\nvoid setup(){} void loop(){}').key).toBe('unsupported');
     expect(compileErr('void setup(){}').key).toBe('noLoop');
     expect(compileErr('Servo s; void setup(){} void loop(){}').key).toBe('needInclude');

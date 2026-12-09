@@ -28,7 +28,7 @@ export function mountCircuits(): CircuitsHandle {
   let loading = false;
   registerProjectExtension({
     key: 'circuit',
-    save: () => (store.doc.parts.length || store.doc.wires.length ? store.doc : undefined),
+    save: () => { const d = store.rootDoc; return d.parts.length || d.wires.length ? d : undefined; },
     load: (data) => {
       const doc = data === undefined ? emptyCircuit() : validateCircuit(data);
       ws?.stopSim();
