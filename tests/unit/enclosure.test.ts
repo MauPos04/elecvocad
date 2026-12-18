@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { exportSTLBinary, parseSTL } from '../../src/core/stl';
 import { CATALOG } from '../../src/circuits/catalog';
 import { ev1HeaderGroups } from '../../src/circuit3d/models/ev1';
-import { DEFAULT_ENCLOSURE, JACK, LID_T, RESET, USB, boxFileName, enclosureDims, generateEnclosure, lidFileName, slugify, toStlFrame } from '../../src/circuit3d/enclosure/ev1-box';
+import { clampClearance, CLEARANCE_MAX, CLEARANCE_MIN, DEFAULT_ENCLOSURE, JACK, LID_T, RESET, USB, boxFileName, enclosureDims, generateEnclosure, lidFileName, slugify, toStlFrame } from '../../src/circuit3d/enclosure/ev1-box';
 import { EV1_HOLE_D, EV1_HOLES_MM, EV1_PCB, PITCH } from '../../src/circuit3d/layout';
 
 /** Weld positions, then check: every edge is shared by exactly two triangles, once in each direction (closed, consistently oriented 2-manifold) and the volume is positive. */
@@ -241,5 +241,41 @@ describe('EV-1 enclosure (C3D-US-05)', () => {
     const t0 = performance.now();
     generateEnclosure({ lid: true });
     expect(performance.now() - t0).toBeLessThan(300);
+  });
+
+  it('clearance: default 0.5 mm per side, editable range 0.2–1.0 mm (C3D-US-05)', () => {
+    expect(DEFAULT_ENCLOSURE.clearance).toBe(0.5);
+    expect(DEFAULT_ENCLOSURE.wall).toBe(2.0);
+    expect([CLEARANCE_MIN, CLEARANCE_MAX]).toEqual([0.2, 1.0]);
+  });
+
+  it('clampClearance keeps the limits 0.2 and 1.0, clamps out-of-range values, and falls back to 0.5 when empty or invalid', () => {
+    expect(clampClearance(0.2)).toBe(0.2);
+    expect(clampClearance('0.2')).toBe(0.2);
+    expect(clampClearance(1.0)).toBe(1.0);
+    expect(clampClearance('1')).toBe(1.0);
+    expect(clampClearance(0.7)).toBe(0.7);
+    expect(clampClearance(0.1)).toBe(0.2);
+    expect(clampClearance('-3')).toBe(0.2);
+    expect(clampClearance(1.5)).toBe(1.0);
+    expect(clampClearance('5')).toBe(1.0);
+    expect(clampClearance('')).toBe(0.5);
+    expect(clampClearance('abc')).toBe(0.5);
+    expect(clampClearance(NaN)).toBe(0.5);
+  });
+
+  it('geometry follows the clearance at both limits and never goes beyond them; STL stays closed', () => {
+    const size = (clearance: number) => bbox(generateEnclosure({ clearance }).box).getSize(new Vector3());
+    const lo = size(0.2), hi = size(1.0);
+    expect(lo.x).toBeCloseTo(68.58 + 2 * (0.2 + 2.0), 2);
+    expect(lo.z).toBeCloseTo(53.34 + 2 * (0.2 + 2.0), 2);
+    expect(hi.x).toBeCloseTo(68.58 + 2 * (1.0 + 2.0), 2);
+    expect(hi.z).toBeCloseTo(53.34 + 2 * (1.0 + 2.0), 2);
+    expect(size(5).x).toBeCloseTo(hi.x, 3); // out of range → 1.0
+    expect(size(0.05).x).toBeCloseTo(lo.x, 3); // out of range → 0.2
+    for (const c of [0.2, 1.0, 5]) {
+      const g = generateEnclosure({ clearance: c, lid: true });
+      for (const geo of [g.box, g.lid!]) { const t = topology(posOf(geo)); expect(t.open + t.nonManifold).toBe(0); }
+    }
   });
 });

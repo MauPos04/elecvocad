@@ -26,6 +26,17 @@ export interface EnclosureParams {
 }
 export const DEFAULT_ENCLOSURE: EnclosureParams = { wall: 2.0, clearance: 0.5, postDiameter: 5.6, postHeight: 6.0, pilotDiameter: 2.5, tolerance: 0.4, lid: false };
 
+/** Clearance is editable between these limits (mm, per side; C3D-US-05). */
+export const CLEARANCE_MIN = 0.2;
+export const CLEARANCE_MAX = 1.0;
+
+/** Validates a clearance typed in the dialog: empty or non-numeric → default 0.5; otherwise clamped to [0.2, 1.0]. */
+export function clampClearance(value: string | number): number {
+  const n = typeof value === 'number' ? value : parseFloat(value.replace(',', '.'));
+  if (!Number.isFinite(n)) return DEFAULT_ENCLOSURE.clearance;
+  return Math.min(CLEARANCE_MAX, Math.max(CLEARANCE_MIN, n));
+}
+
 /** Board facts (mm), shared with the 3D model. */
 export const PCB_T = 1.6;
 export const PCB_W = EV1_PCB.x1 - EV1_PCB.x0; // 68.58 along X
@@ -74,6 +85,7 @@ export interface Enclosure { box: BufferGeometry; lid?: BufferGeometry; dims: En
 
 export function generateEnclosure(params: Partial<EnclosureParams> = {}): Enclosure {
   const p = { ...DEFAULT_ENCLOSURE, ...params };
+  p.clearance = clampClearance(p.clearance);
   const d = enclosureDims(p);
   const [W, H, D] = d.outer;
   const ox = p.wall + p.clearance;

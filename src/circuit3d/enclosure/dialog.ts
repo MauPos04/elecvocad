@@ -7,7 +7,7 @@ import { download, h } from '../../ui/dom';
 import { exportSTLBinary } from '../../core/stl';
 import { currentTheme } from '../../theme';
 import { col } from '../colors3d';
-import { boxFileName, DEFAULT_ENCLOSURE, generateEnclosure, lidFileName, toStlFrame, PCB_D, PCB_T, PCB_W, type EnclosureParams } from './ev1-box';
+import { boxFileName, clampClearance, CLEARANCE_MAX, CLEARANCE_MIN, DEFAULT_ENCLOSURE, generateEnclosure, lidFileName, toStlFrame, PCB_D, PCB_T, PCB_W, type EnclosureParams } from './ev1-box';
 
 export interface EnclosureDialog { dialog: HTMLDialogElement; regenerate(): number; dispose(): void }
 
@@ -17,7 +17,7 @@ export function openEnclosureDialog(host: HTMLElement, projectName: () => string
   const num = (id: string, label: string, min: number, max: number, step: number, value: number) =>
     h('label', { class: 'cx-case-field' }, h('span', {}, label), h('input', { type: 'number', 'data-testid': id, min: String(min), max: String(max), step: String(step), value: String(value) })) as HTMLLabelElement;
   const wall = num('case-wall', ct('caseWall'), 1.2, 4, 0.1, params.wall);
-  const clear = num('case-clearance', ct('caseClearance'), 0.2, 1.5, 0.1, params.clearance);
+  const clear = num('case-clearance', ct('caseClearance'), CLEARANCE_MIN, CLEARANCE_MAX, 0.1, params.clearance);
   const lid = h('input', { type: 'checkbox', 'data-testid': 'case-lid' }) as HTMLInputElement;
   const info = h('p', { class: 'cx-case-info', 'data-testid': 'case-info', role: 'status' });
   const canvasHost = h('div', { class: 'cx-case-view', 'data-testid': 'case-preview' });
@@ -73,7 +73,7 @@ export function openEnclosureDialog(host: HTMLElement, projectName: () => string
   const regenerate = () => {
     const t0 = performance.now();
     params.wall = Math.min(4, Math.max(1.2, Number(wall.querySelector('input')!.value) || DEFAULT_ENCLOSURE.wall));
-    params.clearance = Math.min(1.5, Math.max(0.2, Number(clear.querySelector('input')!.value) || DEFAULT_ENCLOSURE.clearance));
+    params.clearance = clampClearance(clear.querySelector('input')!.value);
     params.lid = lid.checked;
     for (const c of [...group.children]) group.remove(c);
     for (const d of disposables.splice(0)) d.dispose();
@@ -107,8 +107,12 @@ export function openEnclosureDialog(host: HTMLElement, projectName: () => string
     return lastMs;
   };
   for (const el of [wall, clear]) el.querySelector('input')!.addEventListener('input', regenerate);
+  // Out-of-range or empty clearance is rewritten with the value actually used (clamped to [0.2, 1.0], or the default).
+  const normalizeClear = () => { const i = clear.querySelector('input')!; const v = String(clampClearance(i.value)); if (i.value !== v) { i.value = v; regenerate(); } };
+  clear.querySelector('input')!.addEventListener('change', normalizeClear);
   lid.addEventListener('change', regenerate);
   exportBtn.addEventListener('click', () => {
+    normalizeClear();
     if (!current) return;
     const name = projectName();
     download(boxFileName(name), exportSTLBinary(toStlFrame(current.box)), 'model/stl');

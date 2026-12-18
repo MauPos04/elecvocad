@@ -341,4 +341,50 @@ test.describe('Generar caja de la EV-1 (C3D-US-05)', () => {
     await expect(page.getByTestId('case-dialog')).toHaveCount(0);
     expect(errors).toEqual([]);
   });
+
+  test('la holgura vale 0,5 mm por defecto, es editable entre 0,2 y 1,0 mm, y los valores fuera de rango se ajustan al límite', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+    await openBlink(page);
+    await page.getByTestId('part-gencase').click();
+    const clear = page.getByTestId('case-clearance');
+    const info = page.getByTestId('case-info');
+    await expect(clear).toHaveValue('0.5');
+    await expect(clear).toHaveAttribute('min', '0.2');
+    await expect(clear).toHaveAttribute('max', '1');
+    await expect(info).toHaveAttribute('data-outer', /^73\.58x/);
+
+    // Limits: 0.2 → outer 72.98 × 57.74; 1.0 → outer 74.58 × 59.34 (wall 2.0).
+    await clear.fill('0.2');
+    await expect(info).toHaveAttribute('data-outer', '72.98x22.00x57.74');
+    await clear.fill('1');
+    await expect(info).toHaveAttribute('data-outer', '74.58x22.00x59.34');
+    await clear.press('Tab');
+    await expect(clear).toHaveValue('1');
+
+    // Out of range: 1.5 and 3 → 1.0; 0.05 and -1 → 0.2. The field shows the value actually used.
+    for (const [typed, shown, outer] of [['1.5', '1', '74.58x22.00x59.34'], ['3', '1', '74.58x22.00x59.34'], ['0.05', '0.2', '72.98x22.00x57.74'], ['-1', '0.2', '72.98x22.00x57.74']] as const) {
+      await clear.fill(typed);
+      await clear.press('Tab');
+      await expect(clear).toHaveValue(shown);
+      await expect(info).toHaveAttribute('data-outer', outer);
+    }
+
+    // Export at 1.0 mm: binary STL, closed and correctly sized.
+    await clear.fill('1');
+    const dl = page.waitForEvent('download');
+    await page.getByTestId('case-export').click();
+    const buf = readFileSync((await (await dl).path())!);
+    const { n, out } = stlTriangles(buf);
+    expect(buf.length).toBe(84 + n * 50);
+    const t = topology(out);
+    expect(t.bad).toBe(0);
+    expect(t.vol).toBeGreaterThan(5000);
+    const xs = out.filter((_, i) => i % 3 === 0), ys = out.filter((_, i) => i % 3 === 1); // STL frame: Z up
+    expect(Math.max(...xs) - Math.min(...xs)).toBeCloseTo(74.58, 2);
+    expect(Math.max(...ys) - Math.min(...ys)).toBeCloseTo(59.34, 2);
+    await page.getByTestId('case-close').click();
+    expect(errors).toEqual([]);
+  });
 });
